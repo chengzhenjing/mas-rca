@@ -3,6 +3,7 @@
 
 """Orchestrator class that interfaces with the agent and the environment."""
 
+from aiopslab.paths import config
 from aiopslab.service.helm import Helm
 from aiopslab.service.kubectl import KubeCtl
 from aiopslab.session import Session
@@ -50,12 +51,14 @@ class Orchestrator:
         self.session.set_problem(prob, pid=problem_id)
         self.session.set_agent(self.agent_name)
 
-        if deployment != "docker":
+        self.manages_openebs = deployment != "docker" and not config.get("storage_class")
+        if self.manages_openebs:
             print("Setting up OpenEBS...")
 
             # Install OpenEBS
             self.kubectl.exec_command(
-                "kubectl apply -f https://openebs.github.io/charts/openebs-operator.yaml"
+                "kubectl apply -f https://openebs.github.io/charts/openebs-operator.yaml",
+                check=True
             )
             self.kubectl.exec_command(
                 "kubectl patch storageclass openebs-hostpath -p '{\"metadata\": {\"annotations\":{\"storageclass.kubernetes.io/is-default-class\":\"true\"}}}'"
@@ -63,6 +66,7 @@ class Orchestrator:
             self.kubectl.wait_for_ready("openebs")
             print("OpenEBS setup completed.")
 
+        if deployment != "docker":
             # Setup and deploy Prometheus
             self.prometheus = Prometheus()
             self.prometheus.deploy()
@@ -206,6 +210,7 @@ class Orchestrator:
         
         if self.session.problem.namespace != "docker":
             self.prometheus.teardown()
+        if self.manages_openebs:
             print("Uninstalling OpenEBS...")
             self.kubectl.exec_command("kubectl delete sc openebs-hostpath openebs-device --ignore-not-found")
             self.kubectl.exec_command(

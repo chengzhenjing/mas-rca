@@ -14,7 +14,7 @@ class ResponseParser:
         pass
 
     def validate(self, response: str):
-        actions = re.findall(r"```\s*\n(.*?)\n```", response, re.DOTALL)
+        actions = re.findall(r"```\s*\n(.*?)\n[ \t]*```", response, re.DOTALL)
         if len(actions) != 1:
             raise ResponseParsingError("""
 Format validation failure. Only have one pair of three ticks in your block and check the ticks. 

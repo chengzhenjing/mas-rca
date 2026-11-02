@@ -5,10 +5,10 @@ import os
 import json
 import yaml
 import logging
-from subprocess import CalledProcessError
+from kubernetes import client
 from aiopslab.service.helm import Helm
 from aiopslab.service.kubectl import KubeCtl
-from aiopslab.paths import PROMETHEUS_METADATA, BASE_DIR
+from aiopslab.paths import PROMETHEUS_METADATA, BASE_DIR, config
 
 
 class Prometheus:
@@ -66,19 +66,33 @@ class Prometheus:
 
     def deploy(self):
         """Deploy the metric collector using Helm."""
+        kubectl = KubeCtl()
+        kubectl.create_namespace_if_not_exist(self.namespace)
+        storage_class = config.get("storage_class")
+        if storage_class:
+            # Fail before creating claims if the configured provisioner is absent.
+            client.StorageV1Api().read_storage_class(storage_class)
+        extra_args = list(self.helm_configs.get("extra_args", []))
+        extra_args.append("--set server.persistentVolume.existingClaim=prometheus-pvc")
+        if storage_class:
+            extra_args.extend([
+                f"--set server.persistentVolume.storageClass={storage_class}",
+                f"--set alertmanager.persistence.storageClass={storage_class}",
+            ])
         if self._is_prometheus_running():
             print("Prometheus is already running. Skipping redeployment.")
+            Helm.assert_if_deployed(self.namespace)
             return
 
-        self._delete_pvc()
         Helm.uninstall(**self.helm_configs)
+        self._delete_pvc()
 
         if self.pvc_config_file:
             pvc_name = self._get_pvc_name_from_file(self.pvc_config_file)
             if not self._pvc_exists(pvc_name):
                 self._apply_pvc()
 
-        Helm.install(**self.helm_configs)
+        Helm.install(**{**self.helm_configs, "extra_args": extra_args})
         Helm.assert_if_deployed(self.namespace)
 
     def teardown(self):
@@ -91,18 +105,25 @@ class Prometheus:
     def _apply_pvc(self):
         """Apply the PersistentVolumeClaim configuration."""
         print(f"Applying PersistentVolumeClaim from {self.pvc_config_file}")
-        KubeCtl().exec_command(
-            f"kubectl apply -f {self.pvc_config_file} -n {self.namespace}"
-        )
+        with open(self.pvc_config_file) as file:
+            claim = yaml.safe_load(file)
+        claim["metadata"]["namespace"] = self.namespace
+        if config.get("storage_class"):
+            claim["spec"]["storageClassName"] = config.get("storage_class")
+        client.CoreV1Api().create_namespaced_persistent_volume_claim(self.namespace, claim)
 
     def _delete_pvc(self):
         """Delete the PersistentVolume and associated PersistentVolumeClaim."""
         pvc_name = self._get_pvc_name_from_file(self.pvc_config_file)
-        result = KubeCtl().exec_command(f"kubectl get pvc {pvc_name} --ignore-not-found")
+        result = KubeCtl().exec_command(
+            f"kubectl get pvc {pvc_name} -n {self.namespace} --ignore-not-found", check=True
+        )
 
         if result:
             print(f"Deleting PersistentVolumeClaim {pvc_name}")
-            KubeCtl().exec_command(f"kubectl delete pvc {pvc_name}")
+            KubeCtl().exec_command(
+                f"kubectl delete pvc {pvc_name} -n {self.namespace} --timeout=60s", check=True
+            )
             print(f"Successfully deleted PersistentVolumeClaim from {pvc_name}")
         else:
             print(f"PersistentVolumeClaim {pvc_name} not found. Skipping deletion.")
@@ -115,14 +136,13 @@ class Prometheus:
 
     def _pvc_exists(self, pvc_name: str) -> bool:
         """Check if the PersistentVolumeClaim exists."""
-        command = f"kubectl get pvc {pvc_name}"
+        KubeCtl()
         try:
-            result = KubeCtl().exec_command(command)
-            if "No resources found" in result or "Error" in result:
+            client.CoreV1Api().read_namespaced_persistent_volume_claim(pvc_name, self.namespace)
+        except client.exceptions.ApiException as e:
+            if e.status == 404:
                 return False
-        except CalledProcessError as e:
-            logging.exception(f"Unexpected error while checking if the PersistentVolumeClaim exists: {e}")
-            return False
+            raise
         return True
 
     def _is_prometheus_running(self) -> bool:

@@ -36,15 +36,11 @@ class Wrk:
             print(f"ConfigMap '{name}' deleted.")
         except client.exceptions.ApiException as e:
             if e.status != 404:
-                print(f"Error deleting ConfigMap '{name}': {e}")
-                return
+                raise
 
-        try:
-            print(f"Creating ConfigMap '{name}'...")
-            api_instance.create_namespaced_config_map(namespace=namespace, body=configmap_body)
-            print(f"ConfigMap '{name}' created successfully.")
-        except client.exceptions.ApiException as e:
-            print(f"Error creating ConfigMap '{name}': {e}")
+        print(f"Creating ConfigMap '{name}'...")
+        api_instance.create_namespaced_config_map(namespace=namespace, body=configmap_body)
+        print(f"ConfigMap '{name}' created successfully.")
 
     def create_wrk_job(self, job_name, namespace, payload_script, url):
         wrk_job_yaml = BASE_DIR / "generators" / "workload" / "wrk-job-template.yaml"
@@ -97,28 +93,34 @@ class Wrk:
                 time.sleep(5)
         except client.exceptions.ApiException as e:
             if e.status != 404:
-                print(f"Error checking for existing job: {e}")
+                raise
+
+        response = api_instance.create_namespaced_job(namespace=namespace, body=job_template)
+        print(f"Job created: {response.metadata.name}")
+
+        self.wait_for_job(api_instance, job_name, namespace)
+
+    def wait_for_job(self, api_instance, job_name, namespace, timeout=None):
+        """Wait for actual completion, with a bound on image pulls and execution."""
+        deadline = time.monotonic() + (timeout if timeout is not None else self.duration + 300)
+        while time.monotonic() < deadline:
+            job = api_instance.read_namespaced_job_status(name=job_name, namespace=namespace)
+            if job.status.succeeded:
+                print("Job completed successfully.")
                 return
-
-        try:
-            response = api_instance.create_namespaced_job(namespace=namespace, body=job_template)
-            print(f"Job created: {response.metadata.name}")
-        except client.exceptions.ApiException as e:
-            print(f"Error creating job: {e}")
-            return
-
-        try:
-            while True:
-                job_status = api_instance.read_namespaced_job_status(name=job_name, namespace=namespace)
-                if job_status.status.ready:
-                    print("Job completed successfully.")
-                    break
-                elif job_status.status.failed:
-                    print("Job failed.")
-                    break
-                time.sleep(5)
-        except client.exceptions.ApiException as e:
-            print(f"Error monitoring job: {e}")
+            if any(
+                condition.type == "Failed" and condition.status == "True"
+                for condition in (job.status.conditions or [])
+            ):
+                raise RuntimeError(
+                    f"Workload job {namespace}/{job_name} failed. "
+                    f"Inspect: kubectl logs -n {namespace} job/{job_name}"
+                )
+            time.sleep(5)
+        raise TimeoutError(
+            f"Workload job {namespace}/{job_name} did not complete before the timeout. "
+            f"Inspect: kubectl describe job -n {namespace} {job_name}"
+        )
 
     def start_workload(self, payload_script, url):
         namespace = "default"

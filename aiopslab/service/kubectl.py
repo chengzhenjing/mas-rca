@@ -295,7 +295,7 @@ class KubeCtl:
             else:
                 print(f"Error checking/creating namespace '{namespace}': {e}")
 
-    def exec_command(self, command: str, input_data=None):
+    def exec_command(self, command: str, input_data=None, check=False):
         """Execute an arbitrary kubectl command."""
         if input_data is not None:
             input_data = input_data.encode("utf-8")
@@ -305,6 +305,8 @@ class KubeCtl:
             )
             return out.stdout.decode("utf-8")
         except subprocess.CalledProcessError as e:
+            if check:
+                raise RuntimeError(f"Command failed: {command}\n{e.stderr.decode('utf-8')}") from e
             return e.stderr.decode("utf-8")
 
         # if out.stderr:

@@ -13,3 +13,6 @@ qualitative_eval: false
 
 # Flag to enable/disable printing the session
 print_session: false
+
+# Optional: reuse an existing StorageClass instead of installing OpenEBS.
+# For a default kind cluster use: storage_class: standard

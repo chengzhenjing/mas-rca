@@ -1,249 +1,108 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 
-"""Interface for helm operations"""
+"""Interface for Helm operations."""
 
 import os
+import shlex
+import shutil
 import subprocess
+from pathlib import Path
 
 from aiopslab.service.kubectl import KubeCtl
 
 
 class Helm:
     @staticmethod
+    def _run(arguments):
+        executable = shutil.which("helm")
+        if executable is None:
+            local = Path.home() / "bin" / "helm"
+            if local.is_file() and os.access(local, os.X_OK):
+                executable = str(local)
+        if executable is None:
+            raise FileNotFoundError("Helm was not found. Install Helm or add its directory to PATH.")
+        result = subprocess.run(
+            [executable, *arguments], capture_output=True, text=True, timeout=300
+        )
+        if result.returncode:
+            raise RuntimeError(f"Helm {' '.join(arguments)} failed:\n{result.stderr.strip()}")
+        return result.stdout
+
+    @staticmethod
     def _validate_chart_path(chart_path, remote_chart):
         """Check that a local chart path exists, raising if not."""
         if not remote_chart and chart_path and not os.path.exists(chart_path):
             raise FileNotFoundError(
                 f"Helm chart not found at: {chart_path}\n"
-                f"This is likely because git submodules were not cloned.\n"
-                f"Run: git submodule update --init --recursive"
+                "This is likely because git submodules were not cloned.\n"
+                "Run: git submodule update --init --recursive"
             )
 
     @staticmethod
     def install(**args):
-        """Install a helm chart
-
-        Args:
-            release_name (str): Name of the release
-            chart_path (str): Path to the helm chart
-            namespace (str): Namespace to install the chart
-            version (str): Version of the chart
-            extra_args (List[str)]: Extra arguments for the helm install command
-            remote_chart (bool): Whether the chart is remote (from a Helm repo)
-        """
+        """Install a chart, using bundled dependencies when available."""
         print("== Helm Install ==")
-        release_name = args.get("release_name")
         chart_path = args.get("chart_path")
-        namespace = args.get("namespace")
-        version = args.get("version")
-        extra_args = args.get("extra_args")
         remote_chart = args.get("remote_chart", False)
-
         Helm._validate_chart_path(chart_path, remote_chart)
-
         if not remote_chart:
-            # Install dependencies for chart before installation
-            dependency_command = f"helm dependency update {chart_path}"
-            dependency_process = subprocess.Popen(
-                dependency_command,
-                shell=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-            dependency_output, dependency_error = dependency_process.communicate()
-
-        command = f"helm install {release_name} {chart_path} -n {namespace} --create-namespace"
-
-        if version:
-            command += f" --version {version}"
-
-        if extra_args:
-            command += " " + " ".join(extra_args)
-
-        process = subprocess.Popen(command, shell=True, stdout=subprocess.PIPE)
-        output, error = process.communicate()
-
-        if error:
-            print(error.decode("utf-8"))
-        else:
-            print(output.decode("utf-8"))
+            dependencies = Helm._run(["dependency", "list", str(chart_path)])
+            if any(line.split()[-1:] == ["missing"] for line in dependencies.splitlines()):
+                Helm._run(["dependency", "update", str(chart_path)])
+        command = [
+            "install", args.get("release_name"), str(chart_path),
+            "-n", args.get("namespace"), "--create-namespace",
+        ]
+        if args.get("version"):
+            command.extend(["--version", args["version"]])
+        if args.get("extra_args"):
+            command.extend(shlex.split(" ".join(args["extra_args"])))
+        print(Helm._run(command))
 
     @staticmethod
     def uninstall(**args):
-        """Uninstall a helm chart
-
-        Args:
-            release_name (str): Name of the release
-            namespace (str): Namespace to uninstall the chart
-        """
+        """Uninstall a release if it exists."""
         print("== Helm Uninstall ==")
-        release_name = args.get("release_name")
-        namespace = args.get("namespace")
-
+        release_name, namespace = args.get("release_name"), args.get("namespace")
         if not Helm.exists_release(release_name, namespace):
             print(f"Release {release_name} does not exist. Skipping uninstall.")
             return
-
-        command = f"helm uninstall {release_name} -n {namespace}"
-        process = subprocess.Popen(command, shell=True, stdout=subprocess.PIPE)
-        output, error = process.communicate()
-
-        if error:
-            print(error.decode("utf-8"))
-        else:
-            print(output.decode("utf-8"))
+        print(Helm._run(["uninstall", release_name, "-n", namespace]))
 
     @staticmethod
     def exists_release(release_name: str, namespace: str) -> bool:
-        """Check if a Helm release exists
-
-        Args:
-            release_name (str): Name of the release
-            namespace (str): Namespace to check
-
-        Returns:
-            bool: True if release exists
-        """
-        command = f"helm list -n {namespace}"
-        process = subprocess.Popen(command, shell=True, stdout=subprocess.PIPE)
-        output, error = process.communicate()
-
-        if error:
-            print(error.decode("utf-8"))
-            return False
-        else:
-            return release_name in output.decode("utf-8")
+        """Check release names exactly, including failed releases."""
+        releases = Helm._run(["list", "-n", namespace, "--all", "--short"])
+        return release_name in releases.splitlines()
 
     @staticmethod
     def assert_if_deployed(namespace: str):
-        """Assert if all services in the application are deployed
-
-        Args:
-            namespace (str): Namespace to check
-
-        Returns:
-            bool: True if deployed
-
-        Raises:
-            Exception: If not deployed
-        """
-        kubectl = KubeCtl()
-        try:
-            kubectl.wait_for_ready(namespace)
-        except Exception as e:
-            raise e
-
+        """Wait for all services in the application to be ready."""
+        KubeCtl().wait_for_ready(namespace)
         return True
 
     @staticmethod
     def upgrade(**args):
-        """Upgrade a helm chart
-
-        Args:
-            release_name (str): Name of the release
-            chart_path (str): Path to the helm chart
-            namespace (str): Namespace to upgrade the chart
-            values_file (str): Path to the values.yaml file
-            set_values (dict): Key-value pairs for --set options
-        """
+        """Upgrade a Helm chart."""
         print("== Helm Upgrade ==")
-        release_name = args.get("release_name")
         chart_path = args.get("chart_path")
-        namespace = args.get("namespace")
-        values_file = args.get("values_file")
-        set_values = args.get("set_values", {})
-
-        remote_chart = args.get("remote_chart", False)
-
-        Helm._validate_chart_path(chart_path, remote_chart)
-
-        command = [
-            "helm",
-            "upgrade",
-            release_name,
-            chart_path,
-            "-n",
-            namespace,
-        ]
-
-        if values_file:
-            command.extend(["-f", values_file])
-
-        # Add --set options if provided
-        for key, value in set_values.items():
-            command.append("--set")
-            command.append(f"{key}={value}")
-
-        process = subprocess.Popen(
-            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-        )
-        output, error = process.communicate()
-
-        if error:
-            print("Error during helm upgrade:")
-            print(error.decode("utf-8"))
-        else:
-            print("Helm upgrade successful!")
-            print(output.decode("utf-8"))
+        Helm._validate_chart_path(chart_path, args.get("remote_chart", False))
+        command = ["upgrade", args.get("release_name"), str(chart_path), "-n", args.get("namespace")]
+        if args.get("values_file"):
+            command.extend(["-f", args["values_file"]])
+        for key, value in args.get("set_values", {}).items():
+            command.extend(["--set", f"{key}={value}"])
+        print(Helm._run(command))
 
     @staticmethod
     def add_repo(name: str, url: str):
-        """Add a Helm repository
-
-        Args:
-            name (str): Name of the repository
-            url (str): URL of the repository
-        """
-        print(f"== Helm Repo Add: {name} ==")
-        command = f"helm repo add {name} {url}"
-        process = subprocess.Popen(
-            command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-        )
-        output, error = process.communicate()
-
-        if error:
-            print(f"Error adding helm repo {name}: {error.decode('utf-8')}")
-        else:
-            print(f"Helm repo {name} added successfully: {output.decode('utf-8')}")
+        """Add a Helm repository."""
+        print(Helm._run(["repo", "add", name, url]))
 
     @staticmethod
     def status(release_name: str, namespace: str) -> str:
-        """Get the status of a Helm release.
-        
-        Args:
-            release_name (str): Name of the release.
-            namespace (str): Namespace of the release.
-        
-        Returns:
-            str: Status output from Helm.
-        
-        Raises:
-            ValueError: If either parameter is missing.
-            Exception: If the helm status command fails.
-        """
-
+        """Get release status, raising on a failed Helm command."""
         if not release_name or not namespace:
             raise ValueError("Both release_name and namespace must be provided")
-
-        command = f"helm status {release_name} -n {namespace}"
-        process = subprocess.Popen(
-            command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-        )
-        output, error = process.communicate()
-
-        if process.returncode != 0:
-            # helm status failed
-            raise RuntimeError(f"Failed to get status for release {release_name}: {error.decode('utf-8')}")
-
-        return output.decode("utf-8").strip()
-
-# Example usage
-if __name__ == "__main__":
-    sn_configs = {
-        "release_name": "test-social-network",
-        "chart_path": "/home/oppertune/DeathStarBench/socialNetwork/helm-chart/socialnetwork",
-        "namespace": "social-network",
-    }
-    Helm.install(**sn_configs)
-    Helm.uninstall(**sn_configs)
+        return Helm._run(["status", release_name, "-n", namespace]).strip()
