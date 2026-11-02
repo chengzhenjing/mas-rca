@@ -11,6 +11,14 @@ from aiopslab.generators.workload.wrk import Wrk
 
 
 class HelmTest(unittest.TestCase):
+    def test_fault_upgrade_preserves_existing_platform_overrides(self):
+        with patch.object(Helm, '_validate_chart_path'), patch.object(Helm, '_run', return_value='updated') as run:
+            Helm.upgrade(release_name='demo', chart_path='/tmp/chart', namespace='test',
+                         set_values={'mongodb.tls.mode': 'requireTLS'})
+        command = run.call_args.args[0]
+        self.assertIn('--reuse-values', command)
+        self.assertIn('mongodb.tls.mode=requireTLS', command)
+
     @patch('aiopslab.service.helm.subprocess.run')
     @patch('aiopslab.service.helm.shutil.which', return_value='/tmp/tools/helm')
     def test_install_preserves_spaces_and_uses_bundled_dependencies(self, which, run):

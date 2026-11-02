@@ -18,6 +18,7 @@ async def main():
     parser.add_argument('--provider', choices=['deepseek', 'qwen'], default='deepseek')
     parser.add_argument('--problem', default='k8s_target_port-misconfig-analysis-1')
     parser.add_argument('--max-steps', type=int, default=15)
+    parser.add_argument('--results-subdir', help='Directory name under aiopslab/data/results.')
     args = parser.parse_args()
     if '-analysis-' not in args.problem:
         parser.error('Choose an analysis problem ID.')
@@ -63,9 +64,9 @@ async def main():
         return response
 
     agent.llm.client.chat.completions.create = record_completion
-    results_dir = RESULTS_DIR / (
+    results_dir = RESULTS_DIR / (args.results_subdir or (
         'deepseek_flash_analysis' if args.provider == 'deepseek' else 'qwen38_flash_analysis'
-    )
+    ))
     orch = Orchestrator(results_dir=results_dir)
     orch.register_agent(agent, name=f'{model}-original-generic-agent')
     print(f'Model: {model}; problem: {args.problem}; max steps: {args.max_steps}; cache: disabled', flush=True)

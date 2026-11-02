@@ -89,6 +89,8 @@ class Helm:
         chart_path = args.get("chart_path")
         Helm._validate_chart_path(chart_path, args.get("remote_chart", False))
         command = ["upgrade", args.get("release_name"), str(chart_path), "-n", args.get("namespace")]
+        if args.get("reuse_values", True):
+            command.append("--reuse-values")
         if args.get("values_file"):
             command.extend(["-f", args["values_file"]])
         for key, value in args.get("set_values", {}).items():
