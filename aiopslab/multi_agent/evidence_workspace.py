@@ -1,8 +1,7 @@
-"""Build an auditable evidence workspace from expert JSON; no agents, tools or LLM clients."""
+"""Merge expert JSON and optionally assess shared evidence through an injected LLM call."""
 
 import hashlib
 import copy
-import itertools
 import json
 import math
 import re
@@ -58,8 +57,8 @@ def build_workspace(expert_outputs):
         raise ValueError('Cannot merge different deployment scopes')
     scope = json.loads(next(iter(scopes))) if scopes else None
     candidates, evidence, relations, votes = {}, {}, {}, []
-    errors, excluded_candidates, excluded_evidence, excluded_gaps, closed_gaps = [], [], [], [], []
-    proposed, candidate_keys = [], {}
+    errors, excluded_evidence, excluded_gaps, closed_gaps = [], [], [], []
+    proposed = []
 
     def edge(candidate_id, evidence_id, relation, origin):
         key = (candidate_id, evidence_id, relation)
@@ -81,17 +80,12 @@ def build_workspace(expert_outputs):
             origin = {'agent_id': agent, 'candidate_index': index}
             try:
                 root = candidate['root_cause']
-                if isinstance(root, dict) and root.get('status') == 'UNRESOLVED':
-                    excluded_candidates.append({**origin, 'reason': 'UNRESOLVED', 'candidate': candidate})
-                    continue
                 key = _key(root)
                 if scope is not None and key[0] not in (None, scope['namespace']):
                     raise ValueError('Candidate is outside the deployment namespace')
                 probability = candidate['raw_confidence']
                 if type(probability) not in (int, float) or not math.isfinite(probability) or not 0 <= probability <= 1:
                     raise ValueError('Invalid raw confidence')
-                if root['status'] not in {'RESOLVED', 'UNRESOLVED'}:
-                    raise ValueError('Invalid candidate status')
                 if key in seen:
                     raise ValueError('Duplicate candidate from the same agent')
                 if not isinstance(candidate['evidence'], list) or not isinstance(candidate['evidence_gaps'], list):
@@ -101,11 +95,11 @@ def build_workspace(expert_outputs):
                 continue
             seen.add(key)
             cid = _id('candidate', [scope, key])
-            candidate_keys[key] = cid
             candidates.setdefault(cid, {'id': cid, 'component': root['component'],
-                                        'system_level': root['system_level'], 'fault_type': root['fault_type']})
+                                        'system_level': root['system_level'], 'fault_type': root['fault_type'],
+                                        'gap_ids': [], 'confidence': None})
             votes.append({'source': agent, 'target': cid, 'type': 'VOTES', 'raw_confidence': probability,
-                          'status': root['status'], 'candidate_index': index})
+                          'candidate_index': index})
             for fact in candidate['evidence']:
                 try:
                     quote = fact['observation']
@@ -145,11 +139,6 @@ def build_workspace(expert_outputs):
             for gap in candidate['evidence_gaps']:
                 proposed.append((cid, key, origin, gap))
 
-    pairs = {}
-    for left, right in itertools.combinations(sorted(candidates), 2):
-        if candidates[left]['component'] == candidates[right]['component']:
-            pid = _id('competition', [left, right])
-            pairs[pid] = {'id': pid, 'candidates': [left, right], 'component': candidates[left]['component']}
     gaps = {}
     for cid, key, origin, gap in proposed:
         try:
@@ -165,16 +154,12 @@ def build_workspace(expert_outputs):
             if execution.get('tool') != gap['tool'] or execution.get('args') != gap['args']:
                 raise ValueError('Missing or mismatched tool execution check')
             comparison = gap.get('compare_with')
-            pair = None
             if comparison is not None:
                 if not isinstance(comparison, dict) or set(comparison) != {'system_level', 'fault_type'}:
                     raise ValueError('Malformed compare_with')
                 other_key = (*key[:3], comparison['system_level'], comparison['fault_type'])
                 if other_key == key:
                     raise ValueError('Cannot compare a candidate with itself')
-                other = candidate_keys.get(other_key)
-                if other:
-                    pair = sorted([cid, other])
             # Match only explicit complete observations, never a partial excerpt of a broad query.
             matches = [eid for eid, node in evidence.items() if node['kind'] == 'observed'
                        and node['scope'] == execution.get('scope', scope)
@@ -191,13 +176,13 @@ def build_workspace(expert_outputs):
             gid = _id('gap', [cid, request_identity, _text(gap['missing_observation']), comparison])
             item = gaps.setdefault(gid, {'id': gid, 'candidate_id': cid,
                                          'missing_observation': gap['missing_observation'], **request,
-                                         'priority': 'high' if pair else 'normal', 'proposals': []})
+                                         'priority': 'normal', 'proposals': []})
             item['proposals'].append({**origin, 'decision_impact': gap['decision_impact'],
                                       'execution': {k: v for k, v in execution.items() if k != 'output'}})
-            if pair:
-                item['competition_pair'] = pair
-            elif comparison:
-                item['unresolved_compare_with'] = comparison
+            if comparison:
+                item['compare_with'] = comparison
+            if gid not in candidates[cid]['gap_ids']:
+                candidates[cid]['gap_ids'].append(gid)
             rid = _id('required', [scope, request_identity, _text(gap['missing_observation'])])
             evidence.setdefault(rid, {'id': rid, 'kind': 'required', 'request': request,
                                       'missing_observation': gap['missing_observation']})
@@ -207,6 +192,130 @@ def build_workspace(expert_outputs):
             excluded_gaps.append({**origin, 'candidate_id': cid, 'gap': gap, 'reason': str(exc)})
 
     return {'scope': scope, 'agents': list(expert_outputs), 'candidates': candidates, 'evidence': evidence,
-            'relations': list(relations.values()), 'votes': votes, 'competition_pairs': list(pairs.values()),
+            'relations': list(relations.values()), 'votes': votes,
             'gaps': list(gaps.values()), 'closed_gaps': closed_gaps, 'excluded_gaps': excluded_gaps,
-            'excluded_candidates': excluded_candidates, 'excluded_evidence': excluded_evidence, 'errors': errors}
+            'excluded_evidence': excluded_evidence, 'errors': errors}
+
+
+async def assess_workspace(expert_outputs, llm_call):
+    """Rebuild from expert JSON, then call await llm_call(messages) -> JSON text exactly once.
+
+    The callable owns provider/client configuration and logging. Original votes are retained for
+    audit but are deliberately omitted from the assessment prompt. No tool is executed here.
+    """
+    workspace = build_workspace(expert_outputs)
+    if not workspace['candidates']:
+        return workspace
+    evidence = []
+    for eid, node in workspace['evidence'].items():
+        if node['kind'] != 'observed':
+            continue
+        windows = []
+        for report in node['reports']:
+            if report['collected_time_range'] not in windows:
+                windows.append(report['collected_time_range'])
+        evidence.append({'id': eid, 'source_ref': node['source_ref'], 'value': node['value'],
+                         'time_range': node['time_range'], 'collected_time_ranges': windows,
+                         'verification': node['verification']})
+    payload = {'scope': workspace['scope'],
+               'candidates': [{k: node[k] for k in ('id', 'component', 'system_level', 'fault_type', 'gap_ids')}
+                              for node in workspace['candidates'].values()],
+               'evidence': evidence,
+               'relations': [{k: edge[k] for k in ('source', 'target', 'type')}
+                             for edge in workspace['relations'] if edge['type'] != 'MISSING'],
+               'gaps': [{k: gap[k] for k in ('id', 'candidate_id', 'missing_observation', 'tool', 'args')} |
+                        {'decision_impacts': list(dict.fromkeys(p['decision_impact'] for p in gap['proposals']))}
+                        for gap in workspace['gaps']],
+               'already_closed_gaps': workspace['closed_gaps']}
+    messages = [{'role': 'system', 'content':
+        '你是 evidence workspace 的共享证据评估器。只依据这次事故快照的共享观测，重新评估每个候选。'
+        '不要推测或平均专家置信度，不按报告人数计票；同一事实的重复引用不增加独立证据强度。'
+        '所有候选都要保留，逐候选评估，不生成竞争对分组，不输出诊断状态。'
+        '所有ID必须逐字复用，不缩写、不自行编号；每个候选必须恰好评估一次。'
+        '先检查现有缺口是否已被其他专家的共享观测满足，再基于支持证据、反驳证据和仍未关闭的缺口给 confidence（0到1）。'
+        '可以引用原先未与该候选关联的共享证据，但只能引用输入中已观测的 evidence ID。'
+        '每个候选只引用最关键的观测，避免重复冗长列表。'
+        '关闭缺口必须引用能实际满足所需信息的证据，并简短说明匹配关系；部分信息不足时保留整个缺口。'
+        '查询能执行、某对象存在、已有报错或副本为零，不等于已经知道修改来源、操作者或全部时间顺序；不要据此关闭归因缺口。'
+        '缺少可执行缺口不代表证据充分，仍应按证据不足降低置信度。来源、对象、字段和时间范围必须对应。'
+        '不添加新候选、证据、工具查询或新缺口，不把工具检查的可访问性当成新的事实。'
+        '原关系仅是专家提出的支持或矛盾判断，可以重新判断；原始观测不能改写。'
+        'confidence 是共享证据下对该候选的重新判断，可升可降，不强制所有候选相加等于1。'
+        '简短说明评估依据，不输出思考过程。只返回以下 JSON，所有候选恰好出现一次，closed_gaps 可为空：\n'
+        '{"closed_gaps":[{"gap_id":"已有缺口ID","evidence_ids":["已观测证据ID"],"reason":"这些观测为何满足缺口"}],'
+        '"candidates":[{"candidate_id":"已有候选ID","confidence":0.0,"supporting_evidence_ids":[],"contradicting_evidence_ids":[],"reason":"共享证据与剩余缺口对该候选的影响"}]}'} ,
+        {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]
+    response = await llm_call(messages)
+    return _apply_assessment(workspace, response)
+
+
+def _apply_assessment(workspace, response):
+    """Validate all references before modifying a copy of the merged state."""
+    data = json.loads(response)
+    if not isinstance(data, dict) or set(data) != {'candidates', 'closed_gaps'}:
+        raise ValueError('Assessment requires candidates and closed_gaps')
+    if not isinstance(data['candidates'], list) or not isinstance(data['closed_gaps'], list):
+        raise ValueError('Assessment candidates and closed_gaps must be arrays')
+    observed = {eid for eid, node in workspace['evidence'].items() if node['kind'] == 'observed'}
+    pending = {gap['id']: gap for gap in workspace['gaps']}
+
+    def references(ids, require_nonempty=False):
+        if not isinstance(ids, list) or any(not isinstance(eid, str) for eid in ids):
+            raise ValueError('Evidence references must be an array of IDs')
+        if (require_nonempty and not ids) or len(ids) != len(set(ids)) or not set(ids) <= observed:
+            raise ValueError('Assessment must cite unique existing observed evidence IDs')
+
+    closed = {}
+    for item in data['closed_gaps']:
+        if not isinstance(item, dict) or set(item) != {'gap_id', 'evidence_ids', 'reason'}:
+            raise ValueError('Malformed gap closure')
+        gid = item['gap_id']
+        if not isinstance(gid, str) or gid not in pending or gid in closed:
+            raise ValueError('Gap closure must refer to one existing pending gap')
+        references(item['evidence_ids'], require_nonempty=True)
+        if not isinstance(item['reason'], str) or not item['reason'].strip():
+            raise ValueError('Gap closure requires an evidence-based explanation')
+        closed[gid] = item
+    assessed = {}
+    for item in data['candidates']:
+        if not isinstance(item, dict) or set(item) != {
+            'candidate_id', 'confidence', 'supporting_evidence_ids', 'contradicting_evidence_ids', 'reason',
+        }:
+            raise ValueError('Malformed candidate assessment')
+        cid, confidence = item['candidate_id'], item['confidence']
+        if not isinstance(cid, str) or cid not in workspace['candidates'] or cid in assessed:
+            raise ValueError('Assessment must refer to one existing candidate')
+        if type(confidence) not in (int, float) or not math.isfinite(confidence) or not 0 <= confidence <= 1:
+            raise ValueError('Assessment confidence must be a number from 0 to 1')
+        references(item['supporting_evidence_ids']); references(item['contradicting_evidence_ids'])
+        if set(item['supporting_evidence_ids']) & set(item['contradicting_evidence_ids']):
+            raise ValueError('One observation cannot both support and contradict the same candidate assessment')
+        if not isinstance(item['reason'], str) or not item['reason'].strip():
+            raise ValueError('Candidate assessment requires an explanation')
+        assessed[cid] = item
+    if set(assessed) != set(workspace['candidates']):
+        raise ValueError('Assessment must include every candidate exactly once')
+
+    result = copy.deepcopy(workspace)
+    for cid, item in assessed.items():
+        result['candidates'][cid]['confidence'] = item['confidence']
+        result['candidates'][cid]['assessment'] = {k: v for k, v in item.items() if k not in {'candidate_id', 'confidence'}}
+        result['candidates'][cid]['gap_ids'] = [gid for gid in result['candidates'][cid]['gap_ids'] if gid not in closed]
+    result['gaps'] = [gap for gap in result['gaps'] if gap['id'] not in closed]
+    for gid, item in closed.items():
+        result['closed_gaps'].append({'gap_id': gid, 'candidate_id': pending[gid]['candidate_id'],
+                                     'gap': pending[gid], 'evidence_ids': item['evidence_ids'],
+                                     'reason': item['reason'], 'closed_by': 'evidence_workspace_llm'})
+    kept_edges = []
+    for edge in result['relations']:
+        if edge['type'] == 'MISSING':
+            edge['asserted_by'] = [origin for origin in edge['asserted_by'] if origin['gap_id'] not in closed]
+            if not edge['asserted_by']:
+                continue
+        kept_edges.append(edge)
+    result['relations'] = kept_edges
+    required = {gap['required_observation_id'] for gap in result['gaps']}
+    result['evidence'] = {eid: node for eid, node in result['evidence'].items()
+                          if node['kind'] == 'observed' or eid in required}
+    result['assessment'] = {'method': 'llm', 'assessor': 'evidence_workspace_llm'}
+    return result

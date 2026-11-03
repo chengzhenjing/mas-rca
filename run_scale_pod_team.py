@@ -12,7 +12,7 @@ from openai import AsyncOpenAI
 
 from aiopslab.multi_agent.diagnosis import ExpertAgent, diagnose_team
 from aiopslab.multi_agent.experts import load_expert_pool
-from aiopslab.multi_agent.evidence_workspace import build_workspace
+from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_workspace
 from aiopslab.orchestrator import Orchestrator
 from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
 from aiopslab.paths import BASE_PARENT_DIR, RESULTS_DIR
@@ -80,7 +80,7 @@ async def main(provider='qwen'):
             agents = [ExpertAgent(role, client, model, namespace, started) for role in load_expert_pool().roles]
             task = (f'诊断命名空间 {namespace} 中的社交网络服务异常。'
                     f'本次实验部署于 {started.isoformat()} 开始，注意区分之前的历史事件。'
-                    '请自行按职责取证，输出一个或多个有证据依据的组件+故障层级+类型候选；各候选分别列出支持/反驳观测、可执行且能影响排序的缺口、原始置信度。组件用namespace/kind/name标识，缺口可用compare_with指定同一组件上的替代候选层级和类型。无法区分的候选标为UNRESOLVED，不输出可证伪观测字段。')
+                    '请自行按职责取证，判断并输出一个或多个有证据依据的组件+故障层级+类型候选；各候选分别列出支持/反驳观测、可执行且能影响排序的缺口、原始置信度。组件用namespace/kind/name标识，缺口可用compare_with指定同一组件上的替代候选层级和类型。不输出诊断状态或可证伪观测字段。')
             team = await diagnose_team(agents, task, max_steps=8)
             results = {role: value for role, value in team.items() if not isinstance(value, BaseException)}
             save('errors.json', {role: {'type': type(value).__name__, 'message': str(value)}
@@ -98,7 +98,28 @@ async def main(provider='qwen'):
                           'error': {'type': type(value).__name__, 'message': str(value)}}
                           for role, value in team.items()}
         save('expert_outputs.json', expert_outputs)
-        save('evidence_workspace.json', build_workspace(expert_outputs))
+        workspace = build_workspace(expert_outputs)
+        save('evidence_workspace_initial.json', workspace)
+        async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=0) as assessor:
+            async def assess(messages):
+                call = {'requested_model': model, 'messages': messages}
+                save('workspace_assessment_call.json', call)
+                response = await assessor.chat.completions.create(
+                    model=model, messages=messages, response_format={'type': 'json_object'},
+                    temperature=0.2, max_tokens=8192, timeout=600,
+                )
+                call.update(model=response.model, response=response.choices[0].message.model_dump(exclude_none=True),
+                            finish_reason=response.choices[0].finish_reason,
+                            usage=response.usage.model_dump() if response.usage else {})
+                save('workspace_assessment_call.json', call)
+                return response.choices[0].message.content
+
+            try:
+                workspace = await assess_workspace(expert_outputs, assess)
+            except Exception as exc:
+                workspace['assessment_error'] = {'type': type(exc).__name__, 'message': str(exc)}
+                save('workspace_assessment_error.json', workspace['assessment_error'])
+        save('evidence_workspace.json', workspace)
         print(json.dumps(output, ensure_ascii=False, indent=2), flush=True)
         print('Results:', folder, flush=True)
     finally:

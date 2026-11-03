@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from aiopslab.multi_agent import evidence_workspace
-from aiopslab.multi_agent.evidence_workspace import build_workspace
+from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_workspace
 from aiopslab.multi_agent.tools import check_gap, enrich_observation
 
 NS = 'test-social-network'
@@ -31,9 +31,9 @@ def event_fact(agent, **kwargs):
     return fact(agent, json.dumps({'events_since': START.isoformat(), 'items': [event]}), event['message'], **kwargs)
 
 
-def candidate(evidence=None, gaps=None, kind='Operation Error', name='user-service', probability=0.8, status='RESOLVED'):
+def candidate(evidence=None, gaps=None, kind='Operation Error', name='user-service', probability=0.8):
     return {'root_cause': {'component': {'namespace': NS, 'kind': 'Deployment', 'name': name},
-                           'system_level': 'Virtualization', 'fault_type': kind, 'status': status},
+                           'system_level': 'Virtualization', 'fault_type': kind},
             'raw_confidence': probability, 'evidence': evidence or [], 'evidence_gaps': gaps or []}
 
 
@@ -58,35 +58,40 @@ def test_merges_same_candidate_and_event_but_preserves_conflicting_assertions_an
     result = build_workspace(outputs(a=[a], b=[b]))
     assert len(result['candidates']) == len(result['evidence']) == 1
     assert [v['raw_confidence'] for v in result['votes']] == [0.8, 0.4]
+    assert next(iter(result['candidates'].values()))['confidence'] is None
     assert {e['type'] for e in result['relations']} == {'SUPPORTS', 'CONTRADICTS'}
     assert {e['asserted_by'][0]['agent_id'] for e in result['relations']} == {'a', 'b'}
     node = next(iter(result['evidence'].values()))
     assert len(node['reports']) == 2
 
 
-def test_competition_pairs_use_component_and_labels_and_missing_has_a_required_node():
+def test_gaps_are_listed_per_candidate_without_generating_competition_groups():
     data = outputs(a=[candidate([event_fact('a')], [gap(compare='Misconfiguration')])],
                    b=[candidate(kind='Misconfiguration'), candidate(name='other-service')])
     result = build_workspace(data)
     assert len(result['candidates']) == 3
-    assert len(result['competition_pairs']) == 1
+    assert 'competition_pairs' not in result
     planned = result['gaps'][0]
-    assert planned['priority'] == 'high' and len(planned['competition_pair']) == 2
+    assert planned['priority'] == 'normal'
+    assert planned['compare_with']['fault_type'] == 'Misconfiguration'
+    assert 'competition_pair' not in planned
     missing = next(e for e in result['relations'] if e['type'] == 'MISSING')
     assert result['evidence'][missing['target']]['kind'] == 'required'
     assert result['candidates'][missing['source']]['component']['name'] == 'user-service'
-    assert all(cid in result['candidates'] for cid in planned['competition_pair'])
+    assert result['candidates'][planned['candidate_id']]['gap_ids'] == [planned['id']]
+    assert sum(bool(c['gap_ids']) for c in result['candidates'].values()) == 1
 
 
-def test_unknown_comparison_does_not_create_a_phantom_candidate():
+def test_comparison_is_kept_as_expert_intent_without_creating_or_grouping_candidates():
     result = build_workspace(outputs(a=[candidate(gaps=[gap(compare='Misconfiguration')])]))
-    assert len(result['candidates']) == 1 and not result['competition_pairs']
+    assert len(result['candidates']) == 1 and 'competition_pairs' not in result
     assert 'competition_pair' not in result['gaps'][0]
-    assert result['gaps'][0]['unresolved_compare_with']['fault_type'] == 'Misconfiguration'
+    assert result['gaps'][0]['compare_with']['fault_type'] == 'Misconfiguration'
     rebuilt = build_workspace(outputs(a=[candidate(gaps=[gap(compare='Misconfiguration')])],
                                       b=[candidate(kind='Misconfiguration')]))
     assert rebuilt['gaps'][0]['id'] == result['gaps'][0]['id']
-    assert 'competition_pair' in rebuilt['gaps'][0]
+    assert 'competition_pair' not in rebuilt['gaps'][0]
+    assert rebuilt['gaps'][0]['compare_with'] == result['gaps'][0]['compare_with']
 
 
 def test_identical_gap_requests_merge_across_query_aliases_and_preserve_proposers():
@@ -95,6 +100,7 @@ def test_identical_gap_requests_merge_across_query_aliases_and_preserve_proposer
     result = build_workspace(outputs(a=[candidate(gaps=[a])], b=[candidate(gaps=[b])]))
     assert len(result['gaps']) == 1
     assert {p['agent_id'] for p in result['gaps'][0]['proposals']} == {'a', 'b'}
+    assert next(iter(result['candidates'].values()))['gap_ids'] == [result['gaps'][0]['id']]
 
 
 def test_unavailable_forbidden_and_unverified_gaps_are_excluded_without_losing_votes():
@@ -159,6 +165,7 @@ def test_standalone_json_rebuild_has_stable_ids_and_no_input_mutation():
     third = module.build_workspace(data)
     assert set(third['candidates']) == set(first['candidates'])
     assert len(third['votes']) == 1 and third['votes'][0]['raw_confidence'] == 0.5
+    assert next(iter(third['candidates'].values()))['confidence'] is None
 
 
 def test_different_deployments_cannot_be_merged_and_duplicate_votes_are_not_counted():
@@ -177,33 +184,107 @@ def test_component_aliases_and_out_of_scope_candidates_are_not_guessed_or_merged
         assert not result['candidates'] and len(result['errors']) == 1
 
 
-def test_unresolved_report_does_not_add_vote_evidence_or_gaps_to_a_resolved_candidate():
-    retained = candidate([event_fact('a')], probability=0.8)
-    filtered = candidate([snapshot_fact('b')], [gap()], probability=0.4, status='UNRESOLVED')
-    source = outputs(a=[retained], b=[filtered]); original = copy.deepcopy(source)
+def test_all_candidate_reports_contribute_votes_evidence_and_gaps_without_status():
+    first = candidate([event_fact('a')], probability=0.8)
+    second = candidate([snapshot_fact('b')], [gap()], probability=0.4)
+    source = outputs(a=[first], b=[second]); original = copy.deepcopy(source)
     result = build_workspace(source)
-    assert len(result['candidates']) == 1 and len(result['evidence']) == 1
-    assert len(result['votes']) == 1 and result['votes'][0]['source'] == 'a'
-    assert not result['gaps'] and not result['competition_pairs']
-    assert all(p['agent_id'] == 'a' for e in result['relations'] for p in e['asserted_by'])
-    assert result['excluded_candidates'] == [{'agent_id': 'b', 'candidate_index': 0,
-                                             'reason': 'UNRESOLVED', 'candidate': filtered}]
+    assert len(result['candidates']) == 1
+    assert sum(e['kind']=='observed' for e in result['evidence'].values()) == 2
+    assert {v['source'] for v in result['votes']} == {'a', 'b'}
+    assert all('status' not in v for v in result['votes'])
+    assert len(result['gaps']) == 1 and 'competition_pairs' not in result
+    assert 'excluded_candidates' not in result
     assert source == original and not result['errors']
 
 
-def test_filtered_competitor_is_not_recreated_by_compare_with():
-    source = outputs(a=[candidate(gaps=[gap(compare='Misconfiguration')])],
-                     b=[candidate(kind='Misconfiguration', status='UNRESOLVED')])
+@pytest.mark.parametrize('legacy_status', ['RESOLVED', 'UNRESOLVED'])
+def test_legacy_status_is_ignored_by_workspace_and_not_copied_into_votes(legacy_status):
+    value = candidate([event_fact('a')], [gap()])
+    value['root_cause']['status'] = legacy_status
+    source = outputs(a=[value]); original = copy.deepcopy(source)
     result = build_workspace(source)
-    assert len(result['candidates']) == 1 and len(result['excluded_candidates']) == 1
-    assert not result['competition_pairs']
-    assert result['gaps'][0]['priority'] == 'normal'
-    assert 'competition_pair' not in result['gaps'][0]
-    assert result['gaps'][0]['unresolved_compare_with']['fault_type'] == 'Misconfiguration'
+    assert len(result['candidates']) == len(result['votes']) == 1
+    assert len(result['gaps']) == 1
+    assert 'status' not in result['votes'][0]
+    assert 'status' not in next(iter(result['candidates'].values()))
+    assert 'excluded_candidates' not in result and source == original
 
 
-def test_all_unresolved_outputs_produce_an_empty_active_workspace_with_audit_records():
-    result = build_workspace(outputs(a=[candidate([event_fact('a')], [gap()], status='UNRESOLVED')]))
-    for key in ('candidates', 'evidence', 'relations', 'votes', 'competition_pairs', 'gaps', 'closed_gaps'):
-        assert not result[key]
-    assert len(result['excluded_candidates']) == 1 and result['agents'] == ['a']
+def response_for(payload, confidence=0.91):
+    evidence_ids = [item['id'] for item in payload['evidence'][:1]]
+    return {'closed_gaps': [], 'candidates': [
+        {'candidate_id': item['id'], 'confidence': confidence,
+         'supporting_evidence_ids': evidence_ids, 'contradicting_evidence_ids': [],
+         'reason': '依据共享观测和仍未关闭的缺口重新评估。'} for item in payload['candidates']]}
+
+
+def test_llm_reassesses_confidence_and_closes_a_gap_using_another_candidates_evidence():
+    source = outputs(a=[candidate(gaps=[gap(missing='本次部署后 user-service 是否被缩容至零')], probability=0.2)],
+                     b=[candidate([event_fact('b')], kind='Misconfiguration', probability=0.8)])
+    original = copy.deepcopy(source)
+    async def review(messages):
+        payload = json.loads(messages[-1]['content'])
+        assert 'votes' not in payload and 'raw_confidence' not in json.dumps(payload)
+        assert all('confidence' not in item for item in payload['candidates'])
+        result = response_for(payload)
+        eid = payload['evidence'][0]['id']
+        for item in result['candidates']:
+            node = next(c for c in payload['candidates'] if c['id'] == item['candidate_id'])
+            if node['fault_type'] == 'Operation Error':
+                item['confidence'] = 0.93
+            else:
+                item.update(confidence=0.15, supporting_evidence_ids=[], contradicting_evidence_ids=[eid])
+        result['closed_gaps'] = [{'gap_id': payload['gaps'][0]['id'], 'evidence_ids': [eid],
+                                  'reason': '另一专家观测到本轮缩容至零的事件，已覆盖是否发生缩容这一缺口。'}]
+        return json.dumps(result)
+    result = asyncio.run(assess_workspace(source, review))
+    by_type = {node['fault_type']: node for node in result['candidates'].values()}
+    assert by_type['Operation Error']['confidence'] == 0.93
+    assert by_type['Misconfiguration']['confidence'] == 0.15
+    assert [v['raw_confidence'] for v in result['votes']] == [0.2, 0.8]
+    assert not result['gaps'] and not by_type['Operation Error']['gap_ids']
+    assert result['closed_gaps'][0]['closed_by'] == 'evidence_workspace_llm'
+    assert not any(node['kind'] == 'required' for node in result['evidence'].values())
+    assert not any(edge['type'] == 'MISSING' for edge in result['relations'])
+    assert source == original and result['assessment']['method'] == 'llm'
+
+
+@pytest.mark.parametrize('confidence', [-0.1, 1.1, True, float('nan')])
+def test_invalid_llm_confidence_is_not_clamped_or_replaced_with_vote_mean(confidence):
+    source = outputs(a=[candidate([event_fact('a')])])
+    async def review(messages):
+        return json.dumps(response_for(json.loads(messages[-1]['content']), confidence))
+    with pytest.raises(ValueError, match='confidence'):
+        asyncio.run(assess_workspace(source, review))
+    assert next(iter(build_workspace(source)['candidates'].values()))['confidence'] is None
+
+
+@pytest.mark.parametrize('invalid', ['unknown_evidence', 'required_node', 'unknown_candidate', 'missing_candidate', 'unknown_gap'])
+def test_llm_cannot_invent_references_or_use_missing_nodes_as_observations(invalid):
+    source = outputs(a=[candidate([event_fact('a')], [gap()])])
+    base = build_workspace(source)
+    async def review(messages):
+        payload = json.loads(messages[-1]['content']); result = response_for(payload)
+        if invalid == 'unknown_evidence':
+            result['candidates'][0]['supporting_evidence_ids'] = ['invented']
+        elif invalid == 'required_node':
+            rid = next(eid for eid, n in base['evidence'].items() if n['kind'] == 'required')
+            result['closed_gaps'] = [{'gap_id': payload['gaps'][0]['id'], 'evidence_ids': [rid], 'reason': 'invalid'}]
+        elif invalid == 'unknown_candidate':
+            result['candidates'][0]['candidate_id'] = 'invented'
+        elif invalid == 'missing_candidate':
+            result['candidates'] = []
+        else:
+            result['closed_gaps'] = [{'gap_id': 'invented', 'evidence_ids': [payload['evidence'][0]['id']], 'reason': 'invalid'}]
+        return json.dumps(result)
+    with pytest.raises(ValueError):
+        asyncio.run(assess_workspace(source, review))
+    assert base == build_workspace(source)
+
+
+def test_llm_format_error_is_not_automatically_retried():
+    call = AsyncMock(return_value='not valid JSON')
+    with pytest.raises(ValueError):
+        asyncio.run(assess_workspace(outputs(a=[candidate([event_fact('a')])]), call))
+    assert call.await_count == 1

@@ -35,8 +35,7 @@ def sources():
 def output(**changes):
     value = {
         'root_cause': {'component': {'namespace': NAMESPACE, 'kind': 'Pod', 'name': 'example'},
-                       'system_level': 'Application', 'fault_type': 'Code Defect',
-                       'status': 'RESOLVED'},
+                       'system_level': 'Application', 'fault_type': 'Code Defect'},
         'evidence': [{'source_id': SOURCE, 'observation': 'example 0/1', 'relation': 'SUPPORTS'}],
         'evidence_gaps': [], 'raw_confidence': 0.7,
     }
@@ -95,17 +94,25 @@ def test_invalid_confidence_is_rejected(confidence):
         parse(output(raw_confidence=confidence))
 
 
-def test_unresolved_keeps_a_provisional_candidate_and_its_raw_probability():
-    value = output(raw_confidence=0.45); value['candidates'][0]['root_cause']['status'] = 'UNRESOLVED'
+def test_candidate_without_status_keeps_its_raw_probability():
+    value = output(raw_confidence=0.45)
     result = parse(value)
-    assert result.root_cause['status'] == 'UNRESOLVED' and result.raw_confidence == 0.45
+    assert set(result.root_cause) == {'component', 'system_level', 'fault_type'}
+    assert result.raw_confidence == 0.45
     assert 'falsifying_observation' not in result.root_cause
+
+
+@pytest.mark.parametrize('status', ['RESOLVED', 'UNRESOLVED'])
+def test_expert_output_must_not_add_diagnostic_status(status):
+    value = output(); value['candidates'][0]['root_cause']['status'] = status
+    with pytest.raises(ValueError, match='root_cause requires'):
+        parse(value)
 
 
 def test_multiple_candidates_have_independent_evidence_and_confidence():
     first = output(raw_confidence=0.7)['candidates'][0]
     second = output(raw_confidence=0.6)['candidates'][0]
-    second['root_cause'].update(system_level='Virtualization', fault_type='Misconfiguration', status='UNRESOLVED')
+    second['root_cause'].update(system_level='Virtualization', fault_type='Misconfiguration')
     second['evidence'][0]['relation'] = 'REFUTES'
     value = {'candidates': [first, second]}
     candidates = diagnosis._parse_diagnosis(json.dumps(value), sources(), NAMESPACE, STARTED)
