@@ -13,12 +13,14 @@ from openai import AsyncOpenAI
 from aiopslab.multi_agent.diagnosis import ExpertAgent, diagnose_team
 from aiopslab.multi_agent.experts import load_expert_pool
 from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_workspace
+from aiopslab.multi_agent.shared_memory import SharedMemory, calibrate_workspace, external_confirmation
+from aiopslab.multi_agent.service_metadata import collect_service_metadata
 from aiopslab.orchestrator import Orchestrator
 from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
 from aiopslab.paths import BASE_PARENT_DIR, RESULTS_DIR
 
 
-async def main(provider='qwen'):
+async def main(provider='qwen', memory_path=None):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
     api_key = settings[f'{prefix}_API_KEY']
@@ -27,6 +29,7 @@ async def main(provider='qwen'):
     stamp = datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
     folder = RESULTS_DIR / 'scale_pod_zero_social_net_team_autonomous' / stamp
     folder.mkdir(parents=True, exist_ok=True)
+    memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory.sqlite3')
 
     def save(name, value):
         (folder / name).write_text(json.dumps(value, ensure_ascii=False, indent=2))
@@ -53,6 +56,26 @@ async def main(provider='qwen'):
         save('fault_validation.json', validation)
         if deployment.spec.replicas != 0 or addresses:
             raise RuntimeError('Scale-to-zero fault was not reproduced; model calls skipped.')
+
+        # Retrieve by observable application context and the whole deployment inventory,
+        # never by the experiment's hidden faulty_service or fault scenario name.
+        diagnosis_started = datetime.now(timezone.utc).isoformat()
+        context = {'application': 'social-network', 'namespace': namespace, 'symptom': '社交网络服务异常'}
+        baseline = memory.latest_services(context={'application': context['application'], 'namespace': namespace},
+                                          before=diagnosis_started)
+        serialize = orch.kubectl.apps_v1_api.api_client.sanitize_for_serialization
+        services = collect_service_metadata(
+            serialize(orch.kubectl.apps_v1_api.list_namespaced_deployment(namespace).items),
+            serialize(orch.kubectl.core_v1_api.list_namespaced_pod(namespace).items),
+            serialize(orch.kubectl.core_v1_api.list_namespaced_service(namespace).items),
+            previous=baseline['services'] if baseline else None,
+            baseline_round_id=baseline['round_id'] if baseline else None,
+        )
+        round_id = 'scale-pod-team/' + stamp
+        save('round_metadata.json', {'round_id': round_id, 'started_at': diagnosis_started,
+                                    'context': context, 'services': services})
+        experiences = memory.query(context=context, services=services, before=diagnosis_started)
+        save('memory_retrieval.json', experiences)
 
         async with AsyncOpenAI(
             api_key=api_key, base_url=base_url, max_retries=1,
@@ -101,9 +124,9 @@ async def main(provider='qwen'):
         workspace = build_workspace(expert_outputs)
         save('evidence_workspace_initial.json', workspace)
         async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=0) as assessor:
-            async def assess(messages):
+            async def assess(messages, name='workspace_assessment'):
                 call = {'requested_model': model, 'messages': messages}
-                save('workspace_assessment_call.json', call)
+                save(name + '_call.json', call)
                 response = await assessor.chat.completions.create(
                     model=model, messages=messages, response_format={'type': 'json_object'},
                     temperature=0.2, max_tokens=8192, timeout=600,
@@ -111,7 +134,7 @@ async def main(provider='qwen'):
                 call.update(model=response.model, response=response.choices[0].message.model_dump(exclude_none=True),
                             finish_reason=response.choices[0].finish_reason,
                             usage=response.usage.model_dump() if response.usage else {})
-                save('workspace_assessment_call.json', call)
+                save(name + '_call.json', call)
                 return response.choices[0].message.content
 
             try:
@@ -119,7 +142,30 @@ async def main(provider='qwen'):
             except Exception as exc:
                 workspace['assessment_error'] = {'type': type(exc).__name__, 'message': str(exc)}
                 save('workspace_assessment_error.json', workspace['assessment_error'])
+            save('evidence_workspace_before_calibration.json', workspace)
+            if not workspace.get('assessment_error') and workspace['candidates']:
+                async def calibrate(messages):
+                    return await assess(messages, 'memory_calibration')
+
+                try:
+                    workspace = await calibrate_workspace(workspace, round_id=round_id, started_at=diagnosis_started,
+                                                          context=context, services=services,
+                                                          experiences=experiences, llm_call=calibrate)
+                except Exception as exc:
+                    workspace['calibration_error'] = {'type': type(exc).__name__, 'message': str(exc)}
+                    save('memory_calibration_error.json', workspace['calibration_error'])
         save('evidence_workspace.json', workspace)
+        if workspace['candidates'] and not workspace.get('assessment_error') and not workspace.get('calibration_error'):
+            # Only the external confirmation step receives this round's hidden truth.
+            ground_truth = {'component': {'namespace': namespace, 'kind': 'Deployment', 'name': service},
+                            'system_level': 'Virtualization', 'fault_type': 'Operation Error'}
+            confirmation = external_confirmation(workspace, ground_truth)
+            save('external_confirmation.json', confirmation)
+            record = memory.record_round(round_id, started_at=diagnosis_started, context=context,
+                                         selected_roles=[agent.role.id for agent in agents], services=services,
+                                         workspace=workspace, ground_truth=ground_truth)
+            save('shared_memory_record.json', record)
+            print('External confirmation:', confirmation['correct'], flush=True)
         print(json.dumps(output, ensure_ascii=False, indent=2), flush=True)
         print('Results:', folder, flush=True)
     finally:
@@ -141,4 +187,6 @@ async def main(provider='qwen'):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--provider', choices=['qwen', 'deepseek'], default='qwen')
-    asyncio.run(main(parser.parse_args().provider))
+    parser.add_argument('--memory-path', help='Shared memory SQLite path (default: results/shared_memory.sqlite3)')
+    args = parser.parse_args()
+    asyncio.run(main(args.provider, args.memory_path))
