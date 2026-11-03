@@ -11,6 +11,7 @@ from typing import NamedTuple
 from openai import AsyncOpenAI
 
 from .experts import ExpertRole
+from .tools import TOOL, _current_events, _prepare_kubectl, _read_kubectl, enrich_observation, check_gap
 
 SYSTEM_LEVELS = ('Hardware', 'Operating System', 'Virtualization', 'Application')
 FAULT_TYPES = (
@@ -139,7 +140,8 @@ def _parse_candidate(data: dict, tool_results: dict[str, dict], namespace: str, 
         if key in seen:
             raise ValueError("Duplicate observation")
         seen.add(key)
-        observations.append({**item, 'source': source['source'], 'time_range': source['time_range']})
+        observations.append({**item, 'source': source['source'], 'time_range': source['time_range'],
+                             **enrich_observation(source, observation)})
     gaps = []
     for gap in data['evidence_gaps']:
         required = {'missing_observation', 'tool', 'args', 'decision_impact'}
@@ -156,120 +158,19 @@ def _parse_candidate(data: dict, tool_results: dict[str, dict], namespace: str, 
         if any(not isinstance(gap[k], str) or not gap[k].strip()
                for k in ['missing_observation', 'decision_impact']):
             raise ValueError("Gap needs concrete missing information and a conditional ranking change")
-        if gap['tool'] != TOOL['function']['name']:
-            raise ValueError("Gap must use a registered tool")
-        args, _ = _prepare_kubectl(gap['args'], namespace, since)
-        for previous in tool_results.values():
-            try:
-                old_args, _ = _prepare_kubectl(previous['source']['args'], namespace, since)
-            except ValueError:
-                continue
-            if args == old_args:
-                raise ValueError("Gap query was already attempted; use existing output or a different obtainable observation")
+        if not isinstance(gap['tool'], str) or not gap['tool'] or not isinstance(gap['args'], list) or any(
+            not isinstance(arg, str) for arg in gap['args']
+        ):
+            raise ValueError("Gap requires a tool name and an array of string arguments")
+        try:
+            args, _ = _prepare_kubectl(gap['args'], namespace, since)
+        except ValueError:
+            args = gap['args']  # Policy/access failures are recorded per gap, not rewritten.
         gaps.append({**gap, 'args': args})
     confidence = data['raw_confidence']
     if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
         raise ValueError("raw_confidence must be a number between 0 and 1")
     return Diagnosis(candidate, tuple(observations), tuple(gaps), float(confidence))
-
-
-def _without_options(args: list[str], names: set[str]) -> list[str]:
-    result = []
-    i = 0
-    while i < len(args):
-        option = args[i].split('=')[0]
-        if option in names:
-            i += 1 if '=' in args[i] else 2
-        else:
-            result.append(args[i])
-            i += 1
-    return result
-
-
-def _current_events(content: str, since: datetime) -> str:
-    data = json.loads(content)
-    events = data.get('items', [data])
-    current = []
-    for event in events:
-        timestamp = ((event.get('series') or {}).get('lastObservedTime')
-                     or event.get('lastTimestamp') or event.get('eventTime')
-                     or event.get('metadata', {}).get('creationTimestamp'))
-        if not timestamp:
-            continue
-        observed_at = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
-        if observed_at.tzinfo is not None and observed_at >= since:
-            current.append({
-                'observed_at': timestamp, 'type': event.get('type'),
-                'reason': event.get('reason'), 'message': event.get('message') or event.get('note'),
-                'resource': event.get('involvedObject') or event.get('regarding'),
-            })
-    # Historical first timestamps and cumulative series counts are not exposed.
-    return json.dumps({'events_since': since.isoformat(), 'items': current}, ensure_ascii=False)
-
-
-def _prepare_kubectl(args: list[str], namespace: str, since: datetime) -> tuple[list[str], bool]:
-    if not isinstance(args, list) or not args or any(not isinstance(arg, str) for arg in args):
-        raise ValueError("args must be a nonempty list of strings")
-    if args[0] not in {"get", "describe", "logs", "top"}:
-        raise ValueError("Only kubectl get/describe/logs/top are available")
-    if any(arg.split("=")[0] in {"-w", "--watch", "-f", "--follow", "--raw"} for arg in args):
-        raise ValueError("Watch/follow/raw commands are not available")
-    if since.tzinfo is None:
-        raise ValueError("Deployment start time must include a timezone")
-    for i, arg in enumerate(args):
-        if arg in {'-n', '--namespace'} and (i + 1 == len(args) or args[i + 1] != namespace):
-            raise ValueError("Requested namespace is outside this deployment")
-        if arg.startswith('--namespace=') and arg.split('=', 1)[1] != namespace:
-            raise ValueError("Requested namespace is outside this deployment")
-    # The model cannot widen the namespace or choose an older time window.
-    args = _without_options(args, {'-n', '--namespace'})
-    args = [arg for arg in args if arg.split('=')[0] not in {'-A', '--all-namespaces'}]
-    args += ['-n', namespace]
-    event_names = {'event', 'events', 'ev'}
-    event_tokens = [arg for arg in args[1:] if any(
-        part.split('/')[0].split('.')[0] in event_names for part in arg.split(',')
-    )]
-    is_events = bool(event_tokens)
-    if is_events:
-        if args[0] != 'get' or any(
-            part.split('/')[0].split('.')[0] not in event_names
-            for token in event_tokens for part in token.split(',')
-        ):
-            raise ValueError("Read events separately with kubectl get events")
-        args = _without_options(args, {'-o', '--output'}) + ['-o', 'json']
-    elif args[0] == 'describe':
-        args = [arg for arg in args if not arg.startswith('--show-events')]
-        args += ['--show-events=false']
-    elif args[0] == 'logs':
-        args = _without_options(args, {'--since', '--since-time'})
-        cutoff = since.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z')
-        args += ['--since-time=' + cutoff]
-    return args, is_events
-
-
-async def _read_kubectl(args: list[str], namespace: str, since: datetime) -> str:
-    args, is_events = _prepare_kubectl(args, namespace, since)
-    from aiopslab.service.shell import Shell
-    content = await asyncio.to_thread(Shell.exec, shlex.join(['kubectl', *args]), timeout=30)
-    if is_events and not content.startswith('[ERROR]'):
-        content = _current_events(content, since)
-    return '$ ' + shlex.join(['kubectl', *args]) + '\n' + content
-
-
-TOOL = {
-    "type": "function",
-    "function": {
-        "name": "kubectl_read",
-        "description": "执行一次只读 kubectl 查询；工具自动限定当前命名空间和部署后的事件/日志。仅支持 get、describe、logs、top。",
-        "parameters": {
-            "type": "object",
-            "properties": {"args": {"type": "array", "items": {"type": "string"},
-                                    "description": "kubectl 后的参数，例如 [get, pods, -n, namespace]"}},
-            "required": ["args"],
-            "additionalProperties": False,
-        },
-    },
-}
 
 
 @dataclass
@@ -344,16 +245,13 @@ decision_impact 要写出不同观测结果下，该候选与哪个替代候选�
             result = _parse_diagnosis(content, self.tool_results, self.namespace, self.deployment_started_at)
             for candidate in result:
                 for gap in candidate.evidence_gaps:
-                    try:
-                        raw = await _read_kubectl(gap['args'], self.namespace, self.deployment_started_at)
-                    except (ValueError, RuntimeError) as exc:
-                        raw = '[ERROR] ' + str(exc)
-                    output = raw.split('\n', 1)[1] if raw.startswith('$ ') else raw
-                    ok = bool(output.strip()) and not output.startswith('[ERROR]')
-                    self.gap_checks.append({'candidate': candidate.root_cause, 'query': gap, 'ok': ok, 'output': raw,
-                                            'checked_at': datetime.now(timezone.utc).isoformat()})
-                    if not ok:
-                        raise ValueError('Gap query did not return accessible data; remove this non-actionable gap')
+                    execution = await check_gap(gap, self.namespace, self.deployment_started_at,
+                                                reader=_read_kubectl, previous_results=self.tool_results)
+                    # Export access checks, not newly fetched probe data, into the expert's decision snapshot.
+                    gap['execution'] = {key: value for key, value in execution.items() if key != 'output'}
+                    self.gap_checks.append({'candidate': candidate.root_cause, 'query': gap,
+                                            'ok': execution['status'] == 'available',
+                                            'output': execution['output'], 'checked_at': execution['checked_at']})
             # Probe results certify execution only; they are not fed back as expert evidence.
             return result
 
@@ -393,6 +291,7 @@ decision_impact 要写出不同观测结果下，该候选与哪个替代候选�
                 end = datetime.now(timezone.utc)
                 historical = ok and (actual_args[0] == 'logs' or output.startswith('{"events_since":'))
                 record = {'source': {'tool': call.function.name, 'args': actual_args},
+                          'scope': {'namespace': self.namespace, 'started_at': self.deployment_started_at.isoformat()},
                           'time_range': {'start': (self.deployment_started_at if historical else query_start).isoformat(),
                                          'end': end.isoformat()}, 'output': output, 'ok': ok}
                 self.tool_results[source_id] = record

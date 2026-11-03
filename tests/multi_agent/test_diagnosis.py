@@ -11,6 +11,7 @@ from openai.types.chat import ChatCompletionMessage
 from aiopslab.multi_agent import diagnosis
 from aiopslab.multi_agent.diagnosis import ExpertAgent, diagnose_team
 from aiopslab.multi_agent.experts import load_expert_pool
+from aiopslab.multi_agent.evidence_workspace import build_workspace
 
 REAL_READER = diagnosis._read_kubectl
 NAMESPACE = 'test-social-network'
@@ -196,21 +197,28 @@ def test_invalid_or_self_compare_with_is_rejected(other):
 @pytest.mark.parametrize('change', [
     {'tool': 'imaginary_tool'}, {'args': ['exec', 'pod/example', '--', 'cat', '/x']},
     {'args': ['logs', 'example', '-n', 'kube-system']},
-    {'decision_impact': ''},
     {'args': ['get', 'pods']},
 ])
-def test_non_actionable_or_already_obtained_gap_is_rejected(change):
+def test_non_actionable_or_already_obtained_gap_is_recorded(change):
     plan = gap(); plan.update(change)
-    with pytest.raises(ValueError):
-        parse(output(evidence_gaps=[plan]))
+    parsed = parse(output(evidence_gaps=[plan])).evidence_gaps[0]
+    check = asyncio.run(diagnosis.check_gap(parsed, NAMESPACE, STARTED, previous_results=sources()))
+    assert check['status'] in {'unavailable', 'forbidden', 'already_requested'}
 
 
 def test_known_failed_gap_query_is_rejected():
     records = sources()
     records['failed'] = {'source': {'tool': 'kubectl_read', 'args': ['get', 'pods', '-o', 'json']},
                          'time_range': {}, 'output': '[ERROR]', 'ok': False}
-    with pytest.raises(ValueError, match='already attempted'):
-        parse(output(evidence_gaps=[gap()]), records)
+    plan = parse(output(evidence_gaps=[gap()]), records).evidence_gaps[0]
+    check = asyncio.run(diagnosis.check_gap(plan, NAMESPACE, STARTED, previous_results=records))
+    assert check['status'] == 'already_requested'
+
+
+def test_gap_without_decision_impact_is_still_a_format_error():
+    plan = gap(); plan['decision_impact'] = ''
+    with pytest.raises(ValueError):
+        parse(output(evidence_gaps=[plan]))
 
 
 def test_independent_concurrent_queries_and_private_observations():
@@ -236,6 +244,10 @@ def test_independent_concurrent_queries_and_private_observations():
         results = await diagnose_team(agents, '共同任务', max_steps=2)
         assert len(results) == len(set(contexts)) == 6
         assert len({id(a.tool_results) for a in agents}) == 6
+        exported = {role: {'candidates': [c._asdict() for c in candidates]} for role, candidates in results.items()}
+        workspace = build_workspace(json.dumps(exported))
+        assert len(workspace['candidates']) == 1 and len(workspace['votes']) == 6
+        assert not workspace['errors'] and not workspace['excluded_evidence']
     asyncio.run(run())
 
 
@@ -264,6 +276,21 @@ def test_invalid_output_is_recorded_without_retry_or_losing_other_experts():
         assert isinstance(results['k8s_control_plane'], ValueError)
         assert results['infra_host'][0].raw_confidence == 0.7
         assert bad_create.await_count == 2  # query then one final output; no format repair
+    asyncio.run(run())
+
+
+def test_unavailable_gap_is_annotated_without_losing_a_valid_candidate(fake_reader):
+    async def run():
+        fake_reader.side_effect = ['$ kubectl get pods\nexample 0/1', '$ kubectl get pods -o json\n[ERROR] API unavailable']
+        create = AsyncMock(side_effect=[query(['get', 'pods']), response(output(evidence_gaps=[gap()]))])
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        agent = ExpertAgent(load_expert_pool().roles[0], client, 'test-model', NAMESPACE, STARTED)
+        results = await agent.diagnose('task')
+        assert results[0].evidence_gaps[0]['execution']['status'] == 'unavailable'
+        exported = {'expert': {'candidates': [c._asdict() for c in results]}}
+        workspace = build_workspace(json.dumps(exported))
+        assert len(workspace['votes']) == 1 and len(workspace['excluded_gaps']) == 1
+        assert create.await_count == 2
     asyncio.run(run())
 
 

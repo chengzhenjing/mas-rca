@@ -12,6 +12,7 @@ from openai import AsyncOpenAI
 
 from aiopslab.multi_agent.diagnosis import ExpertAgent, diagnose_team
 from aiopslab.multi_agent.experts import load_expert_pool
+from aiopslab.multi_agent.evidence_workspace import build_workspace
 from aiopslab.orchestrator import Orchestrator
 from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
 from aiopslab.paths import BASE_PARENT_DIR, RESULTS_DIR
@@ -85,13 +86,19 @@ async def main(provider='qwen'):
             save('errors.json', {role: {'type': type(value).__name__, 'message': str(value)}
                                  for role, value in team.items() if isinstance(value, BaseException)})
 
-        output = {role: {'candidates': [{
+        scope = {'namespace': namespace, 'started_at': started.isoformat()}
+        output = {role: {'scope': scope, 'candidates': [{
             'root_cause': result.root_cause,
             'evidence': list(result.evidence),
             'evidence_gaps': list(result.evidence_gaps),
             'raw_confidence': result.raw_confidence,
         } for result in candidates]} for role, candidates in results.items()}
         save('results.json', output)
+        expert_outputs = {role: output[role] if role in output else {'scope': scope, 'candidates': [],
+                          'error': {'type': type(value).__name__, 'message': str(value)}}
+                          for role, value in team.items()}
+        save('expert_outputs.json', expert_outputs)
+        save('evidence_workspace.json', build_workspace(expert_outputs))
         print(json.dumps(output, ensure_ascii=False, indent=2), flush=True)
         print('Results:', folder, flush=True)
     finally:
