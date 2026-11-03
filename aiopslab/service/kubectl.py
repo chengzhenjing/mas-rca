@@ -111,7 +111,7 @@ class KubeCtl:
             for container_status in container_statuses
         )
 
-    def wait_for_ready(self, namespace, sleep=2, max_wait=300):
+    def wait_for_ready(self, namespace, sleep=2, max_wait=600):
         """Wait for all pods in a namespace to be in a Ready state before proceeding."""
 
         console = Console()

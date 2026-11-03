@@ -113,7 +113,7 @@ class Shell:
                 error_message = out.stderr.decode("utf-8")
                 return f"[ERROR] Docker command execution failed: {error_message}"
             else:
-                output_message = out.stdout.decode("utf-8")
+                output_message = out.stdout.decode("utf-8") or out.stderr.decode("utf-8")
                 return output_message
 
         except Exception as e:
