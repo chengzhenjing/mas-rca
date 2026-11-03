@@ -40,6 +40,18 @@ def save(memory, rid='r1', **overrides):
     return memory.record_round(rid, **fields)
 
 
+def similarity_response(messages, applicable=True):
+    payload = json.loads(messages[-1]['content'])
+    assert 'ground_truth' not in payload['current']
+    return {'experiences': [
+        {'round_id': r['round_id'], 'context_similarity': 0.9 if applicable else 0.2,
+         'evidence_similarity': 0.9 if applicable else 0.1, 'applicable': applicable,
+         'current_evidence_ids': list(payload['current']['evidence'])[:1],
+         'history_evidence_ids': list(r['observed_evidence'])[:1],
+         'reason': '相同故障现象和副本为零的观测模式' if applicable else '现象不同，关键证据互相矛盾'}
+        for r in payload['history']]}
+
+
 def test_top1_is_selected_before_external_confirmation_and_a_wrong_layer_is_incorrect():
     w = workspace(); original = copy.deepcopy(w)
     result = external_confirmation(w, TRUTH)
@@ -87,6 +99,8 @@ def test_memory_persists_only_confirmed_truth_and_metadata_and_rejects_duplicate
     assert 'workspace' not in found[0] and 'confirmation' not in found[0]
     assert 'candidates' not in found[0] and 'top1' not in found[0]
     assert record['ground_truth'] == TRUTH
+    assert record['observed_evidence']['e1']['value'] == 'replicas: 0'
+    assert 'raw_confidence' not in json.dumps(record)
     with pytest.raises(sqlite3.IntegrityError):
         save(memory)
 
@@ -100,12 +114,12 @@ def test_retrieval_checks_context_version_change_set_and_completion_cutoff(tmp_p
     save(memory, 'different-app', context={**CONTEXT, 'application': 'hotel'})
     after = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
     found = memory.query(context=CONTEXT, services=SERVICES, before=after)
-    assert [r['round_id'] for r in found] == ['r1', 'different-change']
+    assert [r['round_id'] for r in found] == ['r1', 'different-change', 'different-version']
     assert found[0]['retrieval']['matched_services'] == ['user-service']
     assert len(memory.query(context=CONTEXT, services=SERVICES, before=after, limit=1)) == 1
     assert not memory.query(context=CONTEXT, services=SERVICES, before=matching['recorded_at'])
     assert not memory.query(context=CONTEXT, services={'other': SERVICES['user-service']}, before=after)
-    assert not memory.query(context=CONTEXT, services={'user-service': {'version': None, 'change_set': None}}, before=after)
+    assert memory.query(context=CONTEXT, services={'user-service': {'version': None, 'change_set': None}}, before=after)
 
 
 def test_unknown_versions_and_changes_are_recorded_without_inventing_metadata(tmp_path):
@@ -122,6 +136,21 @@ def test_change_baseline_uses_last_application_snapshot_without_version_or_sympt
     before = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
     baseline = memory.latest_services(context={'application': 'social-network'}, before=before)
     assert baseline == {'round_id': 'r2', 'services': other}
+
+
+def test_coarse_retrieval_does_not_require_identical_symptom_wording(tmp_path):
+    memory = SharedMemory(tmp_path / 'memory.db')
+    save(memory, context={**CONTEXT, 'symptom': 'RPC connect failed'})
+    before = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
+    found = memory.query(context=CONTEXT, services=SERVICES, before=before)
+    assert [r['round_id'] for r in found] == ['r1']
+
+
+def test_memory_keeps_only_actual_observations_and_not_missing_evidence_nodes(tmp_path):
+    w = workspace(); w['evidence']['required'] = {'kind': 'required', 'missing_observation': '管理器信息'}
+    r = save(SharedMemory(tmp_path / 'memory.db'), workspace=w)
+    assert set(r['observed_evidence']) == {'e1'}
+    assert 'workspace' not in r and 'top1' not in r
 
 
 def test_no_matching_experience_keeps_scores_and_does_not_call_model():
@@ -142,9 +171,9 @@ def test_confirmed_truth_can_calibrate_next_round_without_storing_wrong_candidat
         assert 'raw_confidence' not in json.dumps(payload)
         assert payload['history'][0]['ground_truth'] == TRUTH
         assert 'confirmation' not in payload['history'][0] and 'candidates' not in payload['history'][0]
-        return json.dumps({'candidates': [
+        return json.dumps({**similarity_response(messages), 'candidates': [
             {'candidate_id': cid, 'confidence': 0.85 if cid == 'b' else 0.15,
-             'reason': '参考前轮的层级判断错误，结合本轮证据重新评估。', 'memory_round_ids': ['r1']}
+             'reason': '参考现象和观测模式相似的已确认根因，结合本轮证据重新评估。', 'memory_round_ids': ['r1']}
             for cid in current['candidates']]})
     result = asyncio.run(calibrate_workspace(current, round_id='r2', started_at=current['scope']['started_at'], context=CONTEXT, services=SERVICES,
                                             experiences=experiences, llm_call=llm))
@@ -172,10 +201,70 @@ def test_a_new_round_on_the_same_deployment_can_use_a_previously_confirmed_round
     started = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
     response = {'candidates': [{'candidate_id': cid, 'confidence': 0.5, 'reason': '先前轮次经验', 'memory_round_ids': ['r1']}
                                for cid in current['candidates']]}
-    call = AsyncMock(return_value=json.dumps(response))
+    call = AsyncMock(side_effect=lambda messages: json.dumps({**similarity_response(messages), **response}))
     result = asyncio.run(calibrate_workspace(current, round_id='r2', started_at=started,
                                             context=CONTEXT, services=SERVICES, experiences=[record], llm_call=call))
     assert result['memory_calibration']['round_ids'] == ['r1']
+    assert call.await_count == 1
+
+
+def test_same_service_and_version_do_not_change_scores_when_symptoms_and_evidence_are_not_similar(tmp_path):
+    record = save(SharedMemory(tmp_path / 'memory.db'))
+    w = workspace(); original = copy.deepcopy(w)
+    async def response(messages):
+        return json.dumps({**similarity_response(messages, applicable=False), 'candidates': [
+            {'candidate_id': cid, 'confidence': node['confidence'], 'reason': '故障现象和证据不同，保留原分数',
+             'memory_round_ids': []} for cid, node in w['candidates'].items()]})
+    call = AsyncMock(side_effect=response)
+    result = asyncio.run(calibrate_workspace(w, round_id='r2', started_at=datetime.now(timezone.utc).isoformat(),
+                                            context=CONTEXT, services=SERVICES, experiences=[record], llm_call=call))
+    assert call.await_count == 1
+    assert result['candidates'] == w['candidates'] and result['memory_calibration']['method'] == 'none'
+    assert result['memory_calibration']['round_ids'] == [] and w == original
+
+
+def test_legacy_experience_without_evidence_is_not_assumed_similar(tmp_path):
+    record = save(SharedMemory(tmp_path / 'memory.db')); record.pop('observed_evidence')
+    w = workspace(); call = AsyncMock()
+    result = asyncio.run(calibrate_workspace(w, round_id='r2', started_at=datetime.now(timezone.utc).isoformat(),
+                                            context=CONTEXT, services=SERVICES, experiences=[record], llm_call=call))
+    call.assert_not_called()
+    assert result['candidates'] == w['candidates']
+    assert result['memory_calibration']['history_without_evidence'] == ['r1']
+
+
+@pytest.mark.parametrize('invalid', ['current_reference', 'history_reference', 'empty_reference', 'missing_history', 'score'])
+def test_similarity_output_cannot_invent_observations_or_skip_histories(tmp_path, invalid):
+    record = save(SharedMemory(tmp_path / 'memory.db')); w = workspace()
+    async def response(messages):
+        data = similarity_response(messages)
+        item = data['experiences'][0]
+        if invalid == 'current_reference': item['current_evidence_ids'] = ['invented']
+        elif invalid == 'history_reference': item['history_evidence_ids'] = ['invented']
+        elif invalid == 'empty_reference': item['history_evidence_ids'] = []
+        elif invalid == 'missing_history': data['experiences'] = []
+        elif invalid == 'score': item['context_similarity'] = 1.1
+        return json.dumps({**data, 'candidates': []})
+    call = AsyncMock(side_effect=response)
+    with pytest.raises(ValueError):
+        asyncio.run(calibrate_workspace(w, round_id='r2', started_at=datetime.now(timezone.utc).isoformat(),
+                                        context=CONTEXT, services=SERVICES, experiences=[record], llm_call=call))
+    assert call.await_count == 1
+
+
+@pytest.mark.parametrize('invalid', ['inapplicable_history', 'changed_without_reference'])
+def test_changed_score_must_cite_history_that_passed_similarity(tmp_path, invalid):
+    record = save(SharedMemory(tmp_path / 'memory.db')); w = workspace(); original = copy.deepcopy(w)
+    async def response(messages):
+        refs = ['r1'] if invalid == 'inapplicable_history' else []
+        return json.dumps({**similarity_response(messages, applicable=invalid != 'inapplicable_history'), 'candidates': [
+            {'candidate_id': cid, 'confidence': 0.9, 'reason': '试图调整分数', 'memory_round_ids': refs}
+            for cid in w['candidates']]})
+    call = AsyncMock(side_effect=response)
+    with pytest.raises(ValueError):
+        asyncio.run(calibrate_workspace(w, round_id='r2', started_at=datetime.now(timezone.utc).isoformat(),
+                                        context=CONTEXT, services=SERVICES, experiences=[record], llm_call=call))
+    assert call.await_count == 1 and w == original
 
 
 @pytest.mark.parametrize('invalid', ['unknown_candidate', 'missing_candidate', 'unknown_memory', 'bad_score', 'malformed'])
@@ -188,7 +277,7 @@ def test_bad_calibration_is_recorded_by_caller_without_repair_or_partial_mutatio
     elif invalid == 'missing_candidate': data['candidates'].pop()
     elif invalid == 'unknown_memory': data['candidates'][0]['memory_round_ids'] = ['invented']
     elif invalid == 'bad_score': data['candidates'][0]['confidence'] = 2
-    call = AsyncMock(return_value='invalid JSON' if invalid == 'malformed' else json.dumps(data))
+    call = AsyncMock(side_effect=lambda messages: 'invalid JSON' if invalid == 'malformed' else json.dumps({**similarity_response(messages), **data}))
     with pytest.raises(ValueError):
         asyncio.run(calibrate_workspace(current, round_id='r2', started_at=current['scope']['started_at'], context=CONTEXT, services=SERVICES,
                                         experiences=[record], llm_call=call))
