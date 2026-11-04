@@ -1,7 +1,6 @@
 import asyncio
 import copy
 import json
-import sqlite3
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
@@ -79,7 +78,7 @@ def test_score_ties_are_stable_and_do_not_select_the_truth():
 
 @pytest.mark.parametrize('score', [None, True, float('nan'), 1.1])
 def test_unscored_or_invalid_candidate_cannot_enter_confirmed_memory(tmp_path, score):
-    memory = SharedMemory(tmp_path / 'memory.db'); w = workspace()
+    memory = SharedMemory(tmp_path / 'memory'); w = workspace()
     w['candidates']['a']['confidence'] = score
     with pytest.raises(ValueError, match='confidence'):
         save(memory, workspace=w)
@@ -87,7 +86,7 @@ def test_unscored_or_invalid_candidate_cannot_enter_confirmed_memory(tmp_path, s
 
 
 def test_memory_persists_only_confirmed_truth_and_metadata_and_rejects_duplicate_rounds(tmp_path):
-    path = tmp_path / 'memory.db'; memory = SharedMemory(path)
+    path = tmp_path / 'memory'; memory = SharedMemory(path)
     original = workspace(); record = save(memory, workspace=original)
     original['candidates'].clear()
     found = SharedMemory(path).query(context=CONTEXT, services=SERVICES,
@@ -101,12 +100,25 @@ def test_memory_persists_only_confirmed_truth_and_metadata_and_rejects_duplicate
     assert record['ground_truth'] == TRUTH
     assert record['observed_evidence']['e1']['value'] == 'replicas: 0'
     assert 'raw_confidence' not in json.dumps(record)
-    with pytest.raises(sqlite3.IntegrityError):
+    files = list(path.glob('*.md'))
+    assert len(files) == 1
+    markdown = files[0].read_text()
+    assert '正确根因：test-social-network/Deployment/user-service' in markdown
+    assert '## 服务版本与变更' in markdown and '<!-- shared-memory-record -->' in markdown
+    with pytest.raises(FileExistsError):
         save(memory)
 
 
+def test_round_ids_cannot_write_outside_the_markdown_memory_directory(tmp_path):
+    path = tmp_path / 'memory'
+    memory = SharedMemory(path)
+    save(memory, '../outside/round')
+    assert len(list(path.glob('*.md'))) == 1
+    assert not (tmp_path / 'outside').exists()
+
+
 def test_retrieval_checks_context_version_change_set_and_completion_cutoff(tmp_path):
-    memory = SharedMemory(tmp_path / 'memory.db')
+    memory = SharedMemory(tmp_path / 'memory')
     matching = save(memory)
     other_change = copy.deepcopy(SERVICES); other_change['user-service']['change_set'] = []
     save(memory, 'different-change', services=other_change)
@@ -124,12 +136,12 @@ def test_retrieval_checks_context_version_change_set_and_completion_cutoff(tmp_p
 
 def test_unknown_versions_and_changes_are_recorded_without_inventing_metadata(tmp_path):
     unknown = {'user-service': {'version': None, 'change_set': None}}
-    r = save(SharedMemory(tmp_path / 'memory.db'), services=unknown)
+    r = save(SharedMemory(tmp_path / 'memory'), services=unknown)
     assert r['services'] == unknown
 
 
 def test_change_baseline_uses_last_application_snapshot_without_version_or_symptom_filter(tmp_path):
-    memory = SharedMemory(tmp_path / 'memory.db')
+    memory = SharedMemory(tmp_path / 'memory')
     save(memory)
     other = {'user-service': {'version': 'v2', 'change_set': []}}
     save(memory, 'r2', context={**CONTEXT, 'symptom': '超时'}, services=other)
@@ -139,7 +151,7 @@ def test_change_baseline_uses_last_application_snapshot_without_version_or_sympt
 
 
 def test_coarse_retrieval_does_not_require_identical_symptom_wording(tmp_path):
-    memory = SharedMemory(tmp_path / 'memory.db')
+    memory = SharedMemory(tmp_path / 'memory')
     save(memory, context={**CONTEXT, 'symptom': 'RPC connect failed'})
     before = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
     found = memory.query(context=CONTEXT, services=SERVICES, before=before)
@@ -148,7 +160,7 @@ def test_coarse_retrieval_does_not_require_identical_symptom_wording(tmp_path):
 
 def test_memory_keeps_only_actual_observations_and_not_missing_evidence_nodes(tmp_path):
     w = workspace(); w['evidence']['required'] = {'kind': 'required', 'missing_observation': '管理器信息'}
-    r = save(SharedMemory(tmp_path / 'memory.db'), workspace=w)
+    r = save(SharedMemory(tmp_path / 'memory'), workspace=w)
     assert set(r['observed_evidence']) == {'e1'}
     assert 'workspace' not in r and 'top1' not in r
 
@@ -161,7 +173,7 @@ def test_no_matching_experience_keeps_scores_and_does_not_call_model():
 
 
 def test_confirmed_truth_can_calibrate_next_round_without_storing_wrong_candidates(tmp_path):
-    memory = SharedMemory(tmp_path / 'memory.db'); save(memory)
+    memory = SharedMemory(tmp_path / 'memory'); save(memory)
     start = datetime.now(timezone.utc) + timedelta(seconds=1)
     experiences = memory.query(context=CONTEXT, services=SERVICES, before=start.isoformat())
     current = workspace(start); original = copy.deepcopy(current)
@@ -187,7 +199,7 @@ def test_confirmed_truth_can_calibrate_next_round_without_storing_wrong_candidat
 
 
 def test_current_round_confirmation_cannot_be_used_to_calibrate_itself(tmp_path):
-    memory = SharedMemory(tmp_path / 'memory.db'); record = save(memory)
+    memory = SharedMemory(tmp_path / 'memory'); record = save(memory)
     call = AsyncMock()
     with pytest.raises(ValueError, match='before this diagnosis'):
         asyncio.run(calibrate_workspace(workspace(), round_id='r1', started_at=record['recorded_at'], context=CONTEXT, services=SERVICES,
@@ -197,7 +209,7 @@ def test_current_round_confirmation_cannot_be_used_to_calibrate_itself(tmp_path)
 
 def test_a_new_round_on_the_same_deployment_can_use_a_previously_confirmed_round(tmp_path):
     current = workspace()
-    record = save(SharedMemory(tmp_path / 'memory.db'), workspace=current)
+    record = save(SharedMemory(tmp_path / 'memory'), workspace=current)
     started = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
     response = {'candidates': [{'candidate_id': cid, 'confidence': 0.5, 'reason': '先前轮次经验', 'memory_round_ids': ['r1']}
                                for cid in current['candidates']]}
@@ -209,7 +221,7 @@ def test_a_new_round_on_the_same_deployment_can_use_a_previously_confirmed_round
 
 
 def test_same_service_and_version_do_not_change_scores_when_symptoms_and_evidence_are_not_similar(tmp_path):
-    record = save(SharedMemory(tmp_path / 'memory.db'))
+    record = save(SharedMemory(tmp_path / 'memory'))
     w = workspace(); original = copy.deepcopy(w)
     async def response(messages):
         return json.dumps({**similarity_response(messages, applicable=False), 'candidates': [
@@ -224,7 +236,7 @@ def test_same_service_and_version_do_not_change_scores_when_symptoms_and_evidenc
 
 
 def test_legacy_experience_without_evidence_is_not_assumed_similar(tmp_path):
-    record = save(SharedMemory(tmp_path / 'memory.db')); record.pop('observed_evidence')
+    record = save(SharedMemory(tmp_path / 'memory')); record.pop('observed_evidence')
     w = workspace(); call = AsyncMock()
     result = asyncio.run(calibrate_workspace(w, round_id='r2', started_at=datetime.now(timezone.utc).isoformat(),
                                             context=CONTEXT, services=SERVICES, experiences=[record], llm_call=call))
@@ -235,7 +247,7 @@ def test_legacy_experience_without_evidence_is_not_assumed_similar(tmp_path):
 
 @pytest.mark.parametrize('invalid', ['current_reference', 'history_reference', 'empty_reference', 'missing_history', 'score'])
 def test_similarity_output_cannot_invent_observations_or_skip_histories(tmp_path, invalid):
-    record = save(SharedMemory(tmp_path / 'memory.db')); w = workspace()
+    record = save(SharedMemory(tmp_path / 'memory')); w = workspace()
     async def response(messages):
         data = similarity_response(messages)
         item = data['experiences'][0]
@@ -254,7 +266,7 @@ def test_similarity_output_cannot_invent_observations_or_skip_histories(tmp_path
 
 @pytest.mark.parametrize('invalid', ['inapplicable_history', 'changed_without_reference'])
 def test_changed_score_must_cite_history_that_passed_similarity(tmp_path, invalid):
-    record = save(SharedMemory(tmp_path / 'memory.db')); w = workspace(); original = copy.deepcopy(w)
+    record = save(SharedMemory(tmp_path / 'memory')); w = workspace(); original = copy.deepcopy(w)
     async def response(messages):
         refs = ['r1'] if invalid == 'inapplicable_history' else []
         return json.dumps({**similarity_response(messages, applicable=invalid != 'inapplicable_history'), 'candidates': [
@@ -269,7 +281,7 @@ def test_changed_score_must_cite_history_that_passed_similarity(tmp_path, invali
 
 @pytest.mark.parametrize('invalid', ['unknown_candidate', 'missing_candidate', 'unknown_memory', 'bad_score', 'malformed'])
 def test_bad_calibration_is_recorded_by_caller_without_repair_or_partial_mutation(tmp_path, invalid):
-    memory = SharedMemory(tmp_path / 'memory.db'); record = save(memory)
+    memory = SharedMemory(tmp_path / 'memory'); record = save(memory)
     current = workspace(datetime.now(timezone.utc) + timedelta(seconds=1)); original = copy.deepcopy(current)
     data = {'candidates': [{'candidate_id': cid, 'confidence': 0.5, 'reason': '历史经验', 'memory_round_ids': ['r1']}
                            for cid in current['candidates']]}

@@ -29,7 +29,7 @@ async def main(provider='qwen', memory_path=None):
     stamp = datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
     folder = RESULTS_DIR / 'scale_pod_zero_social_net_team_autonomous' / stamp
     folder.mkdir(parents=True, exist_ok=True)
-    memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory.sqlite3')
+    memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory')
 
     def save(name, value):
         (folder / name).write_text(json.dumps(value, ensure_ascii=False, indent=2))
@@ -76,6 +76,7 @@ async def main(provider='qwen', memory_path=None):
                                     'context': context, 'services': services})
         experiences = memory.query(context=context, services=services, before=diagnosis_started)
         save('memory_retrieval.json', experiences)
+        print(f'Round {round_id}; retrieved {len(experiences)} prior experiences.', flush=True)
 
         async with AsyncOpenAI(
             api_key=api_key, base_url=base_url, max_retries=1,
@@ -96,6 +97,8 @@ async def main(provider='qwen', memory_path=None):
                     'finish_reason': result.choices[0].finish_reason,
                     'usage': result.usage.model_dump() if result.usage else {},
                 })
+                save('model_calls.json', calls)
+                print(f"Model response {len(calls)}: {request[0]['content'].splitlines()[0]}", flush=True)
                 return result
 
             client.chat.completions.create = record
@@ -123,6 +126,7 @@ async def main(provider='qwen', memory_path=None):
         save('expert_outputs.json', expert_outputs)
         workspace = build_workspace(expert_outputs)
         save('evidence_workspace_initial.json', workspace)
+        print(f"Workspace: {len(workspace['candidates'])} merged candidates; assessing shared evidence...", flush=True)
         async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=0) as assessor:
             async def assess(messages, name='workspace_assessment'):
                 call = {'requested_model': model, 'messages': messages}
@@ -143,6 +147,7 @@ async def main(provider='qwen', memory_path=None):
                 workspace['assessment_error'] = {'type': type(exc).__name__, 'message': str(exc)}
                 save('workspace_assessment_error.json', workspace['assessment_error'])
             save('evidence_workspace_before_calibration.json', workspace)
+            print('Shared evidence assessment finished; applying memory if available...', flush=True)
             if not workspace.get('assessment_error') and workspace['candidates']:
                 async def calibrate(messages):
                     return await assess(messages, 'memory_calibration')
@@ -187,6 +192,6 @@ async def main(provider='qwen', memory_path=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--provider', choices=['qwen', 'deepseek'], default='qwen')
-    parser.add_argument('--memory-path', help='Shared memory SQLite path (default: results/shared_memory.sqlite3)')
+    parser.add_argument('--memory-path', help='Markdown memory directory (default: results/shared_memory)')
     args = parser.parse_args()
     asyncio.run(main(args.provider, args.memory_path))

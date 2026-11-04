@@ -177,8 +177,20 @@ def build_workspace(expert_outputs):
             item = gaps.setdefault(gid, {'id': gid, 'candidate_id': cid,
                                          'missing_observation': gap['missing_observation'], **request,
                                          'priority': 'normal', 'proposals': []})
-            item['proposals'].append({**origin, 'decision_impact': gap['decision_impact'],
-                                      'execution': {k: v for k, v in execution.items() if k != 'output'}})
+            proposal = {**origin, 'decision_impact': gap['decision_impact'],
+                       'execution': {k: v for k, v in execution.items() if k != 'output'}}
+            # Preserve beneficiary if present
+            if 'beneficiary' in gap:
+                proposal['beneficiary'] = gap['beneficiary']
+            item['proposals'].append(proposal)
+            # Set beneficiary at gap level if all proposals agree
+            if 'beneficiary' in gap and 'beneficiary' not in item:
+                item['beneficiary'] = gap['beneficiary']
+            elif 'beneficiary' in gap and 'beneficiary' in item:
+                # Multiple proposals: keep if they agree, otherwise mark as conflicting
+                if item['beneficiary'] != gap['beneficiary']:
+                    item['beneficiary'] = {'candidate': 'conflicting', 'direction': 'conflicting',
+                                          'reason': 'Multiple experts provided different beneficiaries'}
             if comparison:
                 item['compare_with'] = comparison
             if gid not in candidates[cid]['gap_ids']:
@@ -241,7 +253,9 @@ async def assess_workspace(expert_outputs, llm_call):
         '不添加新候选、证据、工具查询或新缺口，不把工具检查的可访问性当成新的事实。'
         '原关系仅是专家提出的支持或矛盾判断，可以重新判断；原始观测不能改写。'
         'confidence 是共享证据下对该候选的重新判断，可升可降，不强制所有候选相加等于1。'
-        '简短说明评估依据，不输出思考过程。只返回以下 JSON，所有候选恰好出现一次，closed_gaps 可为空：\n'
+        '**重要：评估完成后，分析哪些缺口可能颠覆当前top-1候选的排名。只保留那些 decision_impact 明确提到"取代top-1"、"超过"、"排序上升"、"让位"或涉及top-2候选之间比较的高影响力缺口。**'
+        '**低影响缺口（仅细化同一候选内部细节、不影响候选间排序、或属于低置信候选的缺口）应该关闭并标注reason为"低影响缺口，不影响top-1排序"。**'
+        '简短说明评估依据，不输出思考过程。只返回以下 JSON，所有候选恰好出现一次，closed_gaps 包含低影响缺口：\n'
         '{"closed_gaps":[{"gap_id":"已有缺口ID","evidence_ids":["已观测证据ID"],"reason":"这些观测为何满足缺口"}],'
         '"candidates":[{"candidate_id":"已有候选ID","confidence":0.0,"supporting_evidence_ids":[],"contradicting_evidence_ids":[],"reason":"共享证据与剩余缺口对该候选的影响"}]}'} ,
         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]

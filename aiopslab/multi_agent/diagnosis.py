@@ -44,6 +44,11 @@ OUTPUT_FORMAT = """{
           "tool": "kubectl_read",
           "args": ["实际的只读查询参数"],
           "decision_impact": "不同观测结果如何改变本候选与替代候选的排序",
+          "beneficiary": {
+            "candidate": "本候选",
+            "direction": "SUPPORT",
+            "reason": "简短说明该观测如何影响本候选"
+          },
           "compare_with": {
             "system_level": "同一组件上替代候选的层级",
             "fault_type": "替代候选的类型"
@@ -142,8 +147,9 @@ def _parse_candidate(data: dict, tool_results: dict[str, dict], namespace: str, 
     gaps = []
     for gap in data['evidence_gaps']:
         required = {'missing_observation', 'tool', 'args', 'decision_impact'}
-        if not isinstance(gap, dict) or not required <= set(gap) or set(gap) - required - {'compare_with'}:
-            raise ValueError("Gap requires missing_observation, tool, args, decision_impact; compare_with is optional")
+        optional = {'compare_with', 'beneficiary'}
+        if not isinstance(gap, dict) or not required <= set(gap) or set(gap) - required - optional:
+            raise ValueError("Gap requires missing_observation, tool, args, decision_impact; compare_with and beneficiary are optional")
         other = gap.get('compare_with')
         if other is not None:
             if not isinstance(other, dict) or set(other) != {'system_level', 'fault_type'}:
@@ -152,6 +158,17 @@ def _parse_candidate(data: dict, tool_results: dict[str, dict], namespace: str, 
                 raise ValueError("compare_with must use AIOpsLab labels")
             if (other['system_level'], other['fault_type']) == (candidate['system_level'], candidate['fault_type']):
                 raise ValueError("compare_with must refer to a different candidate on the same component")
+        # Validate beneficiary if present
+        beneficiary = gap.get('beneficiary')
+        if beneficiary is not None:
+            if not isinstance(beneficiary, dict) or set(beneficiary) != {'candidate', 'direction', 'reason'}:
+                raise ValueError("beneficiary requires candidate, direction, and reason")
+            if beneficiary['candidate'] not in ['本候选', '替代候选']:
+                raise ValueError("beneficiary candidate must be '本候选' or '替代候选'")
+            if beneficiary['direction'] not in ['SUPPORT', 'REFUTE']:
+                raise ValueError("beneficiary direction must be 'SUPPORT' or 'REFUTE'")
+            if not isinstance(beneficiary['reason'], str) or not beneficiary['reason'].strip():
+                raise ValueError("beneficiary reason must be a non-empty string")
         if any(not isinstance(gap[k], str) or not gap[k].strip()
                for k in ['missing_observation', 'decision_impact']):
             raise ValueError("Gap needs concrete missing information and a conditional ranking change")
@@ -212,7 +229,8 @@ source 和 time_range 由程序从真实记录补齐，模型不要输出。工�
 
 证据缺口：
 缺口是当前证据与可靠决策所需证据之间可弥补的差距。只列当前注册工具实际能获取、尚未取得且可能改变 top-1 排序的信息。
-每条缺口必须是一个完整对象，同时包含 missing_observation、tool、args、decision_impact 四个必需键，可选 compare_with；不要把它们拆成多个对象。
+每条缺口必须是一个完整对象，同时包含 missing_observation、tool、args、decision_impact、beneficiary 五个必需键，可选 compare_with；不要把它们拆成多个对象。
+beneficiary 说明关闭该缺口的主要受益者：candidate 填 "本候选" 或 "替代候选"（当 compare_with 存在时），direction 填 "SUPPORT"（支持该候选）或 "REFUTE"（否定该候选），reason 简短说明观测结果如何影响该候选置信度或排序。
 如果该缺口用于区分同一组件上的另一个候选，compare_with 填该替代候选的 system_level、fault_type，不能与本候选完全相同；不涉及明确比较时省略或填 null。
 compare_with 默认指向本候选的 component，不重复填写组件或生成全局候选 ID；不要求替代标签对已在本专家的候选列表中，也不要为填引用补造候选。不考虑 onset 或时间窗口。
 tool 只能为 kubectl_read，args 只能使用 get/describe/logs/top，限定当前范围；不能重复已尝试的相同查询或提出不可用的审计/调试/Helm 请求。
@@ -262,7 +280,9 @@ decision_impact 要写出不同观测结果下，该候选与哪个替代候选�
                     '每个候选独立列出自己的支持/反驳观测、可执行缺口和原始置信度，自行决定保留一个或多个候选，不输出诊断状态字段。'
                     '提交前检查：顶层只有 candidates；每个候选的四个字段平级；证据引用成功来源的非空连续原文，空返回直接不列；'
                     'root_cause 只包含 component（namespace/kind/name）、system_level、fault_type；'
-                    '每条缺口的四个必需键及可选 compare_with 放在同一个对象中，比较对象属于同一组件，不能重复已尝试的查询；字符串正确 JSON 转义。'
+                    '每条缺口必须包含 missing_observation、tool、args、decision_impact、beneficiary 五个必需键及可选 compare_with，放在同一个对象中；'
+                    'beneficiary 必须包含 candidate（"本候选"或"替代候选"）、direction（"SUPPORT"或"REFUTE"）、reason 三个字段；'
+                    '比较对象属于同一组件，不能重复已尝试的查询；字符串正确 JSON 转义。'
                     '只输出一个 JSON 对象，按以下层级填写，不能照抄模板说明：\n' + OUTPUT_FORMAT +
                     '\n本角色可引用的成功且非空来源只有：' + json.dumps(usable_sources) +
                     '。evidence 只从这些来源选；其他来源不列入证据。'})

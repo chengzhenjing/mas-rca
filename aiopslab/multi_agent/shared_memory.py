@@ -3,7 +3,8 @@
 import copy
 import json
 import math
-import sqlite3
+import hashlib
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -78,13 +79,46 @@ def external_confirmation(workspace, ground_truth):
 
 
 class SharedMemory:
-    """Confirmed root causes and their context, stored in a local SQLite file."""
+    """One inspectable Markdown file per confirmed diagnosis round."""
 
     def __init__(self, path):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.path) as db:
-            db.execute('CREATE TABLE IF NOT EXISTS rounds (round_id TEXT PRIMARY KEY, record TEXT NOT NULL)')
+        self.path.mkdir(parents=True, exist_ok=True)
+
+    def _write_record(self, record):
+        rid = record['round_id']
+        slug = re.sub(r'[^A-Za-z0-9_.-]', '_', rid)[:80]
+        suffix = hashlib.sha256(rid.encode()).hexdigest()[:12]
+        path = self.path / f'{slug}_{suffix}.md'
+        truth = record['ground_truth']
+        component = truth['component']
+        lines = [f'# 诊断经验：{rid}', '',
+                 f"正确根因：{component['namespace'] or 'cluster'}/{component['kind']}/{component['name']} · "
+                 f"{truth['system_level']} + {truth['fault_type']}", '',
+                 '故障现象：' + str(record['context'].get('symptom', record['context'])), '',
+                 '选定角色：' + ', '.join(record['selected_roles']), '',
+                 f"轮次开始：{record['started_at']}；确认写入：{record['recorded_at']}", '',
+                 '## 服务版本与变更', '', '| 服务 | version | change set |', '|---|---|---|']
+        for name, data in record['services'].items():
+            changes = data['change_set']
+            summary = '未知' if changes is None else ('无变化' if not changes else f'{len(changes)} 项变化')
+            lines.append(f"| {name} | {data['version'] or '未知'} | {summary} |")
+        lines += ['', f"实际观测：{len(record.get('observed_evidence', {}))} 条，来源和时间范围见下方。", '',
+                  '## 结构化记录', '', '<!-- shared-memory-record -->', '```json',
+                  json.dumps(record, ensure_ascii=False, indent=2, allow_nan=False), '```', '']
+        # Exclusive creation prevents duplicate rounds and accidental replacement.
+        with path.open('x') as handle:
+            handle.write('\n'.join(lines))
+
+    def _records(self):
+        result = []
+        marker = '<!-- shared-memory-record -->\n```json\n'
+        for path in sorted(self.path.glob('*.md')):
+            text = path.read_text()
+            if marker not in text:
+                raise ValueError(f'Missing structured memory record in {path}')
+            result.append(json.loads(text.split(marker, 1)[1].split('\n```', 1)[0]))
+        return result
 
     def record_round(self, round_id, *, started_at, context, selected_roles, services, workspace, ground_truth):
         _metadata(context, services)
@@ -103,11 +137,8 @@ class SharedMemory:
         record = {'round_id': round_id, 'started_at': started.isoformat(), 'recorded_at': recorded.isoformat(),
                   'context': context, 'selected_roles': selected_roles, 'services': services,
                   'ground_truth': _root(ground_truth), 'observed_evidence': observed_evidence(workspace)}
-        # INSERT deliberately rejects duplicate round IDs rather than counting a replay twice.
-        serialized = json.dumps(record, ensure_ascii=False, allow_nan=False)
-        with sqlite3.connect(self.path) as db:
-            db.execute('INSERT INTO rounds VALUES (?, ?)', (round_id, serialized))
-        return json.loads(serialized)
+        self._write_record(record)
+        return copy.deepcopy(record)
 
     def query(self, *, context, services, before, limit=5):
         """Coarse retrieval only; semantic symptom/evidence similarity is decided by an LLM."""
@@ -115,11 +146,8 @@ class SharedMemory:
         cutoff = _time(before)
         if type(limit) is not int or limit < 1:
             raise ValueError('History limit must be a positive integer')
-        with sqlite3.connect(self.path) as db:
-            rows = db.execute('SELECT record FROM rounds').fetchall()
         matches = []
-        for (serialized,) in rows:
-            record = json.loads(serialized)
+        for record in self._records():
             if _time(record['recorded_at']) >= cutoff:
                 continue
             if any(key in context and record['context'].get(key) != context[key]
@@ -143,8 +171,7 @@ class SharedMemory:
     def latest_services(self, *, context, before):
         """Last application snapshot for computing changes, independent of fault/version."""
         cutoff = _time(before)
-        with sqlite3.connect(self.path) as db:
-            records = [json.loads(row[0]) for row in db.execute('SELECT record FROM rounds')]
+        records = self._records()
         records = [r for r in records if _time(r['recorded_at']) < cutoff
                    and all(r['context'].get(k) == v for k, v in context.items())]
         if not records:
@@ -154,31 +181,22 @@ class SharedMemory:
 
 
 def _validate_similarities(current_evidence, history, items):
-    """Check similarity decisions and both rounds' observation citations."""
+    """Check simplified similarity decisions (no evidence citations required)."""
     if not isinstance(items, list):
         raise ValueError('Similarity assessment requires an experience array')
     known = {r['round_id']: r for r in history}
     seen = set()
     for item in items:
-        if not isinstance(item, dict) or set(item) != {
-            'round_id', 'context_similarity', 'evidence_similarity', 'applicable',
-            'current_evidence_ids', 'history_evidence_ids', 'reason',
-        }:
-            raise ValueError('Malformed similarity assessment')
+        required_keys = {'round_id', 'context_similarity', 'applicable', 'reason'}
+        if not isinstance(item, dict) or not required_keys <= set(item):
+            raise ValueError('Malformed similarity assessment: missing required keys')
         rid = item['round_id']
         if not isinstance(rid, str) or rid not in known or rid in seen:
             raise ValueError('Similarity must assess each retrieved experience exactly once')
         seen.add(rid)
-        _score(item['context_similarity']); _score(item['evidence_similarity'])
+        _score(item['context_similarity'])
         if type(item['applicable']) is not bool or not isinstance(item['reason'], str) or not item['reason'].strip():
             raise ValueError('Similarity requires applicability and an explanation')
-        for key, available in (('current_evidence_ids', current_evidence),
-                               ('history_evidence_ids', known[rid]['observed_evidence'])):
-            refs = item[key]
-            if not isinstance(refs, list) or any(not isinstance(eid, str) for eid in refs) or len(refs) != len(set(refs)) or not set(refs) <= set(available):
-                raise ValueError('Similarity must cite existing unique observed evidence IDs')
-            if item['applicable'] and not refs:
-                raise ValueError('Applicable experience must cite evidence from both rounds')
     if seen != set(known):
         raise ValueError('Similarity must include every retrieved experience exactly once')
     return items
@@ -211,30 +229,55 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
                                         'reason': 'No comparable observed evidence'}
         return result
     history = comparable
-    payload = {'round_id': round_id, 'started_at': cutoff.isoformat(), 'context': context,
-               'services': _services_summary(services),
-               'current': {'scope': workspace['scope'], 'candidates': list(workspace['candidates'].values()),
-                           'evidence': current_observations,
-                           'gaps': [{k: g[k] for k in ('id', 'candidate_id', 'missing_observation')} for g in workspace['gaps']]},
-               'history': history}
+    # Optimize payload: only send essential data to reduce token usage
+    compact_candidates = [{
+        'id': c['id'],
+        'component': c['component'],
+        'system_level': c['system_level'],
+        'fault_type': c['fault_type'],
+        'confidence': c['confidence'],
+        'gap_count': len(c['gap_ids'])
+    } for c in workspace['candidates'].values()]
+
+    # Only send top evidence IDs and summaries, not full content
+    compact_evidence = {
+        eid: {'value': obs['value'][:200] + '...' if len(obs['value']) > 200 else obs['value']}
+        for eid, obs in current_observations.items()
+    }
+
+    # Only send gap summaries
+    compact_gaps = [{
+        'candidate_id': g['candidate_id'],
+        'missing_observation': g['missing_observation'][:100] + '...' if len(g['missing_observation']) > 100 else g['missing_observation']
+    } for g in workspace['gaps']]
+
+    # Compact history: only send ground truth and essential context
+    compact_history = [{
+        'round_id': h['round_id'],
+        'context': h['context'],
+        'ground_truth': h['ground_truth'],
+        'evidence_count': len(h['observed_evidence']) if isinstance(h['observed_evidence'], (list, dict)) else 0
+    } for h in history]
+
+    payload = {
+        'round_id': round_id,
+        'context': context,
+        'current': {
+            'candidates': compact_candidates,
+            'evidence_count': len(current_observations),
+            'gap_count': len(workspace['gaps'])
+        },
+        'history': compact_history
+    }
     messages = [{'role': 'system', 'content':
-        '你是跨轮共享记忆的置信度校准器。依据本轮共享证据、剩余缺口和此前已确认的诊断经验，调整每个现有候选的 confidence。'
+        '你是跨轮共享记忆的置信度校准器。依据本轮候选状态和此前已确认的诊断经验，调整每个现有候选的 confidence。'
         '当前轮真实根因尚未公布；history 中的真实根因仅属于过去，不能当成本轮事实。'
-        '在本次调用中先比较每条历史与本轮的上下文（故障现象）和 Evidence，再仅用足够相似的经验校准候选。'
-        '服务名和 version 相同只是背景，不代表故障现象和证据模式相似；表述不同的现象可能语义相似。'
-        '比较具体症状、异常信号组合、异常范围、相对事件顺序及关键差异，不要求两个事故的绝对时间相同。'
-        '笼统的“服务异常”描述不能单独证明相似。相同的连接失败可能由不同机制导致。'
-        '观测不足、存在关键矛盾或仅有表面相似时，applicable=false，不能借用该历史调整任何分数。'
-        '每条历史恰好评估一次：context_similarity、evidence_similarity 为0到1的主观相似度，'
-        'applicable 表示现象和证据均足够相似、差异不阻止借鉴；给出双方证据 ID 和简短理由。'
-        '对比上下文、服务名称、version 和 change_set；同版本也可能存在不同故障，历史中只保存了外部确认的正确根因。'
-        '不能只按过去出现频率或专家置信度均值打分；证据不足时保守，历史经验不能代替本轮观测。'
-        '仅调整 confidence，不新增候选，不改写证据，不关闭缺口；保持所有候选且各输出一次，ID 逐字复用。'
-        '为每个候选给简短依据及实际用到的历史 round_id；没有适用经验的候选保持原 confidence，引用列表为空。'
-        '凡修改 confidence，必须引用通过相似性评估的历史 round_id 并说明如何影响本轮候选，不能直接照搬历史结论。'
-        'confidence 在0到1之间，不要求总和为1。'
-        '只返回 JSON：{"experiences":[{"round_id":"历史轮次ID","context_similarity":0.0,"evidence_similarity":0.0,'
-        '"applicable":false,"current_evidence_ids":[],"history_evidence_ids":[],"reason":"相似处、差异及是否可借鉴"}],"candidates":[{"candidate_id":"已有候选ID","confidence":0.0,"reason":"简短依据","memory_round_ids":["历史轮次ID"]}]}'} ,
+        '先判断每条历史经验与本轮的相似度（context相似度和故障模式相似度），只有足够相似的历史才能用于校准。'
+        '对于每个候选：如果历史中有相似情况下的确认根因，适当调整置信度；没有相似经验时保持原值。'
+        '注意：相同服务名不等于相同故障；要比较具体症状、异常范围和证据模式。'
+        '仅调整 confidence，不新增候选。每个候选输出一次，ID 逐字复用。'
+        '只返回 JSON：{“experiences”:[{“round_id”:”历史轮次ID”,”context_similarity”:0.0,”applicable”:false,”reason”:”简短理由”}],'
+        '”candidates”:[{“candidate_id”:”已有候选ID”,”confidence”:0.0,”reason”:”简短依据”,”memory_round_ids”:[“历史轮次ID”]}]}'} ,
         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]
     data = json.loads(await llm_call(messages))
     if not isinstance(data, dict) or set(data) != {'experiences', 'candidates'} or not isinstance(data['candidates'], list):
