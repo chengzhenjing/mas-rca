@@ -172,11 +172,17 @@ def prepare_report_data(folder: Path, results: dict) -> dict:
         evidence = []
         for e in observed:
             src = e.get('source_ref', {})
+            val = e.get('value', {})
+            # value can be str, int, dict; extract message safely
+            if isinstance(val, dict):
+                obs = val.get('message') or str(val)
+            else:
+                obs = str(val)
             evidence.append({
-                'id': e['id'],
+                'id': e['id'][-8:],
                 'source_kind': src.get('kind'),
                 'source_detail': src.get('reason') or src.get('metric_name') or src.get('type'),
-                'observation': (e.get('value', {}).get('message') or str(e.get('value', {})))[:200],
+                'observation': obs[:200],
                 'cited_by_candidates': len(e.get('reports', []))
             })
 
@@ -185,7 +191,7 @@ def prepare_report_data(folder: Path, results: dict) -> dict:
         for g in ws.get('gaps', [])[:5]:
             ben = g.get('beneficiary', {})
             gaps.append({
-                'candidate_id': g.get('candidate_id', ''),
+                'candidate_id': g.get('candidate_id', '')[-8:],
                 'beneficiary': ben.get('candidate'),
                 'direction': ben.get('direction'),
                 'missing_observation': g.get('missing_observation', ''),
@@ -268,6 +274,7 @@ async def write_result_md(folder: Path, problem_id: str, results: dict, llm_call
 """
 
     messages = [{'role': 'user', 'content': prompt}]
+    # Call without JSON mode (report is markdown)
     md_content = await llm_call(messages, 'generate_result_md')
     # Strip markdown fence if LLM added it
     md_content = md_content.strip()

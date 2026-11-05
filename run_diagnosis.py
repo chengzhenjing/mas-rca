@@ -72,12 +72,13 @@ def collect_services(orch, namespace, memory, context, before):
 
 def make_llm_call(client, model, folder: Path):
     """JSON-mode call that also saves request/response to <folder>/<name>_call.json."""
-    async def llm_call(messages, name):
-        response = await client.chat.completions.create(
-            model=model, messages=messages, response_format={'type': 'json_object'},
-            temperature=0.2, max_tokens=8192, timeout=600)
+    async def llm_call(messages, name, json_mode=True, max_tokens=8192):
+        kwargs = {'model': model, 'messages': messages, 'temperature': 0.2, 'max_tokens': max_tokens, 'timeout': 600}
+        if json_mode:
+            kwargs['response_format'] = {'type': 'json_object'}
+        response = await client.chat.completions.create(**kwargs)
         _dump(folder / f'{name}_call.json', {
-            'requested_model': model, 'messages': messages, 'model': response.model,
+            'requested_model': model, 'messages': messages, 'json_mode': json_mode, 'model': response.model,
             'response': response.choices[0].message.model_dump(exclude_none=True),
             'finish_reason': response.choices[0].finish_reason,
             'usage': response.usage.model_dump() if response.usage else {}})
