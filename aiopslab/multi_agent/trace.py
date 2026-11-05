@@ -52,6 +52,7 @@ class Trace:
         self.dir.mkdir(parents=True, exist_ok=True)
         self._seen: dict[str, int] = {}     # stage -> messages already written
         self._calls: dict[str, int] = {}
+        self.usage: list[dict] = []         # one record per LLM call, for token accounting
         self._index = self.dir / 'index.md'
         self._index.write_text('# Run trace index\n\n| 时间 (UTC) | 阶段 | 事件 | 耗时 s | 输入/输出/推理 tokens | 文件 |\n'
                                '|---|---|---|---|---|---|\n', encoding='utf-8')
@@ -184,6 +185,11 @@ class Trace:
             self._seen[stage] = len(messages) + 1
         self._append(stage, text)
         self._row(stage, f'LLM call {n}' + (' ✗' if error else ''), seconds, usage)
+        self.usage.append({'stage': stage, 'seconds': seconds, 'error': error is not None,
+                           'prompt_tokens': (usage or {}).get('prompt_tokens') or 0,
+                           'completion_tokens': (usage or {}).get('completion_tokens') or 0,
+                           'reasoning_tokens': ((usage or {}).get('completion_tokens_details') or {})
+                                               .get('reasoning_tokens') or 0})
 
 
 # ---------------------------------------------------------------------- stage renderers

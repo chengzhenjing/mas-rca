@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import atexit
 import json
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -24,6 +25,7 @@ from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_work
 from aiopslab.multi_agent.shared_memory import SharedMemory, calibrate_workspace, external_confirmation
 from aiopslab.multi_agent.service_metadata import collect_service_metadata
 from aiopslab.multi_agent.trace import Trace, current_stage, candidates_table, gaps_list, expert_output_summary, tool_results_summary
+from aiopslab.multi_agent.run_result import save_run_result
 from aiopslab.orchestrator import Orchestrator
 from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
 from aiopslab.paths import BASE_PARENT_DIR, RESULTS_DIR
