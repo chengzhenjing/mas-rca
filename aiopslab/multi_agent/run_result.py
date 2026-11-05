@@ -39,6 +39,7 @@ class RoundResult:
     errors: dict = field(default_factory=dict)   # role_id -> error info
     queries: int = 0                              # kubectl queries by all experts
     seconds: float = 0.0
+    started_at: str | None = None                 # ISO time the round began
 
     @property
     def ranked(self) -> list[dict]:
@@ -111,7 +112,8 @@ def extra_results(native: dict, *, truth: dict, rounds: list[RoundResult], decis
                 'action': decision.action, 'forced': decision.forced, 'delta_hat': decision.delta_hat,
                 'added': [a.role_id for a in decision.adjust_actions if a.op == 'add'],
                 'removed': [a.role_id for a in decision.adjust_actions if a.op == 'remove'],
-                'reasoning': decision.reasoning}
+                'reasoning': decision.reasoning, 'delta_detail': decision.delta_detail,
+                'gaps': decision.gaps, 'error': decision.error}
         per_round.append(entry)
     by_stage: dict[str, list] = {}
     for record in usage:
@@ -158,41 +160,125 @@ def _label(c: dict | None) -> str:
     return f"{comp.get('kind') or '?'}/{comp.get('name') or '?'} · {c['system_level']} + {c['fault_type']}"
 
 
-def write_result_md(folder: Path, problem_id: str, results: dict) -> None:
-    truth = results['ground_truth']
-    lines = [f'# {problem_id}', '',
-             '| 指标 | 值 |', '|---|---|',
-             f"| success (AIOpsLab) | {_mark(results.get('success'))} |",
-             f"| system_level_correct | {_mark(results.get('system_level_correct'))} |",
-             f"| fault_type_correct | {_mark(results.get('fault_type_correct'))} |",
-             f"| rca_succ_stratus | {results['rca_succ_stratus']} |",
-             f"| component_correct | {_mark(results['component_correct'])} |",
-             f"| TTA (s) | {round(results.get('TTA') or 0, 1)} |",
-             f"| steps (kubectl 查询) | {results['steps']} |",
-             f"| rounds | {results['rounds']} / {results['max_rounds']} |",
-             f"| in / out / reasoning tokens | {results['in_tokens']} / {results['out_tokens']} / {results['reasoning_tokens']} |",
-             f"| LLM calls (failed) | {results['llm_calls']} ({results['failed_llm_calls']}) |", '',
-             f"**Ground truth**：{_label(truth)}", '',
-             f"**提交答案**：{_label({**results['top_3_candidates'][0]}) if results['top_3_candidates'] else '—'}"
-             f"（第 {results['final_round']} 轮）", '',
-             '## Top-3 候选', '', '| # | 候选 | 置信度 |', '|---|---|---|']
-    lines += [f"| {i} | {_label(c)} | {c['confidence']} |" for i, c in enumerate(results['top_3_candidates'], 1)]
-    lines += ['', '## 每轮', '',
-              '| 轮 | 团队 | 失败角色 | top-1 | 层级/类型 | 开放缺口 | 查询 | tokens in/out/reasoning | 耗时 s | Stop/Adjust |',
-              '|---|---|---|---|---|---|---|---|---|---|']
+def prepare_report_data(folder: Path, results: dict) -> dict:
+    """Extract structured data for LLM to write result.md."""
+    per_round = []
     for r in results['per_round']:
-        sa = r.get('stop_adjust') or {}
-        decision = f"{sa.get('action')} Δ̂={sa.get('delta_hat')}" if sa else '—'
-        if sa.get('added') or sa.get('removed'):
-            decision += f"；+{sa.get('added')} −{sa.get('removed')}"
-        lines.append(f"| {r['round']} | {', '.join(r['team'])} | {', '.join(r['failed_roles']) or '—'} | "
-                     f"{_label(r['top1'])} | {_mark(r['system_level_correct'])}/{_mark(r['fault_type_correct'])} | "
-                     f"{r['open_gaps']} | {r['queries']} | {r['prompt_tokens']}/{r['completion_tokens']}/{r['reasoning_tokens']} | "
-                     f"{r['seconds']} | {decision} |")
-    stop = results.get('stop') or {}
-    lines += ['', f"**结束原因**：{stop.get('reasoning') or '—'}", '',
-              '完整过程见 [trace/index.md](trace/index.md)。', '']
-    (folder / 'result.md').write_text('\n'.join(lines), encoding='utf-8')
+        ws_path = folder / f"round{r['round']}_workspace_final.json"
+        ws = json.loads(ws_path.read_text()) if ws_path.exists() else {}
+
+        # Evidence: observed only, up to 8
+        observed = [e for e in ws.get('evidence', {}).values() if e['kind'] == 'observed'][:8]
+        evidence = []
+        for e in observed:
+            src = e.get('source_ref', {})
+            evidence.append({
+                'id': e['id'],
+                'source_kind': src.get('kind'),
+                'source_detail': src.get('reason') or src.get('metric_name') or src.get('type'),
+                'observation': (e.get('value', {}).get('message') or str(e.get('value', {})))[:200],
+                'cited_by_candidates': len(e.get('reports', []))
+            })
+
+        # Gaps: up to 5
+        gaps = []
+        for g in ws.get('gaps', [])[:5]:
+            ben = g.get('beneficiary', {})
+            gaps.append({
+                'candidate_id': g.get('candidate_id', ''),
+                'beneficiary': ben.get('candidate'),
+                'direction': ben.get('direction'),
+                'missing_observation': g.get('missing_observation', ''),
+                'kubectl_query': ' '.join(g.get('args', [])[:8]),
+                'expected_benefit': ben.get('reason', ''),
+                'compare_with': g.get('compare_with'),
+            })
+
+        per_round.append({
+            'round': r['round'],
+            'team': r['team'],
+            'failed_roles': r['failed_roles'],
+            'top1': r['top1'],
+            'system_level_correct': r['system_level_correct'],
+            'fault_type_correct': r['fault_type_correct'],
+            'candidates_count': r['candidates'],
+            'open_gaps_count': r['open_gaps'],
+            'queries': r['queries'],
+            'seconds': r['seconds'],
+            'tokens': {'in': r['prompt_tokens'], 'out': r['completion_tokens'], 'reasoning': r['reasoning_tokens']},
+            'llm_calls': r['llm_calls'],
+            'evidence': evidence,
+            'gaps': gaps,
+            'stop_adjust': r.get('stop_adjust'),
+        })
+
+    return {
+        'problem_id': folder.name.split('/')[-1],
+        'metrics': {
+            'success': results.get('success'),
+            'system_level_correct': results.get('system_level_correct'),
+            'fault_type_correct': results.get('fault_type_correct'),
+            'rca_succ_stratus': results['rca_succ_stratus'],
+            'component_correct': results['component_correct'],
+            'TTA': round(results.get('TTA') or 0, 1),
+            'steps': results['steps'],
+            'rounds': f"{results['rounds']} / {results['max_rounds']}",
+            'tokens': f"{results['in_tokens']} in / {results['out_tokens']} out / {results['reasoning_tokens']} reasoning",
+            'llm_calls': f"{results['llm_calls']} ({results['failed_llm_calls']} failed)",
+        },
+        'ground_truth': {
+            'component': results['ground_truth'].get('component'),
+            'system_level': results['ground_truth']['system_level'],
+            'fault_type': results['ground_truth']['fault_type'],
+        },
+        'submission': results.get('submitted'),
+        'final_round': results.get('final_round'),
+        'top3_candidates': results['top_3_candidates'][:3],
+        'per_round': per_round,
+        'stop_reason': (results.get('stop') or {}).get('reasoning'),
+    }
+
+
+async def write_result_md(folder: Path, problem_id: str, results: dict, llm_call) -> None:
+    """Generate result.md via LLM from structured data."""
+    data = prepare_report_data(folder, results)
+    prompt = f"""你是一个 RCA 诊断报告生成器。根据以下 JSON 数据，生成一份清晰的 markdown 报告（中文）。
+
+**数据**：
+```json
+{json.dumps(data, ensure_ascii=False, indent=2)}
+```
+
+**要求**：
+1. 开头用表格列出关键指标（success, system_level_correct, fault_type_correct, rca_succ_stratus, component_correct, TTA, steps, rounds, tokens, llm_calls）
+2. 说明 ground truth 和提交答案
+3. 列出 Top-3 候选（表格：# | 候选组件 | 层级+类型 | 置信度）
+4. **每轮详情**（每轮一个 ### 小节）：
+   - 团队、Top-1、候选数、缺口数、查询数、耗时、tokens
+   - **合并后证据**（表格：ID后8位 | 来源 | 观测内容 | 引用次数），说明哪些证据最关键
+   - **开放缺口**（有序列表，每个缺口包括：候选、方向、缺失观测、kubectl查询、预期收益、对照标签）
+   - **Stop/Adjust 决策**：
+     - action / forced / Δ̂
+     - 如果有 delta_detail：展开边际收益计算（g_star 是哪个缺口、p_close 及依据、delta_p、expected_gain；若有 p_cal_prev 则还要 actual_gain 和最终 Δ̂ 公式）
+     - reasoning（决策理由）
+     - 团队调整（added / removed）
+5. 结尾：停止原因，并指向 trace/index.md
+
+**输出纯 markdown，不要```markdown包裹，不要额外解释。**
+"""
+
+    messages = [{'role': 'user', 'content': prompt}]
+    md_content = await llm_call(messages, 'generate_result_md')
+    # Strip markdown fence if LLM added it
+    md_content = md_content.strip()
+    if md_content.startswith('```markdown'):
+        md_content = md_content[len('```markdown'):].strip()
+    if md_content.startswith('```'):
+        md_content = md_content[3:].strip()
+    if md_content.endswith('```'):
+        md_content = md_content[:-3].strip()
+
+    (folder / 'result.md').write_text(md_content, encoding='utf-8')
 
 
 # ---------------------------------------------------------------------- batch

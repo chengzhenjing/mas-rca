@@ -1,26 +1,28 @@
-"""Multi-round RCA diagnosis runner: batch execution of AIOpsLab analysis problems.
+"""Multi-round RCA diagnosis on AIOpsLab analysis problems, one problem or a batch.
+
+Each problem is one incident: team selection → up to --max-rounds rounds of
+(parallel experts → workspace assessment → memory calibration → Stop/Adjust), ending when
+Stop/Adjust stops, fails, or the round budget is used. The final top-1 is scored by the
+problem's native eval(); the incident is written to shared memory once, after it ends.
 
 Usage:
   python run_diagnosis.py --problem scale_pod_zero_social_net-analysis-1 --max-rounds 3
   python run_diagnosis.py --problems all --max-rounds 5
-  python run_diagnosis.py --problems k8s_target_port-misconfig-analysis-1,auth_miss_mongodb-analysis-1
+  python run_diagnosis.py --problems id1,id2 --provider deepseek
 
-Outputs <results_dir>/diagnosis_runs/<timestamp>/<problem_id>/:
-  - run_summary.json (AIOpsLab native + extras)
-  - result.md (human-readable)
-  - trace/ (full LLM logs)
-  - round*_*.json (per-stage artifacts)
-
-Batch mode additionally writes batch_summary.json and batch_summary.md at the batch root.
+Output: aiopslab/data/results/diagnosis_runs/<stamp>/<problem_id>/
+  <session_id>_<start>.json   AIOpsLab native session file, results extended with extra fields
+  result.md                   readable result;  trace/  full LLM inputs and outputs
+  round<N>_*.json             per-stage artifacts
+Batch runs also write batch_summary.json / batch_summary.md in <stamp>/.
 """
 
 import argparse
 import asyncio
 import atexit
 import json
-import sys
+import re
 import time
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -28,49 +30,31 @@ from zoneinfo import ZoneInfo
 from dotenv import dotenv_values
 from openai import AsyncOpenAI
 
-from aiopslab.multi_agent.diagnosis import ExpertAgent, diagnose_team, SYSTEM_LEVELS, FAULT_TYPES
+from aiopslab.multi_agent import run_result
+from aiopslab.multi_agent.diagnosis import ExpertAgent, diagnose_team
+from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_workspace
 from aiopslab.multi_agent.experts import TeamConfig, load_expert_pool
+from aiopslab.multi_agent.run_result import RoundResult
+from aiopslab.multi_agent.service_metadata import collect_service_metadata
+from aiopslab.multi_agent.shared_memory import SharedMemory, calibrate_workspace, external_confirmation
 from aiopslab.multi_agent.stop_adjust import StopAdjustInput, assess_stop_adjust
 from aiopslab.multi_agent.team_selection import select_initial_team
-from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_workspace
-from aiopslab.multi_agent.shared_memory import SharedMemory, calibrate_workspace, external_confirmation
-from aiopslab.multi_agent.service_metadata import collect_service_metadata
-from aiopslab.multi_agent.trace import Trace, current_stage, candidates_table, gaps_list, expert_output_summary, tool_results_summary
-from aiopslab.multi_agent import run_result
+from aiopslab.multi_agent.trace import (Trace, current_stage, candidates_table, gaps_list,
+                                        expert_output_summary, tool_results_summary)
 from aiopslab.orchestrator import Orchestrator
 from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
-from aiopslab.orchestrator.problems.registry import ProblemRegistry
 from aiopslab.paths import BASE_PARENT_DIR, RESULTS_DIR
 
+# Built by scripts/extract_analysis_ground_truth.py from each problem's native eval().
+GROUND_TRUTH = json.loads((Path(__file__).parent / 'aiopslab/multi_agent/analysis_ground_truth.json').read_text())
 
-# Ground truth loaded from the static table extracted by scripts/extract_analysis_ground_truth.py
-GT = json.loads((Path(__file__).parent / 'aiopslab/multi_agent/analysis_ground_truth.json').read_text())
+
+def _slug(text: str) -> str:
+    return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')
 
 
-@dataclass
-class RoundResult:
-    round_num: int
-    team: TeamConfig
-    workspace: dict
-    errors: dict = field(default_factory=dict)
-    queries: int = 0
-    seconds: float = 0.0
-
-    @property
-    def ranked(self):
-        return sorted(self.workspace.get('candidates', {}).values(),
-                      key=lambda c: (-(c.get('confidence') or 0), c['id']))
-
-    @property
-    def top1(self):
-        ranked = self.ranked
-        return ranked[0] if ranked else None
-
-    @property
-    def scored(self):
-        candidates = self.workspace.get('candidates', {})
-        return (bool(candidates) and not self.workspace.get('assessment_error')
-                and all(c.get('confidence') is not None for c in candidates.values()))
+def _dump(path: Path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2, default=str))
 
 
 def collect_services(orch, namespace, memory, context, before):
@@ -81,278 +65,231 @@ def collect_services(orch, namespace, memory, context, before):
         serialize(orch.kubectl.apps_v1_api.list_namespaced_deployment(namespace).items),
         serialize(orch.kubectl.core_v1_api.list_namespaced_pod(namespace).items),
         serialize(orch.kubectl.core_v1_api.list_namespaced_service(namespace).items),
-        baseline=baseline,
+        previous=baseline['services'] if baseline else None,
+        baseline_round_id=baseline['round_id'] if baseline else None,
     )
 
 
-async def llm_call(client, model, folder: Path, name: str, messages: list):
-    call = {'model': model, 'messages': messages}
-    response = await client.chat.completions.create(
-        model=model, messages=messages, response_format={'type': 'json_object'},
-        temperature=0.2, max_tokens=8192, timeout=600,
-    )
-    call.update(model=response.model, response=response.choices[0].message.model_dump(exclude_none=True),
-                finish_reason=response.choices[0].finish_reason,
-                usage=response.usage.model_dump() if response.usage else {})
-    (folder / f'{name}_call.json').write_text(json.dumps(call, ensure_ascii=False, indent=2))
-    return response.choices[0].message.content
+def make_llm_call(client, model, folder: Path):
+    """JSON-mode call that also saves request/response to <folder>/<name>_call.json."""
+    async def llm_call(messages, name):
+        response = await client.chat.completions.create(
+            model=model, messages=messages, response_format={'type': 'json_object'},
+            temperature=0.2, max_tokens=8192, timeout=600)
+        _dump(folder / f'{name}_call.json', {
+            'requested_model': model, 'messages': messages, 'model': response.model,
+            'response': response.choices[0].message.model_dump(exclude_none=True),
+            'finish_reason': response.choices[0].finish_reason,
+            'usage': response.usage.model_dump() if response.usage else {}})
+        return response.choices[0].message.content
+    return llm_call
 
 
-async def run_single_round(
-    round_num: int, team: TeamConfig, client, model: str, provider: str, orch, namespace: str,
-    started: datetime, memory: SharedMemory, context: dict, folder: Path, ground_truth: dict, trace: Trace,
-):
-    """Run one diagnosis round with the given team, return RoundResult."""
-    print(f'\n{"="*80}')
-    print(f'ROUND {round_num} — team: {", ".join(team.ids)}')
-    print(f'{"="*80}\n')
+def ground_truth_for(problem_id: str, namespace: str) -> dict:
+    row = GROUND_TRUTH[problem_id]
+    if 'error' in row:
+        raise ValueError(f'No ground truth: {row["error"]}')
+    service = row.get('faulty_service')
+    # AIOpsLab names the faulty service, not its kind; every analysis problem injects into a Deployment.
+    component = {'namespace': namespace, 'kind': 'Deployment', 'name': service} if service else None
+    return {'component': component, 'system_level': row['system_level'], 'fault_type': row['fault_type']}
 
+
+async def run_round(n, team, *, client, model, orch, namespace, started, memory, context, experiences,
+                    incident_id, folder, trace, llm_call, max_steps=8) -> RoundResult:
     def save(name, value):
-        (folder / f'round{round_num}_{name}').write_text(json.dumps(value, ensure_ascii=False, indent=2))
+        _dump(folder / f'round{n}_{name}', value)
 
-    diagnosis_started = datetime.now(timezone.utc).isoformat()
-    services = collect_services(orch, namespace, memory, context, diagnosis_started)
-    current_stage.set(f'round{round_num}')
-    round_id = f'{context["problem_id"]}/round{round_num}/' + folder.name
-    round_start_time = time.time()
-
-    save('metadata.json', {'round_id': round_id, 'started_at': diagnosis_started, 'context': context, 'team': team.ids})
-
-    # Memory retrieval
-    experiences = memory.query(context=context, services=services, before=diagnosis_started)
-    save('memory_retrieval.json', experiences)
-    print(f'Round {round_num}: Retrieved {len(experiences)} prior experiences.', flush=True)
-    trace.section(f'round{round_num}', 'Round start',
-                  f"Team: {', '.join(team.ids)}\n\n检索到 {len(experiences)} 条历史经验。\n",
+    print(f'\n{"=" * 80}\nROUND {n} — team: {", ".join(team.ids)}\n{"=" * 80}', flush=True)
+    t0 = time.time()
+    round_started = datetime.now(timezone.utc).isoformat()
+    round_id = f'{incident_id}/round{n}'
+    services = collect_services(orch, namespace, memory, context, round_started)
+    save('metadata.json', {'round_id': round_id, 'started_at': round_started, 'context': context,
+                           'team': team.ids, 'services': services})
+    current_stage.set(f'round{n}')
+    trace.section(f'round{n}', 'Round start', None,
                   {'team': team.ids, 'experiences': [e['round_id'] for e in experiences]})
 
-    # LLM call recorder
-    original_create = client.chat.completions.create
-
-    async def record(**kwargs):
-        if provider == 'deepseek' and kwargs.get('tool_choice') == 'required':
-            kwargs['tool_choice'] = 'auto'
-        result = await original_create(**kwargs)
-        return result
-
-    client.chat.completions.create = record
-
-    # Run experts in parallel
-    print(f"Round {round_num}: Running {len(team)} experts in parallel...", flush=True)
     agents = [ExpertAgent(role, client, model, namespace, started) for role in team.roles]
-    expert_outputs, successes, errors = await diagnose_team(
-        agents, context, services, experiences, workspace_prefix=context['problem_id'], max_steps=8
-    )
-    client.chat.completions.create = original_create
+    task = (f'诊断命名空间 {namespace} 中的 {context["application_name"]} 服务异常。'
+            f'本次实验部署于 {started.isoformat()} 开始，注意区分之前的历史事件。'
+            '请自行按职责取证，判断并输出一个或多个有证据依据的组件+故障层级+类型候选；'
+            '各候选分别列出支持/反驳观测、可执行且能影响排序的缺口、原始置信度。'
+            '组件用namespace/kind/name标识，缺口可用compare_with指定同一组件上的替代候选层级和类型。'
+            '不输出诊断状态或可证伪观测字段。')
+    print(f'Round {n}: running {len(agents)} experts in parallel...', flush=True)
+    team_result = await diagnose_team(agents, task, max_steps=max_steps)
+    errors = {r: {'type': type(v).__name__, 'message': str(v)}
+              for r, v in team_result.items() if isinstance(v, BaseException)}
+    scope = {'namespace': namespace, 'started_at': started.isoformat()}
+    expert_outputs = {
+        role: ({'scope': scope, 'candidates': [], 'error': errors[role]} if role in errors else
+               {'scope': scope, 'candidates': [{'root_cause': c.root_cause, 'evidence': list(c.evidence),
+                                                'evidence_gaps': list(c.evidence_gaps),
+                                                'raw_confidence': c.raw_confidence} for c in value]})
+        for role, value in team_result.items()}
+    save('errors.json', errors)
     save('expert_outputs.json', expert_outputs)
+    for role, output in expert_outputs.items():
+        trace.section(f'round{n}', f'Expert output: {role}', expert_output_summary(output))
 
-    if successes:
-        save('evidence.json', {r: [{'root_cause': c.root_cause, 'evidence': list(c.evidence)}
-                                    for c in cands] for r, cands in successes.items()})
-
-    for role_id, output in expert_outputs.items():
-        trace.section(f'round{round_num}', f'Expert output: {role_id}', expert_output_summary(output))
-
-    # Workspace
     workspace = build_workspace(expert_outputs)
     save('workspace_initial.json', workspace)
-    print(f"Round {round_num}: {len(workspace['candidates'])} candidates merged.", flush=True)
-    trace.section(f'round{round_num}', 'Workspace initial',
-                  candidates_table(workspace) + '\n\n' + gaps_list(workspace))
+    trace.section(f'round{n}', 'Workspace initial', candidates_table(workspace) + '\n' + gaps_list(workspace))
+    print(f'Round {n}: {len(workspace["candidates"])} candidates merged; assessing...', flush=True)
 
-    # Workspace assessment
-    print(f"Round {round_num}: Assessing shared evidence...", flush=True)
-    current_stage.set(f'round{round_num}_workspace_assessment')
+    current_stage.set(f'round{n}_workspace_assessment')
     try:
-        workspace = await assess_workspace(expert_outputs,
-                                          lambda m: llm_call(client, model, folder, f'workspace_assessment_round{round_num}', m))
+        workspace = await assess_workspace(expert_outputs, lambda m: llm_call(m, f'round{n}_workspace_assessment'))
     except Exception as exc:
         workspace['assessment_error'] = {'type': type(exc).__name__, 'message': str(exc)}
-        save('workspace_assessment_error.json', workspace['assessment_error'])
     save('workspace_after_assessment.json', workspace)
-    trace.section(f'round{round_num}', 'Workspace after assessment',
-                  candidates_table(workspace) + '\n\n' + gaps_list(workspace))
+    trace.section(f'round{n}', 'Workspace after assessment',
+                  candidates_table(workspace) + '\n' + gaps_list(workspace),
+                  {'assessment_error': workspace.get('assessment_error')})
 
-    # Memory calibration
     if not workspace.get('assessment_error') and workspace['candidates'] and experiences:
-        print(f'Round {round_num}: Applying memory calibration ({len(experiences)} experiences)...', flush=True)
-        current_stage.set(f'round{round_num}_memory_calibration')
+        print(f'Round {n}: memory calibration with {len(experiences)} experiences...', flush=True)
+        current_stage.set(f'round{n}_memory_calibration')
         before = workspace
         try:
             workspace = await calibrate_workspace(
-                workspace, round_id=round_id, started_at=diagnosis_started, context=context, services=services,
-                experiences=experiences,
-                llm_call=lambda m: llm_call(client, model, folder, f'memory_calibration_round{round_num}', m)
-            )
+                workspace, round_id=round_id, started_at=round_started, context=context, services=services,
+                experiences=experiences, llm_call=lambda m: llm_call(m, f'round{n}_memory_calibration'))
         except Exception as exc:
-            workspace['calibration_error'] = {'type': type(exc).__name__, 'message': str(exc)}
-            save('memory_calibration_error.json', workspace['calibration_error'])
-        trace.section(f'round{round_num}', 'Memory calibration', candidates_table(workspace, before))
-    else:
-        if not experiences:
-            print(f'Round {round_num}: Skipping calibration (no prior experiences).', flush=True)
-        elif not workspace['candidates']:
-            print(f'Round {round_num}: Skipping calibration (no candidates).', flush=True)
+            workspace = {**before, 'calibration_error': {'type': type(exc).__name__, 'message': str(exc)}}
+        trace.section(f'round{n}', 'Memory calibration', candidates_table(workspace, before),
+                      {'calibration_error': workspace.get('calibration_error'),
+                       'method': (workspace.get('memory_calibration') or {}).get('method')})
     save('workspace_final.json', workspace)
 
-    # External confirmation (optional, for memory recording)
-    confirmation = None
-    if workspace['candidates'] and not workspace.get('assessment_error'):
-        try:
-            confirmation = external_confirmation(workspace, ground_truth)
-            save('external_confirmation.json', confirmation)
-            print(f'Round {round_num}: Correct = {confirmation["correct"]}', flush=True)
-        except Exception as exc:
-            print(f'Round {round_num}: External confirmation failed: {exc}', flush=True)
-
-    # Record to shared memory (if confirmed)
-    if confirmation and confirmation['correct']:
-        record = memory.record_round(
-            round_id, started_at=diagnosis_started, context=context, selected_roles=team.ids,
-            services=services, workspace=workspace, ground_truth=ground_truth
-        )
-        save('shared_memory_record.json', record)
-
-    # Diagnostics
     save('tool_results.json', {a.role.id: a.tool_results for a in agents})
     save('gap_checks.json', {a.role.id: a.gap_checks for a in agents})
     for agent in agents:
-        trace.section(f'round{round_num}', f'Tool results: {agent.role.id}',
-                      tool_results_summary(agent.tool_results))
+        trace.section(f'round{n}', f'Tool results: {agent.role.id}', tool_results_summary(agent.tool_results))
+    result = RoundResult(round_num=n, team=team, workspace=workspace, errors=errors,
+                         queries=sum(len(a.tool_results) for a in agents), seconds=time.time() - t0,
+                         started_at=round_started)
+    top = result.top1 if result.scored else None
+    print(f'Round {n} done in {result.seconds:.0f}s; top-1: '
+          + (f"{top['component']['name']} · {top['system_level']} + {top['fault_type']} ({top['confidence']})"
+             if top else 'none (unscored)'), flush=True)
+    return result
 
-    # Accounting
-    queries = sum(len(a.tool_results) for a in agents)
-    seconds = time.time() - round_start_time
 
-    print(f'\nRound {round_num} done → {folder / f"round{round_num}_workspace_final.json"}')
-    return RoundResult(round_num=round_num, team=team, workspace=workspace, errors=errors,
-                       queries=queries, seconds=seconds)
-
-
-async def run_problem(problem_id: str, provider: str, model: str, max_rounds: int,
-                     memory: SharedMemory, pool, client, output_root: Path):
-    """Run diagnosis on one problem, return {results, error}."""
-    print(f'\n{"="*80}')
-    print(f'Problem: {problem_id}')
-    print(f'{"="*80}\n')
-
-    stamp = datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
-    folder = output_root / problem_id / stamp
+async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, output_root):
+    folder = output_root / problem_id
     folder.mkdir(parents=True, exist_ok=True)
-
-    ground_truth = GT.get(problem_id)
-    if not ground_truth or 'error' in ground_truth:
-        err = ground_truth.get('error', 'not in ground truth table') if ground_truth else 'not in ground truth table'
-        print(f'Skipping {problem_id}: {err}')
-        return {'error': err}
-
     trace = Trace(folder)
-    trace.wrap_client(client, provider)
-
-    registry = ProblemRegistry()
-    problem = registry.get_problem_instance(problem_id)
-    orch = Orchestrator(problem_id=problem_id, results_dir=folder)
-    orch.init_problem(problem_id)
-    namespace = problem.namespace
-    context = {'application': ground_truth.get('application') or problem.app.name, 'namespace': namespace, 'problem_id': problem_id}
-
-    def save(name, value):
-        (folder / name).write_text(json.dumps(value, ensure_ascii=False, indent=2))
-
-    save('model_config.json', {'provider': provider, 'model': model, 'max_rounds': max_rounds})
-    save('ground_truth.json', ground_truth)
-
-    # Inject fault
-    diagnosis_started = datetime.now(timezone.utc)
-    orch.session.problem.inject_fault()
-    orch.session.start()
-    atexit.register(exit_cleanup_fault, orch.session.problem)
-
+    original_create = trace.wrap_client(client, provider)
+    llm_call = make_llm_call(client, model, folder)
+    pool = load_expert_pool(pool_path if pool_path.exists() else None)
+    orch = Orchestrator(results_dir=folder)
+    orch.register_agent(None, name='multi-agent-rca')
+    # Taken before deployment: experts treat events/logs earlier than this as history.
+    started = datetime.now(timezone.utc)
+    incident_id = f'incident-{output_root.name}-{len(list(output_root.iterdir()))}'
+    print(f'\n{"#" * 80}\n# {problem_id}\n{"#" * 80}', flush=True)
     try:
-        # Initial team selection
-        services = collect_services(orch, namespace, memory, context, diagnosis_started.isoformat())
-        experiences = memory.query(context=context, services=services, before=diagnosis_started.isoformat())
+        orch.init_problem(problem_id)            # deploys, injects the fault, starts the workload
+        problem = orch.session.problem
+        namespace = problem.namespace
+        truth = ground_truth_for(problem_id, namespace)
+        app_name = getattr(problem.app, 'name', namespace)
+        # No problem ID or fault name here: this context is shown to the LLMs.
+        context = {'application': _slug(app_name), 'namespace': namespace, 'symptom': f'{app_name} 服务异常'}
+        llm_context = {**context, 'application_name': app_name}
+        _dump(folder / 'deployment_scope.json', {'namespace': namespace, 'started_at': started.isoformat(),
+                                                 'incident_id': incident_id})
+        _dump(folder / 'model_config.json', {'provider': provider, 'model': model, 'max_rounds': max_rounds})
+        orch.session.start()
+
+        now = datetime.now(timezone.utc).isoformat()
+        services = collect_services(orch, namespace, memory, context, now)
+        # Retrieved once: rounds of this incident are not in memory until it ends.
+        experiences = memory.query(context=context, services=services, before=now)
+        _dump(folder / 'memory_retrieval.json', experiences)
         current_stage.set('team_selection')
         try:
-            team, selection = await select_initial_team(
-                pool, context=context, services=services, experiences=experiences,
-                llm_call=lambda m: llm_call(client, model, folder, 'team_selection', m))
+            team, selection = await select_initial_team(pool, context=context, services=services,
+                                                        experiences=experiences,
+                                                        llm_call=lambda m: llm_call(m, 'team_selection'))
         except Exception as exc:
             team = TeamConfig.default(pool)
             selection = {'method': 'fallback_all', 'error': {'type': type(exc).__name__, 'message': str(exc)}}
-        save('team_selection.json', {**selection, 'team': team.ids})
+        _dump(folder / 'team_selection.json', {**selection, 'team': team.ids})
+        trace.section('team_selection', 'Team selection', None, {**selection, 'team': team.ids})
         print(f'Initial team ({selection["method"]}): {", ".join(team.ids)}', flush=True)
-        trace.section('team_selection', 'Team selection',
-                      f"Method: {selection['method']}\n\n{len(team.ids)} roles: {', '.join(team.ids)}\n",
-                      {'method': selection['method'], 'team': team.ids})
 
-        # Multi-round loop
-        results, decisions = [], []
-        for round_num in range(1, max_rounds + 1):
-            result = await run_single_round(round_num, team, client, model, provider, orch, namespace,
-                                           diagnosis_started, memory, context, folder, ground_truth, trace)
-            results.append(result)
-
-            if round_num >= max_rounds:
-                print(f'Reached max rounds ({max_rounds}), stopping.', flush=True)
-                break
-
-            # Stop/Adjust
-            current_stage.set(f'stop_adjust_round{round_num}')
-            experiences_for_adjust = memory.query(context=context, services=services, before=diagnosis_started.isoformat())
+        rounds, decisions = [], []
+        for n in range(1, max_rounds + 1):
+            result = await run_round(n, team, client=client, model=model, orch=orch, namespace=namespace,
+                                     started=started, memory=memory, context=llm_context, experiences=experiences,
+                                     incident_id=incident_id, folder=folder, trace=trace, llm_call=llm_call)
+            rounds.append(result)
+            prev = rounds[-2] if len(rounds) > 1 else None
+            current_stage.set(f'stop_adjust_round{n}')
             decision = await assess_stop_adjust(
-                StopAdjustInput(workspace=result.workspace, team=team, round_num=round_num, max_rounds=max_rounds,
-                                pool=pool, experiences=experiences_for_adjust, errors=result.errors),
-                llm_call=lambda m: llm_call(client, model, folder, f'stop_adjust_round{round_num}', m)
-            )
+                StopAdjustInput(workspace=result.workspace, team=team, round_num=n, max_rounds=max_rounds,
+                                pool=pool, experiences=experiences, errors=result.errors,
+                                p_cal_prev=prev.top1['confidence'] if prev and prev.scored else None),
+                llm_call=lambda m: llm_call(m, f'stop_adjust_round{n}'))
             decisions.append(decision)
-            save(f'stop_adjust_round{round_num}.json', {
-                'action': decision.action, 'delta_hat': decision.delta_hat, 'reasoning': decision.reasoning,
-                'error': decision.error, 'gaps': decision.gaps, 'recruitment': decision.recruitment,
-                'actions': [{'op': a.op, 'role_id': a.role_id, 'source': a.source, 'reason': a.reason}
+            _dump(folder / f'stop_adjust_round{n}.json', {
+                'action': decision.action, 'forced': decision.forced, 'delta_hat': decision.delta_hat,
+                'delta_detail': decision.delta_detail, 'reasoning': decision.reasoning, 'error': decision.error,
+                'gaps': decision.gaps, 'recruitment': decision.recruitment,
+                'actions': [{'op': a.op, 'role_id': a.role_id, 'source': a.source, 'gap_id': a.gap_id,
+                             'reason': a.reason, 'description': a.role.description if a.role else None}
                             for a in decision.adjust_actions],
-                'next_team': decision.next_team.ids if decision.next_team else None,
-                'delta_detail': decision.delta_detail,
-            })
-            print(f'Stop/Adjust: {decision.reasoning}', flush=True)
-            trace.section(f'stop_adjust_round{round_num}', 'Stop/Adjust',
-                          f"**Action**: {decision.action}\n\n**Δ̂**: {decision.delta_hat}\n\n{decision.reasoning}\n",
-                          {'action': decision.action, 'delta_detail': decision.delta_detail})
-
-            if decision.action in ('fail', 'stop'):
-                print(f'Round {round_num} ended: {decision.action}', flush=True)
+                'next_team': decision.next_team.ids if decision.next_team else None})
+            trace.section(f'stop_adjust_round{n}', 'Stop/Adjust decision', decision.reasoning,
+                          {'action': decision.action, 'forced': decision.forced, 'delta_hat': decision.delta_hat,
+                           'delta_detail': decision.delta_detail, 'gaps': decision.gaps,
+                           'next_team': decision.next_team.ids if decision.next_team else None})
+            print(f'Stop/Adjust after round {n}: {decision.reasoning}', flush=True)
+            if decision.action != 'adjust':
                 break
-
+            if decision.next_pool is not None and len(decision.next_pool.roles) > len(pool.roles):
+                pool = decision.next_pool
+                pool.dump(pool_path)
             team = decision.next_team
 
-        # Native eval
+        # Native scoring of the frozen top-1 of the last scored round.
+        final = next((r for r in reversed(rounds) if r.scored), None)
+        top = final.top1 if final else None
+        submission = {'system_level': top['system_level'], 'fault_type': top['fault_type']} if top else {}
         orch.session.end()
-        final = next((r for r in reversed(results) if r.scored), None)
-        top1 = final.top1 if final else None
-        submission = {'system_level': top1['system_level'], 'fault_type': top1['fault_type']} if top1 else {}
         orch.session.set_solution(submission)
-        native = orch.session.problem.eval(submission, [], orch.session.get_duration())
+        native = dict(problem.eval(submission, [], orch.session.get_duration()))
+        extras = run_result.extra_results(native, truth=truth, rounds=rounds, decisions=decisions,
+                                          usage=trace.usage, provider=provider, model=model,
+                                          max_rounds=max_rounds)
+        results = {**native, **extras}
 
-        # Save results
-        extras = run_result.extra_results(native, truth=ground_truth, rounds=results, decisions=decisions,
-                                         usage=trace.usage, provider=provider, model=model, max_rounds=max_rounds)
-        merged = {**native, **extras}
-        save('run_summary.json', merged)
-        run_result.write_result_md(folder, problem_id, merged)
+        # External confirmation → shared memory, once per incident.
+        memory_record = None
+        if final and truth['component']:
+            confirmation = external_confirmation(final.workspace, truth)
+            _dump(folder / 'external_confirmation.json', confirmation)
+            teams = list(dict.fromkeys(role for r in rounds for role in r.team.ids))
+            memory_record = memory.record_round(
+                incident_id, started_at=final.started_at, context=context, selected_roles=teams,
+                services=collect_services(orch, namespace, memory, context, datetime.now(timezone.utc).isoformat()),
+                workspace=final.workspace, ground_truth=truth)['round_id']
+        results['memory_record'] = memory_record
 
-        print(f'\n{problem_id}: {"✓" if merged["success"] else "✗"} after {len(results)} rounds')
-        print(f'  RCA Succ. (Stratus): {merged["rca_succ_stratus"]}')
-        print(f'  Tokens: {merged["in_tokens"]} in / {merged["out_tokens"]} out / {merged["reasoning_tokens"]} reasoning')
-        print(f'  Steps: {merged["steps"]}, TTA: {merged["TTA"]:.1f}s')
-        return merged
-
-    except Exception as exc:
-        print(f'{problem_id}: FAILED {type(exc).__name__}: {exc}', flush=True)
-        import traceback
-        traceback.print_exc()
-        return {'error': f'{type(exc).__name__}: {exc}'}
-
+        orch.session.set_results(results)
+        orch.session.to_json()                   # native AIOpsLab session file (trace is empty)
+        await run_result.write_result_md(folder, problem_id, results, llm_call)
+        print(f'\n{problem_id}: success={results.get("success")} rca_succ_stratus={results["rca_succ_stratus"]} '
+              f'rounds={results["rounds"]} TTA={results.get("TTA", 0):.0f}s steps={results["steps"]} '
+              f'tokens in/out/reasoning={results["in_tokens"]}/{results["out_tokens"]}/{results["reasoning_tokens"]}',
+              flush=True)
+        return results
     finally:
+        client.chat.completions.create = original_create
         if orch.session and orch.session.problem:
             orch.session.problem.recover_fault()
             atexit.unregister(exit_cleanup_fault)
@@ -364,53 +301,40 @@ async def run_problem(problem_id: str, provider: str, model: str, max_rounds: in
 async def main(provider, problem_ids, max_rounds, memory_path):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
-    api_key, base_url, model = settings[f'{prefix}_API_KEY'], settings[f'{prefix}_BASE_URL'], settings[f'{prefix}_MODEL']
+    api_key, base_url, model = (settings[f'{prefix}_{k}'] for k in ('API_KEY', 'BASE_URL', 'MODEL'))
     memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory')
     pool_path = memory.path / 'expert_pool.yaml'
-    pool = load_expert_pool(pool_path if pool_path.exists() else None)
-
-    stamp = datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
-    output_root = RESULTS_DIR / 'diagnosis_runs' / stamp
+    output_root = RESULTS_DIR / 'diagnosis_runs' / datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
     output_root.mkdir(parents=True, exist_ok=True)
-
+    rows = []
     async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=1) as client:
-        rows = []
         for pid in problem_ids:
-            result = await run_problem(pid, provider, model, max_rounds, memory, pool, client, output_root)
-            rows.append(run_result.batch_row(pid, result if 'error' not in result else None,
-                                            result.get('error')))
-
-    # Batch summary
-    if len(rows) > 1:
-        batch = run_result.write_batch_summary(output_root, rows,
-                                              {'provider': provider, 'model': model, 'max_rounds': max_rounds,
-                                               'timestamp': stamp})
-        print(f'\n{"="*80}')
-        print(f'Batch: {batch["success_rate"]:.1%} success ({batch["completed"]}/{batch["problems"]} problems)')
-        print(f'  RCA Succ. (Stratus): {batch["rca_succ_stratus_mean"]}')
-        print(f'  Total: {batch["total_in_tokens"]} in / {batch["total_out_tokens"]} out')
-        print(f'  Avg: {batch["avg_TTA"]:.1f}s TTA, {batch["avg_steps"]:.1f} steps, {batch["avg_rounds"]:.1f} rounds')
-        print(f'{"="*80}')
-    print(f'\nResults: {output_root}')
+            try:
+                results = await run_problem(pid, client=client, provider=provider, model=model,
+                                            max_rounds=max_rounds, memory=memory, pool_path=pool_path,
+                                            output_root=output_root)
+                rows.append(run_result.batch_row(pid, results))
+            except Exception as exc:  # one broken problem must not stop the batch
+                print(f'{pid} FAILED: {type(exc).__name__}: {exc}', flush=True)
+                rows.append(run_result.batch_row(pid, error=f'{type(exc).__name__}: {exc}'))
+    summary = run_result.write_batch_summary(output_root, rows, {'provider': provider, 'model': model,
+                                                                 'max_rounds': max_rounds})
+    print(f'\nDone: {summary["completed"]}/{summary["problems"]} completed, '
+          f'success_rate={summary["success_rate"]} → {output_root}', flush=True)
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--problem', help='one analysis problem ID')
+    target.add_argument('--problems', help='comma-separated problem IDs, or "all"')
     parser.add_argument('--provider', choices=['qwen', 'deepseek'], default='qwen')
-    parser.add_argument('--problems', help='Comma-separated problem IDs, or "all" for every analysis problem')
-    parser.add_argument('--problem', help='Single problem ID (shorthand for --problems <id>)')
-    parser.add_argument('--max-rounds', type=int, default=5, help='Maximum rounds per problem (default: 5)')
-    parser.add_argument('--memory-path', help='Shared memory directory (default: aiopslab/data/results/shared_memory)')
+    parser.add_argument('--max-rounds', type=int, default=5, choices=range(1, 6), metavar='{1..5}')
+    parser.add_argument('--memory-path', help='shared memory directory')
     args = parser.parse_args()
-
-    if args.problem:
-        problem_ids = [args.problem]
-    elif args.problems == 'all':
-        problem_ids = sorted(GT.keys())
-    elif args.problems:
-        problem_ids = args.problems.split(',')
-    else:
-        parser.error('Provide --problem <id> or --problems <id1,id2,...> or --problems all')
-
-    print(f'Running {len(problem_ids)} problem(s) with max {args.max_rounds} rounds each')
-    asyncio.run(main(args.provider, problem_ids, args.max_rounds, args.memory_path))
+    ids = ([args.problem] if args.problem else
+           sorted(GROUND_TRUTH) if args.problems == 'all' else args.problems.split(','))
+    unknown = [p for p in ids if p not in GROUND_TRUTH]
+    if unknown:
+        parser.error(f'not an analysis problem with ground truth: {unknown}')
+    asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path))
