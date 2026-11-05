@@ -56,6 +56,21 @@ def observed_evidence(workspace):
             for eid, node in workspace['evidence'].items() if node['kind'] == 'observed'}
 
 
+def effective_roles(workspace, ground_truth):
+    """Roles that reported evidence supporting the confirmed root cause candidate."""
+    truth = _root(ground_truth)
+    ids = {cid for cid, c in workspace['candidates'].items()
+           if c['component'] == truth['component'] and c['system_level'] == truth['system_level']
+           and c['fault_type'] == truth['fault_type']}
+    roles = []
+    for edge in workspace.get('relations', []):
+        if edge['source'] in ids and edge['type'] == 'SUPPORTS':
+            for origin in edge.get('asserted_by', []):
+                if origin.get('agent_id') and origin['agent_id'] not in roles:
+                    roles.append(origin['agent_id'])
+    return roles
+
+
 def _services_summary(services):
     return {name: {k: v for k, v in data.items() if k != 'snapshot'} for name, data in services.items()}
 
@@ -97,6 +112,7 @@ class SharedMemory:
                  f"{truth['system_level']} + {truth['fault_type']}", '',
                  '故障现象：' + str(record['context'].get('symptom', record['context'])), '',
                  '选定角色：' + ', '.join(record['selected_roles']), '',
+                 '有效角色（支持正确根因）：' + (', '.join(record.get('effective_roles', [])) or '无'), '',
                  f"轮次开始：{record['started_at']}；确认写入：{record['recorded_at']}", '',
                  '## 服务版本与变更', '', '| 服务 | version | change set |', '|---|---|---|']
         for name, data in record['services'].items():
@@ -136,7 +152,8 @@ class SharedMemory:
         external_confirmation(workspace, ground_truth)
         record = {'round_id': round_id, 'started_at': started.isoformat(), 'recorded_at': recorded.isoformat(),
                   'context': context, 'selected_roles': selected_roles, 'services': services,
-                  'ground_truth': _root(ground_truth), 'observed_evidence': observed_evidence(workspace)}
+                  'ground_truth': _root(ground_truth), 'effective_roles': effective_roles(workspace, ground_truth),
+                  'observed_evidence': observed_evidence(workspace)}
         self._write_record(record)
         return copy.deepcopy(record)
 
@@ -238,18 +255,6 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
         'confidence': c['confidence'],
         'gap_count': len(c['gap_ids'])
     } for c in workspace['candidates'].values()]
-
-    # Only send top evidence IDs and summaries, not full content
-    compact_evidence = {
-        eid: {'value': obs['value'][:200] + '...' if len(obs['value']) > 200 else obs['value']}
-        for eid, obs in current_observations.items()
-    }
-
-    # Only send gap summaries
-    compact_gaps = [{
-        'candidate_id': g['candidate_id'],
-        'missing_observation': g['missing_observation'][:100] + '...' if len(g['missing_observation']) > 100 else g['missing_observation']
-    } for g in workspace['gaps']]
 
     # Compact history: only send ground truth and essential context
     compact_history = [{

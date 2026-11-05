@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterable
 
-from .pool import ExpertRole, load_expert_pool
+from .pool import ExpertPool, ExpertRole, load_expert_pool
 
 
 @dataclass
@@ -27,9 +27,9 @@ class TeamConfig:
     # ------------------------------------------------------------------ #
 
     @classmethod
-    def default(cls) -> TeamConfig:
-        """Load the default expert pool from the YAML catalog."""
-        return cls(roles=load_expert_pool().roles)
+    def default(cls, pool: ExpertPool | None = None) -> TeamConfig:
+        """All roles of the given pool (default: the YAML catalog)."""
+        return cls(roles=(pool or load_expert_pool()).roles)
 
     @classmethod
     def from_roles(cls, roles: Iterable[ExpertRole]) -> TeamConfig:

@@ -7,6 +7,9 @@ import math
 import re
 from datetime import datetime
 
+# Reason recorded on gaps closed by rule because they cannot change the top-1 ranking.
+LOW_IMPACT_REASON = '低影响缺口，不影响top-1排序'
+
 
 def _id(prefix, value):
     text = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
@@ -209,58 +212,184 @@ def build_workspace(expert_outputs):
             'excluded_evidence': excluded_evidence, 'errors': errors}
 
 
+def _top2_ids(workspace, score):
+    ranked = sorted(workspace['candidates'], key=lambda cid: (-(score(cid) or 0), cid))
+    return set(ranked[:2])
+
+
+def _vote_score(workspace):
+    best = {}
+    for vote in workspace['votes']:
+        best[vote['target']] = max(best.get(vote['target'], 0), vote['raw_confidence'])
+    return best.get
+
+
+def _is_high_impact(workspace, gap, top2):
+    """A gap matters only if it can reorder the top-2: it belongs to one, or compares against one."""
+    if gap['candidate_id'] in top2:
+        return True
+    comparison = gap.get('compare_with')
+    if not comparison:
+        return False
+    own = workspace['candidates'][gap['candidate_id']]
+    return any(workspace['candidates'][cid]['component'] == own['component']
+               and workspace['candidates'][cid]['system_level'] == comparison['system_level']
+               and workspace['candidates'][cid]['fault_type'] == comparison['fault_type'] for cid in top2)
+
+
+def close_low_impact_gaps(workspace, top2, stage):
+    """Close gaps that cannot change the top-1 ranking, by rule rather than by the LLM."""
+    result = copy.deepcopy(workspace)
+    low = {g['id'] for g in result['gaps'] if not _is_high_impact(result, g, top2)}
+    if not low:
+        return result
+    for gap in result['gaps']:
+        if gap['id'] in low:
+            result['closed_gaps'].append({'gap_id': gap['id'], 'candidate_id': gap['candidate_id'], 'gap': gap,
+                                          'evidence_ids': [], 'reason': LOW_IMPACT_REASON, 'kind': 'low_impact',
+                                          'closed_by': f'low_impact_rule:{stage}'})
+    for node in result['candidates'].values():
+        node['gap_ids'] = [gid for gid in node['gap_ids'] if gid not in low]
+    result['gaps'] = [g for g in result['gaps'] if g['id'] not in low]
+    kept = []
+    for edge in result['relations']:
+        if edge['type'] == 'MISSING':
+            edge['asserted_by'] = [o for o in edge['asserted_by'] if o['gap_id'] not in low]
+            if not edge['asserted_by']:
+                continue
+        kept.append(edge)
+    result['relations'] = kept
+    required = {g['required_observation_id'] for g in result['gaps']}
+    result['evidence'] = {eid: n for eid, n in result['evidence'].items() if n['kind'] == 'observed' or eid in required}
+    return result
+
+
+def _short(value, limit=300):
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    text = _text(text)
+    return text if len(text) <= limit else text[:limit] + '…'
+
+
+def _source_label(ref):
+    """One-line provenance; UIDs and resourceVersions are dropped, they don't help the judgement."""
+    kind = ref.get('kind')
+    if kind == 'query_excerpt' and isinstance(ref.get('query'), dict):
+        q = ref['query']
+        names = q.get('name') if isinstance(q.get('name'), list) else [q.get('name')] if q.get('name') else []
+        target = q.get('resource', '') + ('/' + ','.join(names) if names else '')
+        options = ' '.join(f'{k}={_short(v, 80)}' for k, v in (q.get('options') or {}).items())
+        return ' '.join(x for x in (q.get('verb'), target, options) if x)
+    if kind == 'query_excerpt':
+        return 'kubectl ' + ' '.join(ref.get('source', {}).get('args', []))
+    if kind == 'event':
+        r = ref.get('resource') or {}
+        return f"event {r.get('kind')}/{r.get('name')} {ref.get('reason', '')}".strip()
+    if kind == 'log_record':
+        return 'logs ' + ref.get('stream', '')
+    if kind == 'snapshot_field':
+        return f"{ref.get('resource_kind')}/{ref.get('name')} {ref.get('field')}"
+    return _short(ref, 120)
+
+
+def _event_value(value):
+    if isinstance(value, dict) and 'message' in value:
+        return f"{value.get('type', '')} {value.get('reason', '')}: {value['message']}".strip()
+    return value
+
+
+def _compact_payload(workspace):
+    """Payload with short aliases (C1/E1/GAP1) instead of 33-char hashed IDs; returns (payload, alias→id)."""
+    alias, back = {}, {}
+    def name(prefix, real):
+        if real not in alias:
+            alias[real] = f'{prefix}{sum(a.startswith(prefix) for a in back) + 1}'
+            back[alias[real]] = real
+        return alias[real]
+    observed = {eid: n for eid, n in workspace['evidence'].items() if n['kind'] == 'observed'}
+    for eid in observed:
+        name('E', eid)
+    links = {}
+    for edge in workspace['relations']:
+        if edge['type'] in ('SUPPORTS', 'CONTRADICTS') and edge['target'] in observed:
+            links.setdefault(edge['source'], {'SUPPORTS': [], 'CONTRADICTS': []})[edge['type']].append(alias[edge['target']])
+    candidates = []
+    for cid, node in workspace['candidates'].items():
+        comp = node['component']
+        candidates.append({'id': name('C', cid), 'component': f"{comp['kind']}/{comp['name']}",
+                           'system_level': node['system_level'], 'fault_type': node['fault_type'],
+                           'expert_supports': links.get(cid, {}).get('SUPPORTS', []),
+                           'expert_contradicts': links.get(cid, {}).get('CONTRADICTS', [])})
+    evidence = []
+    for eid, node in observed.items():
+        window = node['time_range']
+        evidence.append({'id': alias[eid], 'source': _source_label(node['source_ref']),
+                         'time': window['start'][:19] if window else None,
+                         'value': _short(_event_value(node['value']))})
+    gaps = [{'id': name('GAP', g['id']), 'candidate_id': alias[g['candidate_id']],
+             'missing_observation': g['missing_observation'], 'query': ' '.join(g['args']),
+             'decision_impacts': list(dict.fromkeys(p['decision_impact'] for p in g['proposals']))}
+            for g in workspace['gaps']]
+    payload = {'namespace': (workspace['scope'] or {}).get('namespace'),
+               'deployment_started_at': (workspace['scope'] or {}).get('started_at', '')[:19] or None,
+               'candidates': candidates, 'evidence': evidence, 'gaps': gaps}
+    return payload, back
+
+
+def _resolve_aliases(response, back):
+    """Map aliases in the model's answer back to real IDs; unknown strings pass through to validation."""
+    data = json.loads(response)
+    if not isinstance(data, dict):
+        return response
+    real = lambda v: back.get(v, v) if isinstance(v, str) else v
+    reals = lambda ids: [real(v) for v in ids] if isinstance(ids, list) else ids
+    for item in data.get('closed_gaps') or []:
+        if isinstance(item, dict):
+            item['gap_id'] = real(item.get('gap_id'))
+            item['evidence_ids'] = reals(item.get('evidence_ids'))
+    for item in data.get('candidates') or []:
+        if isinstance(item, dict):
+            item['candidate_id'] = real(item.get('candidate_id'))
+            for key in ('supporting_evidence_ids', 'contradicting_evidence_ids'):
+                if key in item:
+                    item[key] = reals(item[key])
+    return json.dumps(data, ensure_ascii=False)
+
+
 async def assess_workspace(expert_outputs, llm_call):
     """Rebuild from expert JSON, then call await llm_call(messages) -> JSON text exactly once.
 
     The callable owns provider/client configuration and logging. Original votes are retained for
     audit but are deliberately omitted from the assessment prompt. No tool is executed here.
+    Low-impact gaps are closed by rule twice: before the call (top-2 by expert votes, so the LLM
+    sees fewer gaps) and after it (top-2 by assessed confidence).
     """
     workspace = build_workspace(expert_outputs)
     if not workspace['candidates']:
         return workspace
-    evidence = []
-    for eid, node in workspace['evidence'].items():
-        if node['kind'] != 'observed':
-            continue
-        windows = []
-        for report in node['reports']:
-            if report['collected_time_range'] not in windows:
-                windows.append(report['collected_time_range'])
-        evidence.append({'id': eid, 'source_ref': node['source_ref'], 'value': node['value'],
-                         'time_range': node['time_range'], 'collected_time_ranges': windows,
-                         'verification': node['verification']})
-    payload = {'scope': workspace['scope'],
-               'candidates': [{k: node[k] for k in ('id', 'component', 'system_level', 'fault_type', 'gap_ids')}
-                              for node in workspace['candidates'].values()],
-               'evidence': evidence,
-               'relations': [{k: edge[k] for k in ('source', 'target', 'type')}
-                             for edge in workspace['relations'] if edge['type'] != 'MISSING'],
-               'gaps': [{k: gap[k] for k in ('id', 'candidate_id', 'missing_observation', 'tool', 'args')} |
-                        {'decision_impacts': list(dict.fromkeys(p['decision_impact'] for p in gap['proposals']))}
-                        for gap in workspace['gaps']],
-               'already_closed_gaps': workspace['closed_gaps']}
+    workspace = close_low_impact_gaps(workspace, _top2_ids(workspace, _vote_score(workspace)), 'votes')
+    payload, back = _compact_payload(workspace)
     messages = [{'role': 'system', 'content':
         '你是 evidence workspace 的共享证据评估器。只依据这次事故快照的共享观测，重新评估每个候选。'
         '不要推测或平均专家置信度，不按报告人数计票；同一事实的重复引用不增加独立证据强度。'
         '所有候选都要保留，逐候选评估，不生成竞争对分组，不输出诊断状态。'
-        '所有ID必须逐字复用，不缩写、不自行编号；每个候选必须恰好评估一次。'
-        '先检查现有缺口是否已被其他专家的共享观测满足，再基于支持证据、反驳证据和仍未关闭的缺口给 confidence（0到1）。'
-        '可以引用原先未与该候选关联的共享证据，但只能引用输入中已观测的 evidence ID。'
-        '每个候选只引用最关键的观测，避免重复冗长列表。'
-        '关闭缺口必须引用能实际满足所需信息的证据，并简短说明匹配关系；部分信息不足时保留整个缺口。'
+        'ID 使用输入中的短 ID（C1、E1、GAP1 等），逐字复用，不自行编号；每个候选必须恰好评估一次。'
+        'expert_supports / expert_contradicts 只是专家提出的支持或矛盾判断，可以重新判断；可以引用其他候选的共享证据，原始观测不能改写。'
+        '先检查 gaps 是否已被共享观测满足，再基于支持证据、反驳证据和仍未关闭的缺口给 confidence（0到1）。'
+        '关闭缺口必须引用能实际满足所需信息的证据 ID（不能为空），并简短说明匹配关系；部分信息不足时保留整个缺口，不确定就不关闭。'
         '查询能执行、某对象存在、已有报错或副本为零，不等于已经知道修改来源、操作者或全部时间顺序；不要据此关闭归因缺口。'
-        '缺少可执行缺口不代表证据充分，仍应按证据不足降低置信度。来源、对象、字段和时间范围必须对应。'
-        '不添加新候选、证据、工具查询或新缺口，不把工具检查的可访问性当成新的事实。'
-        '原关系仅是专家提出的支持或矛盾判断，可以重新判断；原始观测不能改写。'
-        'confidence 是共享证据下对该候选的重新判断，可升可降，不强制所有候选相加等于1。'
-        '**重要：评估完成后，分析哪些缺口可能颠覆当前top-1候选的排名。只保留那些 decision_impact 明确提到"取代top-1"、"超过"、"排序上升"、"让位"或涉及top-2候选之间比较的高影响力缺口。**'
-        '**低影响缺口（仅细化同一候选内部细节、不影响候选间排序、或属于低置信候选的缺口）应该关闭并标注reason为"低影响缺口，不影响top-1排序"。**'
-        '简短说明评估依据，不输出思考过程。只返回以下 JSON，所有候选恰好出现一次，closed_gaps 包含低影响缺口：\n'
-        '{"closed_gaps":[{"gap_id":"已有缺口ID","evidence_ids":["已观测证据ID"],"reason":"这些观测为何满足缺口"}],'
-        '"candidates":[{"candidate_id":"已有候选ID","confidence":0.0,"supporting_evidence_ids":[],"contradicting_evidence_ids":[],"reason":"共享证据与剩余缺口对该候选的影响"}]}'} ,
-        {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]
+        '缺少可执行缺口不代表证据充分，仍应按证据不足降低置信度。来源、对象、字段和时间必须对应。'
+        '不添加新候选、证据、工具查询或新缺口。confidence 可升可降，不强制所有候选相加等于1。'
+        '每个候选只引用最关键的 1 到 3 条观测，reason 一句话。直接给出判断，不要逐条复述输入。'
+        '只返回以下 JSON：\n'
+        '{"closed_gaps":[{"gap_id":"GAP1","evidence_ids":["E1"],"reason":"这些观测为何满足缺口"}],'
+        '"candidates":[{"candidate_id":"C1","confidence":0.0,"supporting_evidence_ids":[],"contradicting_evidence_ids":[],"reason":"一句话依据"}]}'},
+        {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}]
     response = await llm_call(messages)
-    return _apply_assessment(workspace, response)
+    assessed = _apply_assessment(workspace, _resolve_aliases(response, back))
+    scores = {cid: node['confidence'] for cid, node in assessed['candidates'].items()}
+    result = close_low_impact_gaps(assessed, _top2_ids(assessed, scores.get), 'assessment')
+    result['assessment']['aliases'] = back
+    return result
 
 
 def _apply_assessment(workspace, response):
@@ -319,7 +448,8 @@ def _apply_assessment(workspace, response):
     for gid, item in closed.items():
         result['closed_gaps'].append({'gap_id': gid, 'candidate_id': pending[gid]['candidate_id'],
                                      'gap': pending[gid], 'evidence_ids': item['evidence_ids'],
-                                     'reason': item['reason'], 'closed_by': 'evidence_workspace_llm'})
+                                     'reason': item['reason'], 'kind': 'evidence',
+                                     'closed_by': 'evidence_workspace_llm'})
     kept_edges = []
     for edge in result['relations']:
         if edge['type'] == 'MISSING':
