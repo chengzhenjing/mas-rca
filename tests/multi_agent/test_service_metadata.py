@@ -91,3 +91,33 @@ def test_service_additions_and_removals_are_reported_against_a_known_baseline():
     removed = collect_service_metadata([], [], previous=added, baseline_round_id='r2')['user-service']
     assert removed['present'] is False and removed['version'] is None
     assert removed['change_set'][0]['after'] is None and removed['baseline_round_id'] == 'r2'
+
+
+def test_snapshot_keeps_only_diagnosis_relevant_configuration():
+    d = deployment()
+    d['spec']['strategy'] = {'type': 'RollingUpdate'}
+    d['spec']['template']['spec']['dnsConfig'] = {'options': [{'name': 'ndots'}]}
+    d['spec']['template']['spec']['containers'][0]['livenessProbe'] = {'httpGet': {'path': '/', 'port': 9090}}
+    before = collect_service_metadata([d], [], [service()])
+    assert before['user-service']['snapshot'] == {
+        'deployment_spec': {'replicas': 1, 'selector': {'matchLabels': {'service': 'user-service'}},
+                            'template': {'metadata': {'labels': {'service': 'user-service'}},
+                                         'spec': {'containers': [{'name': 'user', 'image': 'service:v1'}]}}},
+        'service_specs': {'user-service': {'selector': {'service': 'user-service'}, 'type': 'ClusterIP',
+                                           'ports': [{'port': 9090, 'targetPort': 9090}]}}}
+    d['spec']['strategy']['type'] = 'Recreate'
+    d['spec']['template']['spec']['dnsConfig']['options'][0]['name'] = 'ndots2'
+    d['spec']['template']['spec']['containers'][0]['livenessProbe']['httpGet']['path'] = '/health'
+    after = collect_service_metadata([d], [], [service()], previous=before)['user-service']
+    assert after['version'] == before['user-service']['version'] and after['change_set'] == []
+
+
+def test_large_change_values_are_truncated_but_field_paths_are_kept():
+    added = collect_service_metadata([deployment()], [], previous={}, baseline_round_id='r1')['user-service']
+    change = added['change_set'][0]
+    assert change['field'] == '/' and change['before'] is None
+    assert isinstance(change['after'], str) and len(change['after']) <= 121 and change['after'].endswith('…')
+    removed = collect_service_metadata([], [], previous={'user-service': added}, baseline_round_id='r2')['user-service']
+    assert removed['change_set'][0]['field'] == '/'
+    assert isinstance(removed['change_set'][0]['before'], str)
+    assert removed['change_set'][0]['before'].endswith('…')

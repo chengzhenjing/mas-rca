@@ -9,6 +9,50 @@ def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
 
 
+_VALUE_LIMIT = 120
+
+
+def _compact_spec(spec):
+    """Keep only diagnosis-relevant deployment configuration."""
+    compact = {k: copy.deepcopy(spec[k]) for k in ('replicas', 'selector') if k in spec}
+    template = spec.get('template', {})
+    compact_template = {}
+    labels = template.get('metadata', {}).get('labels')
+    if labels is not None:
+        compact_template['metadata'] = {'labels': copy.deepcopy(labels)}
+    pod_spec = template.get('spec', {})
+    compact_pod = {k: copy.deepcopy(pod_spec[k]) for k in ('nodeSelector', 'serviceAccountName') if k in pod_spec}
+    for key in ('containers', 'initContainers'):
+        if key in pod_spec:
+            compact_pod[key] = [
+                {k: copy.deepcopy(container[k]) for k in
+                 ('name', 'image', 'command', 'args', 'env', 'ports', 'resources') if k in container}
+                for container in pod_spec[key]]
+    compact_template['spec'] = compact_pod
+    if compact_template:
+        compact['template'] = compact_template
+    return compact
+
+
+def _compact_value(value):
+    """Keep small values intact; truncate long strings and large nested objects."""
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        return value if len(value) <= _VALUE_LIMIT else value[:_VALUE_LIMIT] + '…'
+    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True)
+    if len(encoded) <= _VALUE_LIMIT:
+        return value
+    return encoded[:_VALUE_LIMIT] + '…'
+
+
+def _compact_changes(changes):
+    if changes is None:
+        return None
+    return [{'field': change['field'], 'before': _compact_value(change.get('before')),
+             'after': _compact_value(change.get('after'))} for change in changes]
+
+
 def _changes(before, after, path=''):
     if before == after:
         return []
@@ -32,8 +76,8 @@ def collect_service_metadata(deployments, pods, service_objects=(), *, previous=
     """
     result = {}
     for deployment in deployments:
-        meta, spec = deployment['metadata'], copy.deepcopy(deployment['spec'])
-        spec['template'].get('metadata', {}).pop('creationTimestamp', None)
+        meta = deployment['metadata']
+        spec = _compact_spec(deployment['spec'])
         name, namespace = meta['name'], meta.get('namespace')
         labels = spec['template'].get('metadata', {}).get('labels', {})
         service_specs = {}
@@ -73,6 +117,7 @@ def collect_service_metadata(deployments, pods, service_objects=(), *, previous=
                 if old_images[container] != resolved[container]:
                     changes.append({'field': '/resolved_image_ids/' + container,
                                     'before': old_images[container], 'after': resolved[container]})
+        changes = _compact_changes(changes)
         pod_spec = spec['template']['spec']
         result[name] = {'present': True, 'version': version, 'version_source': 'kubernetes_configuration',
                         'declared_version': meta.get('labels', {}).get('app.kubernetes.io/version') or labels.get('app.kubernetes.io/version'),
@@ -83,6 +128,7 @@ def collect_service_metadata(deployments, pods, service_objects=(), *, previous=
     for name, old in (previous or {}).items():
         if name not in result and old.get('snapshot') is not None:
             result[name] = {'present': False, 'version': None, 'snapshot': None,
-                            'change_set': [{'field': '/', 'before': old['snapshot'], 'after': None}],
+                            'change_set': _compact_changes(
+                                [{'field': '/', 'before': old['snapshot'], 'after': None}]),
                             'baseline_round_id': baseline_round_id}
     return result

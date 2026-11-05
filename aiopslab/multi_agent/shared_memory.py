@@ -8,6 +8,10 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+# v2 stores compact service snapshots and truncated change values. v1 records
+# remain readable as experience, but their versions/snapshots are not comparable.
+SCHEMA_VERSION = 2
+
 
 def _time(value):
     parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
@@ -161,6 +165,7 @@ class SharedMemory:
             raise ValueError('Round start must fall between deployment start and recording time')
         external_confirmation(workspace, ground_truth)
         record = {'round_id': round_id, 'started_at': started.isoformat(), 'recorded_at': recorded.isoformat(),
+                  'schema_version': SCHEMA_VERSION,
                   'context': context, 'selected_roles': selected_roles, 'services': services,
                   'ground_truth': _root(ground_truth), 'effective_roles': effective_roles(workspace, ground_truth),
                   'observed_evidence': observed_evidence(workspace)}
@@ -183,9 +188,11 @@ class SharedMemory:
             same_services = sorted(services.keys() & record['services'].keys())
             if not same_services:
                 continue
-            same_versions = [name for name in same_services if services[name]['version'] is not None
+            comparable = record.get('schema_version') == SCHEMA_VERSION
+            same_versions = [name for name in same_services if comparable
+                             and services[name]['version'] is not None
                              and services[name]['version'] == record['services'][name]['version']]
-            same_changes = sum(services[name]['change_set'] is not None
+            same_changes = sum(comparable and services[name]['change_set'] is not None
                                and services[name]['change_set'] == record['services'][name]['change_set']
                                for name in same_services)
             record['retrieval'] = {'matched_services': same_services, 'matching_versions': same_versions,
@@ -200,6 +207,7 @@ class SharedMemory:
         cutoff = _time(before)
         records = self._records()
         records = [r for r in records if _time(r['recorded_at']) < cutoff
+                   and r.get('schema_version') == SCHEMA_VERSION
                    and all(r['context'].get(k) == v for k, v in context.items())]
         if not records:
             return None
