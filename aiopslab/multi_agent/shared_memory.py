@@ -35,6 +35,16 @@ def _root(candidate):
     return result
 
 
+def component_matches(prediction: dict, truth: dict) -> bool:
+    """Component equality (namespace, kind, name), case-insensitive where appropriate."""
+    if not isinstance(prediction, dict) or not isinstance(truth, dict):
+        return False
+    same_ns = (prediction.get('namespace') or '').strip().casefold() == (truth.get('namespace') or '').strip().casefold()
+    same_kind = (prediction.get('kind') or '').strip().casefold() == (truth.get('kind') or '').strip().casefold()
+    same_name = (prediction.get('name') or '').strip().casefold() == (truth.get('name') or '').strip().casefold()
+    return same_ns and same_kind and same_name
+
+
 def _metadata(context, services):
     if not isinstance(context, dict) or not context or not isinstance(services, dict):
         raise ValueError('Expected nonempty context and a service metadata mapping')
