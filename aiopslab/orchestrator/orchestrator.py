@@ -237,4 +237,7 @@ class Orchestrator:
 
 def exit_cleanup_fault(prob):
     print("Recovering fault before exit...")
-    prob.recover_fault()
+    try:
+        prob.recover_fault()
+    except Exception as exc:
+        print(f"Fault recovery before exit failed: {type(exc).__name__}: {exc}")

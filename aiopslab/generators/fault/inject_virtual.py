@@ -78,6 +78,12 @@ class VirtualizationFaultInjector(FaultInjector):
         non_existent_node_name = "extra-node"
         for service in microservices:
             deployment_yaml = self._get_deployment_yaml(service)
+            if deployment_yaml is None:
+                raise RuntimeError(
+                    f"Deployment {service} not found in namespace {self.namespace}; "
+                    "cannot assign it to a non-existent node."
+                )
+
             deployment_yaml["spec"]["template"]["spec"]["nodeSelector"] = {
                 "kubernetes.io/hostname": non_existent_node_name
             }
@@ -95,6 +101,13 @@ class VirtualizationFaultInjector(FaultInjector):
     def recover_assign_to_non_existent_node(self, microservices: list[str]):
         for service in microservices:
             deployment_yaml = self._get_deployment_yaml(service)
+            if deployment_yaml is None:
+                print(
+                    f"Deployment {service} not found in namespace {self.namespace}; "
+                    "skipping nodeSelector recovery."
+                )
+                continue
+
             if "nodeSelector" in deployment_yaml["spec"]["template"]["spec"]:
                 del deployment_yaml["spec"]["template"]["spec"]["nodeSelector"]
 
@@ -126,6 +139,11 @@ class VirtualizationFaultInjector(FaultInjector):
         """Inject a fault to use the wrong binary of a service."""
         for service in microservices:
             deployment_yaml = self._get_deployment_yaml(service)
+            if deployment_yaml is None:
+                raise RuntimeError(
+                    f"Deployment {service} not found in namespace {self.namespace}; "
+                    "cannot inject wrong binary usage."
+                )
 
             # Modify the deployment YAML to use the 'geo' binary instead of the 'profile' binary
             containers = deployment_yaml["spec"]["template"]["spec"]["containers"]
@@ -149,6 +167,12 @@ class VirtualizationFaultInjector(FaultInjector):
     def recover_wrong_bin_usage(self, microservices: list[str]):
         for service in microservices:
             deployment_yaml = self._get_deployment_yaml(service)
+            if deployment_yaml is None:
+                print(
+                    f"Deployment {service} not found in namespace {self.namespace}; "
+                    "skipping wrong binary recovery."
+                )
+                continue
 
             containers = deployment_yaml["spec"]["template"]["spec"]["containers"]
             for container in containers:
@@ -242,10 +266,19 @@ class VirtualizationFaultInjector(FaultInjector):
         )
 
     def _get_deployment_yaml(self, service_name: str):
+        """Return the deployment as a dict, or None if it does not exist."""
         deployment_yaml = self.kubectl.exec_command(
             f"kubectl get deployment {service_name} -n {self.namespace} -o yaml"
         )
-        return yaml.safe_load(deployment_yaml)
+        # On failure exec_command returns kubectl's stderr (e.g. NotFound or a
+        # connection error), which is not a Deployment manifest.
+        try:
+            parsed = yaml.safe_load(deployment_yaml)
+        except yaml.YAMLError:
+            return None
+        if not isinstance(parsed, dict) or parsed.get("kind") != "Deployment":
+            return None
+        return parsed
 
     def _change_node_selector(self, deployment_yaml: dict, node_name: str):
         if "spec" in deployment_yaml and "template" in deployment_yaml["spec"]:

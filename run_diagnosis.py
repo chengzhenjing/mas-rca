@@ -292,9 +292,13 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
     finally:
         client.chat.completions.create = original_create
         if orch.session and orch.session.problem:
-            orch.session.problem.recover_fault()
-            atexit.unregister(exit_cleanup_fault)
-            orch.session.problem.app.cleanup()
+            try:
+                orch.session.problem.recover_fault()
+            except Exception as exc:
+                print(f'[warn] fault recovery failed: {type(exc).__name__}: {exc}', flush=True)
+            finally:
+                atexit.unregister(exit_cleanup_fault)
+                orch.session.problem.app.cleanup()
         if hasattr(orch, 'prometheus'):
             orch.prometheus.teardown()
 
