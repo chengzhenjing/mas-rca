@@ -29,6 +29,8 @@ import json
 from dataclasses import dataclass, field
 from typing import Literal
 
+from openai import AsyncOpenAI
+
 from .experts.pool import ExpertPool, ExpertRole, load_expert_pool
 from .experts.team import TeamConfig
 
@@ -85,30 +87,36 @@ _SIGNAL_OWNER: dict[str, str] = {
 class StopAdjustInput:
     """One-round snapshot passed into assess_stop_adjust.
 
-    workspace     Final workspace (after calibrate_workspace or assess_workspace).
-    team          Team that produced this workspace.
-    round_num     1-based index of the round just completed.
-    max_rounds    Hard budget ceiling; forces STOP when reached.
-    pool          Expert pool to recruit from (default: YAML catalog).
-    p_cal_prev    Top-1 confidence from the previous round (None for r==1).
-    experiences   Records from SharedMemory.query(); used to estimate P_close / Δp̄.
-    errors        {role_id: error_info} for roles that failed completely this round.
-    adjust_team   False keeps the team fixed on ADJUST (static-team ablation): no recruiting or pruning.
-    stop_rule     'delta' (marginal gain Δ̂ < ε) or 'threshold' (top-1 confidence ≥ tau).
+    workspace        Final workspace (after calibrate_workspace or assess_workspace).
+    team             Team that produced this workspace.
+    round_num        1-based index of the round just completed.
+    max_rounds       Hard budget ceiling; forces STOP when reached.
+    pool             Expert pool to recruit from (default: YAML catalog).
+    p_cal_prev       Top-1 confidence from the previous round (None for r==1).
+    experiences      Records from SharedMemory.query(); used to estimate P_close / Δp̄.
+    errors           {role_id: error_info} for roles that failed completely this round.
+    adjust_team      False keeps the team fixed on ADJUST (static-team ablation): no recruiting or pruning.
+    stop_rule        'delta' (marginal gain Δ̂ < ε) or 'threshold' (top-1 confidence ≥ tau).
+    recruit_targeted False disables targeted role generation; only recruit from existing pool roles.
+    llm_client       OpenAI-compatible client for LLM-based gap closure estimation.
+    llm_model        Model name for gap closure estimation.
     """
-    workspace:    dict
-    team:         TeamConfig
-    round_num:    int
-    max_rounds:   int
-    pool:         ExpertPool | None   = None
-    p_cal_prev:   float | None        = None
-    experiences:  list[dict]          = field(default_factory=list)
-    errors:       dict[str, dict]     = field(default_factory=dict)
-    epsilon:      float               = EPSILON
-    lambda_blend: float               = LAMBDA
-    adjust_team:  bool                = True
-    stop_rule:    str                 = 'delta'
-    tau:          float               = TAU
+    workspace:        dict
+    team:             TeamConfig
+    round_num:        int
+    max_rounds:       int
+    pool:             ExpertPool | None   = None
+    p_cal_prev:       float | None        = None
+    experiences:      list[dict]          = field(default_factory=list)
+    errors:           dict[str, dict]     = field(default_factory=dict)
+    epsilon:          float               = EPSILON
+    lambda_blend:     float               = LAMBDA
+    adjust_team:      bool                = True
+    stop_rule:        str                 = 'delta'
+    tau:              float               = TAU
+    recruit_targeted: bool                = False
+    llm_client:       AsyncOpenAI | None  = None
+    llm_model:        str                 = 'gpt-4o-mini'
 
     def __post_init__(self):
         if self.stop_rule not in STOP_RULES:
@@ -233,13 +241,15 @@ def _highest_weight_gap(workspace: dict) -> dict | None:
     return best
 
 
-def _estimate_gap_stats(g_star: dict, experiences: list[dict]) -> tuple[float, float]:
+async def _estimate_gap_stats(g_star: dict, experiences: list[dict],
+                               client: AsyncOpenAI | None = None,
+                               model: str = 'gpt-4o-mini') -> tuple[float, float]:
     """Estimate (P_close, Δp̄) for g* from SharedMemory experiences.
 
     Computes the fraction of historical gaps (across all retrieved experiences) that were
     eventually closed, as evidenced by their missing_observation appearing in observed_evidence.
-    A gap is considered "closed" if any observed evidence's kubectl query or message content
-    overlaps significantly with the gap's missing_observation.
+    Uses LLM to judge whether a gap was closed by the evidence when client is provided,
+    otherwise falls back to keyword matching.
     """
     if not experiences:
         return _PRIOR_P_CLOSE, _PRIOR_DELTA_P
@@ -252,33 +262,62 @@ def _estimate_gap_stats(g_star: dict, experiences: list[dict]) -> tuple[float, f
         obs_evidence = exp.get('observed_evidence', {})
 
         for gap in gaps:
-            missing = gap.get('missing_observation', '').strip().lower()
+            missing = gap.get('missing_observation', '').strip()
             if not missing:
                 continue
             total += 1
-
-            # Check if this gap was closed by any observed evidence
             gap_closed = False
-            missing_tokens = set(missing.split())
-            for eid, evidence in obs_evidence.items():
-                source = evidence.get('source', {})
-                # Match against kubectl args
-                if 'args' in source:
-                    query_text = ' '.join(source['args']).lower()
-                    query_tokens = set(query_text.split())
-                    # Heuristic: if >=50% of gap's key terms (length > 3) appear in the query, consider it closed
-                    key_terms = {t for t in missing_tokens if len(t) > 3}
-                    if key_terms and len(key_terms & query_tokens) / len(key_terms) >= 0.5:
-                        gap_closed = True
-                        break
-                # Match against evidence message
-                elif 'message' in evidence.get('value', {}):
-                    msg = str(evidence['value']['message']).lower()
-                    msg_tokens = set(msg.split())
-                    key_terms = {t for t in missing_tokens if len(t) > 3}
-                    if key_terms and len(key_terms & msg_tokens) / len(key_terms) >= 0.5:
-                        gap_closed = True
-                        break
+
+            if client is not None:
+                # Use LLM to judge gap closure
+                evidence_summary = []
+                for eid, evidence in list(obs_evidence.items())[:20]:  # Limit to first 20 to fit context
+                    source_ref = evidence.get('source_ref', {})
+                    query = source_ref.get('query', {})
+                    value = evidence.get('value', '')
+
+                    query_str = ''
+                    if isinstance(query, dict):
+                        verb = query.get('verb', '')
+                        resource = query.get('resource', '')
+                        name = query.get('name', '')
+                        ns = query.get('namespace', '')
+                        query_str = f"{verb} {resource} {name} -n {ns}".strip()
+
+                    evidence_summary.append(f"- Query: `{query_str}`\n  Result: {str(value)[:200]}")
+
+                evidence_text = '\n'.join(evidence_summary) if evidence_summary else '(无证据)'
+
+                prompt = f"""你是一个 Kubernetes 故障诊断专家。请判断以下"缺失的观测"是否被"已收集的证据"所覆盖。
+
+缺失的观测（Gap）:
+{missing}
+
+已收集的证据（Observed Evidence）:
+{evidence_text}
+
+判断标准：
+- 如果证据中的某个查询直接回答了缺失观测的问题，则认为 Gap 被闭合
+- 如果证据中的查询结果包含了缺失观测所需的信息，则认为 Gap 被闭合
+- 注意：查询的资源类型、名称等关键信息必须匹配
+
+请只回答 "YES" 或 "NO"。"""
+
+                try:
+                    response = await client.chat.completions.create(
+                        model=model,
+                        messages=[{'role': 'user', 'content': prompt}],
+                        temperature=0,
+                        max_tokens=10
+                    )
+                    answer = response.choices[0].message.content.strip().upper()
+                    gap_closed = 'YES' in answer
+                except Exception:
+                    # Fallback to keyword matching on error
+                    gap_closed = _keyword_match_gap(missing, obs_evidence)
+            else:
+                # Fallback: keyword matching
+                gap_closed = _keyword_match_gap(missing, obs_evidence)
 
             if gap_closed:
                 closed += 1
@@ -290,7 +329,44 @@ def _estimate_gap_stats(g_star: dict, experiences: list[dict]) -> tuple[float, f
     return p_close, _PRIOR_DELTA_P
 
 
-def delta_hat_breakdown(inp: StopAdjustInput) -> dict:
+def _keyword_match_gap(missing: str, obs_evidence: dict) -> bool:
+    """Fallback keyword-based gap closure detection."""
+    import re
+    missing_terms = set(re.findall(r'[a-z0-9_-]+', missing.lower()))
+
+    for eid, evidence in obs_evidence.items():
+        source_ref = evidence.get('source_ref', {}) if isinstance(evidence, dict) else {}
+        query = source_ref.get('query', {}) if isinstance(source_ref, dict) else {}
+        query_parts = []
+        if isinstance(query, dict):
+            verb = query.get('verb', '')
+            resource = query.get('resource', '')
+            name = query.get('name', '')
+            if verb: query_parts.append(verb)
+            if resource: query_parts.append(resource)
+            if isinstance(name, list):
+                query_parts.extend(name)
+            elif name:
+                query_parts.append(name)
+
+        if query_parts:
+            query_text = ' '.join(str(p) for p in query_parts).lower()
+            query_terms = set(re.findall(r'[a-z0-9_-]+', query_text))
+            key_terms = {t for t in missing_terms if len(t) > 2}
+            if key_terms and len(key_terms & query_terms) / len(key_terms) >= 0.4:
+                return True
+
+        val = evidence.get('value', '') if isinstance(evidence, dict) else ''
+        if isinstance(val, str) and val:
+            val_terms = set(re.findall(r'[a-z0-9_-]+', val.lower()))
+            key_terms = {t for t in missing_terms if len(t) > 2}
+            if key_terms and len(key_terms & val_terms) / len(key_terms) >= 0.4:
+                return True
+
+    return False
+
+
+async def delta_hat_breakdown(inp: StopAdjustInput) -> dict:
     """Every term of Δ̂(r), for audit; compute_delta_hat returns its 'delta_hat'."""
     g_star = _highest_weight_gap(inp.workspace)
     detail = {'round': inp.round_num, 'epsilon': inp.epsilon, 'lambda': inp.lambda_blend,
@@ -298,7 +374,7 @@ def delta_hat_breakdown(inp: StopAdjustInput) -> dict:
                                                      ('id', 'candidate_id', 'missing_observation', 'compare_with', 'beneficiary')}}
     if g_star is None:
         return {**detail, 'delta_hat': 0.0, 'note': 'no open gap'}
-    p_close, delta_p = _estimate_gap_stats(g_star, inp.experiences)
+    p_close, delta_p = await _estimate_gap_stats(g_star, inp.experiences, inp.llm_client, inp.llm_model)
     target = (g_star.get('compare_with') or {}).get('fault_type')
     truths = [e['ground_truth'].get('fault_type') for e in inp.experiences if e.get('ground_truth')]
     expected_gain = p_close * delta_p
@@ -313,8 +389,9 @@ def delta_hat_breakdown(inp: StopAdjustInput) -> dict:
     return {**detail, 'p_cal_now': p_now, 'p_cal_prev': p_prev, 'actual_gain': actual_gain, 'delta_hat': value}
 
 
-def compute_delta_hat(inp: StopAdjustInput) -> float:
-    return delta_hat_breakdown(inp)['delta_hat']
+async def compute_delta_hat(inp: StopAdjustInput) -> float:
+    breakdown = await delta_hat_breakdown(inp)
+    return breakdown['delta_hat']
 
 
 # ---------------------------------------------------------------------------
@@ -444,7 +521,8 @@ def _make_g3_role(g3: dict, signals: list[str] | None = None) -> ExpertRole:
 # Recruitment: pool role or new targeted role per gap
 # ---------------------------------------------------------------------------
 
-def _recruit_by_rules(gaps: list[dict], team: TeamConfig, pool: ExpertPool, budget: int) -> list[AdjustAction]:
+def _recruit_by_rules(gaps: list[dict], team: TeamConfig, pool: ExpertPool, budget: int,
+                      recruit_targeted: bool = False) -> list[AdjustAction]:
     actions: list[AdjustAction] = []
     taken = set(team.ids)
 
@@ -456,6 +534,8 @@ def _recruit_by_rules(gaps: list[dict], team: TeamConfig, pool: ExpertPool, budg
         if len(actions) >= budget:
             break
         if gap['type'] == 'G1':
+            if not recruit_targeted:
+                continue  # G1 gaps require targeted roles; skip when disabled
             role = _make_g1_role(gap)
             if role.id in taken:
                 continue
@@ -470,7 +550,7 @@ def _recruit_by_rules(gaps: list[dict], team: TeamConfig, pool: ExpertPool, budg
                 add(pool.get_role(owner), 'pool', gap, f'{_describe_gap(gap)}；{owner} 负责{_SIGNAL_NAMES[signal]}')
             elif not owner or owner not in taken:
                 uncovered.append(signal)
-        if uncovered and len(actions) < budget:
+        if uncovered and len(actions) < budget and recruit_targeted:
             role = _make_g3_role(gap, uncovered)
             if role.id not in taken:
                 source = 'pool' if role.id in pool else 'targeted'
@@ -625,7 +705,7 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None) -> StopAdjustD
     if error is not None:
         return StopAdjustDecision('fail', error=error,
                                   reasoning=f"本轮 workspace 不可用（{error['stage']}），无法计算 Δ̂")
-    detail = delta_hat_breakdown(inp)
+    detail = await delta_hat_breakdown(inp)
     delta = detail['delta_hat']
     forced = inp.round_num >= inp.max_rounds
     if inp.stop_rule == 'threshold':
@@ -661,7 +741,7 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None) -> StopAdjustD
             except Exception as exc:  # record and fall back so the round can still proceed
                 recruitment = {'method': 'rules', 'llm_error': {'type': type(exc).__name__, 'message': str(exc)}}
         if recruitment['method'] == 'rules':
-            recruits = _recruit_by_rules(gaps, inp.team, pool, MAX_NEW_ROLES)
+            recruits = _recruit_by_rules(gaps, inp.team, pool, MAX_NEW_ROLES, recruit_targeted=inp.recruit_targeted)
     recruitment['added'] = [{'role_id': a.role_id, 'source': a.source, 'gap_id': a.gap_id} for a in recruits]
 
     actions = recruits + prune

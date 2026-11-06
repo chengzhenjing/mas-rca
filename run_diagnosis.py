@@ -102,7 +102,8 @@ def ground_truth_for(problem_id: str, namespace: str) -> dict:
 
 
 async def run_round(n, team, *, client, model, orch, namespace, started, memory, context, experiences,
-                    incident_id, folder, trace, llm_call, max_steps=8, calibrate=True) -> RoundResult:
+                    incident_id, folder, trace, llm_call, max_steps=8, calibrate=True, share_evidence=False,
+                    previous_workspace=None) -> RoundResult:
     def save(name, value):
         _dump(folder / f'round{n}_{name}', value)
 
@@ -117,7 +118,9 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
     trace.section(f'round{n}', 'Round start', None,
                   {'team': team.ids, 'experiences': [e['round_id'] for e in experiences]})
 
-    agents = [ExpertAgent(role, client, model, namespace, started) for role in team.roles]
+    agents = [ExpertAgent(role, client, model, namespace, started,
+                          previous_workspace=previous_workspace if share_evidence else None)
+              for role in team.roles]
     task = (f'诊断命名空间 {namespace} 中的 {context["application_name"]} 服务异常。'
             f'本次实验部署于 {started.isoformat()} 开始，注意区分之前的历史事件。'
             '请自行按职责取证，判断并输出一个或多个有证据依据的组件+故障层级+类型候选；'
@@ -189,7 +192,8 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
 
 
 async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, output_root,
-                      team_mode='dynamic', calibrate=True, stop_rule='delta', tau=TAU):
+                      team_mode='dynamic', calibrate=True, stop_rule='delta', tau=TAU,
+                      recruit_targeted=False, share_evidence=True):
     folder = output_root / problem_id
     folder.mkdir(parents=True, exist_ok=True)
     trace = Trace(folder)
@@ -244,10 +248,12 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
         rounds, decisions = [], []
         for n in range(1, max_rounds + 1):
+            prev = rounds[-1] if rounds else None
             result = await run_round(n, team, client=client, model=model, orch=orch, namespace=namespace,
                                      started=started, memory=memory, context=llm_context, experiences=experiences,
                                      incident_id=incident_id, folder=folder, trace=trace, llm_call=llm_call,
-                                     calibrate=calibrate)
+                                     calibrate=calibrate, share_evidence=share_evidence,
+                                     previous_workspace=prev.workspace if prev and share_evidence else None)
             rounds.append(result)
             prev = rounds[-2] if len(rounds) > 1 else None
             current_stage.set(f'stop_adjust_round{n}')
@@ -255,6 +261,8 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                 StopAdjustInput(workspace=result.workspace, team=team, round_num=n, max_rounds=max_rounds,
                                 pool=pool, experiences=experiences, errors=result.errors,
                                 adjust_team=team_mode == 'dynamic', stop_rule=stop_rule, tau=tau,
+                                recruit_targeted=recruit_targeted,
+                                llm_client=client, llm_model=model,
                                 p_cal_prev=prev.top1['confidence'] if prev and prev.scored else None),
                 llm_call=lambda m: llm_call(m, f'stop_adjust_round{n}'))
             decisions.append(decision)
@@ -290,7 +298,8 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                                           usage=trace.usage, provider=provider, model=model,
                                           max_rounds=max_rounds)
         results = {**native, **extras, 'team_mode': team_mode, 'calibration': calibrate, 'stop_rule': stop_rule,
-                   'shared_memory': memory is not None}
+                   'shared_memory': memory is not None, 'recruit_targeted': recruit_targeted,
+                   'share_evidence': share_evidence}
 
         # External confirmation → shared memory, once per incident.
         memory_record = None
@@ -328,7 +337,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
 
 async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynamic', calibrate=True,
-               stop_rule='delta', tau=TAU, use_memory=True):
+               stop_rule='delta', tau=TAU, use_memory=True, recruit_targeted=False, share_evidence=True):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
     api_key, base_url, model = (settings[f'{prefix}_{k}'] for k in ('API_KEY', 'BASE_URL', 'MODEL'))
@@ -344,7 +353,8 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                 results = await run_problem(pid, client=client, provider=provider, model=model,
                                             max_rounds=max_rounds, memory=memory, pool_path=pool_path,
                                             output_root=output_root, team_mode=team_mode,
-                                            calibrate=calibrate, stop_rule=stop_rule, tau=tau)
+                                            calibrate=calibrate, stop_rule=stop_rule, tau=tau,
+                                            recruit_targeted=recruit_targeted, share_evidence=share_evidence)
                 rows.append(run_result.batch_row(pid, results))
             except Exception as exc:  # one broken problem must not stop the batch
                 print(f'{pid} FAILED: {type(exc).__name__}: {exc}', flush=True)
@@ -355,7 +365,9 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                                  'calibration': calibrate,
                                                                  'stop_rule': stop_rule,
                                                                  'tau': tau if stop_rule == 'threshold' else None,
-                                                                 'shared_memory': use_memory})
+                                                                 'shared_memory': use_memory,
+                                                                 'recruit_targeted': recruit_targeted,
+                                                                 'share_evidence': share_evidence})
     print(f'\nDone: {summary["completed"]}/{summary["problems"]} completed, '
           f'success_rate={summary["success_rate"]} → {output_root}', flush=True)
 
@@ -379,6 +391,14 @@ if __name__ == '__main__':
                              'threshold: stop when top-1 confidence ≥ --tau')
     parser.add_argument('--tau', type=float, default=TAU,
                         help=f'top-1 confidence threshold for --stop threshold (default {TAU})')
+    parser.add_argument('--recruit-targeted', action='store_true',
+                        help='enable targeted expert generation for G1/G3 gaps; without this flag, only '
+                             'existing pool roles are recruited (default: disabled)')
+    parser.add_argument('--share-evidence', dest='share_evidence', action='store_true', default=True,
+                        help='share the previous round\'s evidence workspace with experts in the next round '
+                             'to avoid redundant kubectl queries (default: enabled)')
+    parser.add_argument('--no-share-evidence', dest='share_evidence', action='store_false',
+                        help='disable evidence sharing; each round\'s experts query independently')
     parser.add_argument('--no-memory', dest='memory', action='store_false',
                         help='run without shared memory: no history for team selection, calibration or Δ̂ '
                              '(cold-start priors), no recorded incidents, no persisted expert pool')
@@ -393,4 +413,4 @@ if __name__ == '__main__':
     if unknown:
         parser.error(f'not an analysis problem with ground truth: {unknown}')
     asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path, args.team, args.calibration,
-                     args.stop_rule, args.tau, args.memory))
+                     args.stop_rule, args.tau, args.memory, args.recruit_targeted, args.share_evidence))

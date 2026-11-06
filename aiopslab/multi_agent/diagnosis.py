@@ -194,6 +194,7 @@ class ExpertAgent:
     model: str
     namespace: str
     deployment_started_at: datetime
+    previous_workspace: dict | None = None  # previous round's workspace for evidence sharing
     tool_results: dict[str, dict] = field(default_factory=dict, init=False)
     gap_checks: list[dict] = field(default_factory=list, init=False)
 
@@ -202,12 +203,27 @@ class ExpertAgent:
             raise ValueError("max_steps must allow a query and a final answer")
         self.tool_results = {}
         self.gap_checks = []
+
+        # Build evidence context from previous round
+        evidence_context = ""
+        if self.previous_workspace:
+            ev = self.previous_workspace.get('evidence', {})
+            if ev:
+                evidence_context = "\n\n上一轮已收集的证据（避免重复查询）："
+                for eid, e in list(ev.items())[:10]:  # show up to 10 pieces
+                    src = e.get('source_ref', {})
+                    val = e.get('value', {})
+                    obs = val.get('message') if isinstance(val, dict) else str(val)
+                    evidence_context += f"\n- [{src.get('kind', '?')}] {obs[:100]}"
+                if len(ev) > 10:
+                    evidence_context += f"\n... 及其他 {len(ev) - 10} 条证据"
+
         system = f"""你是故障诊断团队中的 {self.role.id} 专家。
 职责：{self.role.description}
 独立选择 kubectl_read 取证，不共享其他专家的观测或结论。最多 {max_steps - 1} 轮取证，随后必须提交诊断。
 优先查询相关对象、指定字段和短日志，避免重复查询或全量输出。只执行本轮实际提供的工具。
 命名空间：{self.namespace}；本次部署开始：{self.deployment_started_at.isoformat()}。
-只能使用本次部署之后的事件/日志；工具自动过滤，describe 不附带历史 Events。当前状态可查，但更早的历史字段不能作为本次故障依据。
+只能使用本次部署之后的事件/日志；工具自动过滤，describe 不附带历史 Events。当前状态可查，但更早的历史字段不能作为本次故障依据。{evidence_context}
 
 诊断内容：
 根因用 AIOpsLab 标签：system_level 取 {', '.join(SYSTEM_LEVELS)}；fault_type 取 {', '.join(FAULT_TYPES)}。

@@ -317,6 +317,8 @@ def write_batch_summary(root: Path, rows: list[dict], config: dict) -> dict:
              f"校准 {'开' if config.get('calibration', True) else '关'} · "
              f"停止 {'Δ̂' if config.get('stop_rule', 'delta') == 'delta' else 'τ=' + str(config.get('tau'))} · "
              f"共享记忆 {'开' if config.get('shared_memory', True) else '关'} · "
+             f"Targeted专家 {'开' if config.get('recruit_targeted', False) else '关'} · "
+             f"证据池共享 {'开' if config.get('share_evidence', False) else '关'} · "
              f"{len(done)}/{len(rows)} 题完成", '',
              '| 指标 | 值 |', '|---|---|',
              f"| Success rate (AIOpsLab) | {summary['success_rate']} |",
