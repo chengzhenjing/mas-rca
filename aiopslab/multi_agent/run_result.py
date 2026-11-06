@@ -313,7 +313,10 @@ def write_batch_summary(root: Path, rows: list[dict], config: dict) -> dict:
                'rows': rows, 'metric_definitions': METRIC_DEFINITIONS}
     (root / 'batch_summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2))
     lines = ['# Batch summary', '',
-             f"模型 `{config.get('model')}` · 最多 {config.get('max_rounds')} 轮 · "
+             f"模型 `{config.get('model')}` · 最多 {config.get('max_rounds')} 轮 · 团队 {config.get('team_mode', 'dynamic')} · "
+             f"校准 {'开' if config.get('calibration', True) else '关'} · "
+             f"停止 {'Δ̂' if config.get('stop_rule', 'delta') == 'delta' else 'τ=' + str(config.get('tau'))} · "
+             f"共享记忆 {'开' if config.get('shared_memory', True) else '关'} · "
              f"{len(done)}/{len(rows)} 题完成", '',
              '| 指标 | 值 |', '|---|---|',
              f"| Success rate (AIOpsLab) | {summary['success_rate']} |",

@@ -8,9 +8,16 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .evidence_workspace import _compact_payload, _id, _key, _short
+
 # v2 stores compact service snapshots and truncated change values. v1 records
 # remain readable as experience, but their versions/snapshots are not comparable.
 SCHEMA_VERSION = 2
+# Observation summaries per history round sent to the calibrator.
+_HISTORY_OBSERVATIONS = 5
+# Same guard as evidence_workspace: gaps must not ask for experiment control information.
+_FORBIDDEN = re.compile(r'注入(?:的)?(?:目标|对象)|故障注入配置|标准答案|ground[ _-]?truth|'
+                        r'injection[ _-]?target|faulty_service|expected_(?:system_level|fault_type)', re.I)
 
 
 def _time(value):
@@ -80,7 +87,8 @@ def effective_roles(workspace, ground_truth):
     for edge in workspace.get('relations', []):
         if edge['source'] in ids and edge['type'] == 'SUPPORTS':
             for origin in edge.get('asserted_by', []):
-                if origin.get('agent_id') and origin['agent_id'] not in roles:
+                # Memory calibration is not a diagnosis role.
+                if origin.get('agent_id') not in (None, 'memory_calibration', *roles):
                     roles.append(origin['agent_id'])
     return roles
 
@@ -238,7 +246,12 @@ def _validate_similarities(current_evidence, history, items):
 
 
 async def calibrate_workspace(workspace, *, round_id, started_at, context, services, experiences, llm_call):
-    """Compare history and calibrate in one LLM call; only applicable history may alter scores."""
+    """Compare history and calibrate in one LLM call; only applicable history may alter scores.
+
+    Applicable history may also propose a candidate missing from this round. It is accepted only
+    if it cites this round's supporting observations; its contradicting evidence and remaining
+    gaps are recorded like expert ones and the stated confidence must account for them.
+    """
     _metadata(context, services)
     cutoff = _time(started_at)
     if cutoff < _time(workspace['scope']['started_at']):
@@ -264,63 +277,62 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
                                         'reason': 'No comparable observed evidence'}
         return result
     history = comparable
-    # Optimize payload: only send essential data to reduce token usage
-    compact_candidates = [{
-        'id': c['id'],
-        'component': c['component'],
-        'system_level': c['system_level'],
-        'fault_type': c['fault_type'],
-        'confidence': c['confidence'],
-        'gap_count': len(c['gap_ids'])
-    } for c in workspace['candidates'].values()]
-
-    # Compact history: only send ground truth and essential context
-    compact_history = [{
-        'round_id': h['round_id'],
-        'context': h['context'],
-        'ground_truth': h['ground_truth'],
-        'evidence_count': len(h['observed_evidence']) if isinstance(h['observed_evidence'], (list, dict)) else 0
+    payload, back = _compact_payload(workspace)
+    alias = {real: short for short, real in back.items()}
+    for item in payload['candidates']:
+        node = workspace['candidates'][back[item['id']]]
+        item['confidence'] = node['confidence']
+        item['open_gaps'] = [alias[g] for g in node['gap_ids'] if g in alias]
+    payload['round_id'], payload['context'] = round_id, context
+    # History keeps a few observation summaries so the model compares evidence patterns, not just names.
+    payload['history'] = [{
+        'round_id': h['round_id'], 'context': h['context'], 'ground_truth': h['ground_truth'],
+        'observations': [_short(n.get('value'), 160) for n in list(h['observed_evidence'].values())[:_HISTORY_OBSERVATIONS]],
     } for h in history]
-
-    payload = {
-        'round_id': round_id,
-        'context': context,
-        'current': {
-            'candidates': compact_candidates,
-            'evidence_count': len(current_observations),
-            'gap_count': len(workspace['gaps'])
-        },
-        'history': compact_history
-    }
     messages = [{'role': 'system', 'content':
-        '你是跨轮共享记忆的置信度校准器。依据本轮候选状态和此前已确认的诊断经验，调整每个现有候选的 confidence。'
+        '你是跨轮共享记忆的置信度校准器。依据本轮候选、共享观测、开放缺口和此前已确认的诊断经验校准置信度。'
         '当前轮真实根因尚未公布；history 中的真实根因仅属于过去，不能当成本轮事实。'
-        '先判断每条历史经验与本轮的相似度（context相似度和故障模式相似度），只有足够相似的历史才能用于校准。'
-        '对于每个候选：如果历史中有相似情况下的确认根因，适当调整置信度；没有相似经验时保持原值。'
-        '注意：相同服务名不等于相同故障；要比较具体症状、异常范围和证据模式。'
-        '仅调整 confidence，不新增候选。每个候选输出一次，ID 逐字复用。'
-        '只返回 JSON：{“experiences”:[{“round_id”:”历史轮次ID”,”context_similarity”:0.0,”applicable”:false,”reason”:”简短理由”}],'
-        '”candidates”:[{“candidate_id”:”已有候选ID”,”confidence”:0.0,”reason”:”简短依据”,”memory_round_ids”:[“历史轮次ID”]}]}'} ,
-        {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]
+        '第一步：判断每条历史经验与本轮的相似度（症状、异常范围和观测模式），只有足够相似的历史才 applicable。'
+        '相同服务名不等于相同故障。'
+        '第二步：如果 applicable 历史的确认根因不在现有候选中，而本轮共享观测确有支持，可以在 new_candidates 中新增该候选；'
+        '新增候选必须引用 applicable 历史，且必须至少引用一条本轮支持它的观测 E；没有本轮观测支持就不要新增。'
+        '组件必须是本轮观测中出现的真实资源（Kind 用规范 API Kind，如 Deployment），不要照抄历史中本轮不存在的对象。'
+        '第三步：对每个新增候选，列出本轮观测中支持和反驳它的证据，以及区分它与现有候选仍缺少的观测（gaps，可附只读 kubectl 参数）。'
+        '第四步：综合支持证据、反驳证据、仍未关闭的缺口和相似历史，给新增候选和每个现有候选 confidence（0到1）。'
+        '缺口越关键、支持越弱，置信度越低；历史相似只能作为辅助，不能替代本轮证据。'
+        '现有候选无相似经验时保持原值；改变现有候选置信度必须引用 applicable 历史。'
+        'ID 使用输入中的短 ID（C1、E1、GAP1），逐字复用；每个现有候选恰好输出一次。不强制置信度相加等于1。'
+        '只返回 JSON：{"experiences":[{"round_id":"历史轮次ID","context_similarity":0.0,"applicable":false,"reason":"简短理由"}],'
+        '"candidates":[{"candidate_id":"C1","confidence":0.0,"reason":"简短依据","memory_round_ids":["历史轮次ID"]}],'
+        '"new_candidates":[{"component":{"namespace":"命名空间或null","kind":"Deployment","name":"资源名"},'
+        '"system_level":"层级","fault_type":"故障类型","confidence":0.0,"memory_round_ids":["历史轮次ID"],'
+        '"supporting_evidence_ids":["E1"],"contradicting_evidence_ids":[],'
+        '"gaps":[{"missing_observation":"仍缺少的观测","decision_impact":"补齐后如何影响判断","args":["get","deploy","x","-n","ns","-o","yaml"]}],'
+        '"reason":"一句话依据"}]}'},
+        {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}]
     data = json.loads(await llm_call(messages))
-    if not isinstance(data, dict) or set(data) != {'experiences', 'candidates'} or not isinstance(data['candidates'], list):
+    if not isinstance(data, dict) or not {'experiences', 'candidates'} <= set(data) <= {'experiences', 'candidates', 'new_candidates'}:
         raise ValueError('Calibration requires experiences and candidates')
+    if not isinstance(data['candidates'], list) or not isinstance(data.get('new_candidates', []), list):
+        raise ValueError('Calibration candidates must be arrays')
+    real = lambda v: back.get(v, v) if isinstance(v, str) else v
     similarities = _validate_similarities(current_observations, history, data['experiences'])
     applicable = {s['round_id'] for s in similarities if s['applicable']}
     audit = {'similarity_assessments': similarities, 'history_without_evidence': skipped,
              'round_ids': [r['round_id'] for r in history if r['round_id'] in applicable]}
-    known_rounds, seen = applicable, set()
+    if not applicable:
+        result['memory_calibration'] = {**audit, 'method': 'none', 'reason': 'No sufficiently similar history'}
+        return result
+    seen = set()
     for item in data['candidates']:
         if not isinstance(item, dict) or set(item) != {'candidate_id', 'confidence', 'reason', 'memory_round_ids'}:
             raise ValueError('Malformed calibration candidate')
-        cid = item['candidate_id']
+        cid = real(item['candidate_id'])
         if not isinstance(cid, str) or cid not in result['candidates'] or cid in seen:
             raise ValueError('Calibration must refer to each existing candidate exactly once')
         seen.add(cid)
         _score(item['confidence'])
-        refs = item['memory_round_ids']
-        if not isinstance(refs, list) or any(not isinstance(r, str) for r in refs) or len(refs) != len(set(refs)) or not set(refs) <= known_rounds:
-            raise ValueError('Calibration must cite existing unique memory round IDs')
+        refs = _round_refs(item['memory_round_ids'], applicable)
         if not isinstance(item['reason'], str) or not item['reason'].strip():
             raise ValueError('Calibration requires an explanation')
         node = result['candidates'][cid]
@@ -328,11 +340,86 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
             raise ValueError('Changed confidence must cite applicable similar history')
         node['calibration'] = {'confidence_before': node['confidence'], 'reason': item['reason'], 'memory_round_ids': refs}
         node['confidence'] = item['confidence']
-    if seen != set(result['candidates']):
+    if seen != set(workspace['candidates']):
         raise ValueError('Calibration must include every candidate exactly once')
-    if not applicable:
-        result = copy.deepcopy(workspace)
-        result['memory_calibration'] = {**audit, 'method': 'none', 'reason': 'No sufficiently similar history'}
-        return result
-    result['memory_calibration'] = {**audit, 'method': 'llm'}
+    added = [_add_memory_candidate(result, item, applicable, real) for item in data.get('new_candidates', [])]
+    result['memory_calibration'] = {**audit, 'method': 'llm', 'added_candidate_ids': added, 'aliases': back}
     return result
+
+
+def _round_refs(refs, applicable):
+    if not isinstance(refs, list) or any(not isinstance(r, str) for r in refs) or len(refs) != len(set(refs)) \
+            or not set(refs) <= applicable:
+        raise ValueError('Calibration must cite existing unique applicable memory round IDs')
+    return refs
+
+
+def _add_memory_candidate(result, item, applicable, real):
+    """Add a candidate suggested by similar history; it must rest on this round's own observations."""
+    keys = {'component', 'system_level', 'fault_type', 'confidence', 'memory_round_ids',
+            'supporting_evidence_ids', 'contradicting_evidence_ids', 'gaps', 'reason'}
+    if not isinstance(item, dict) or set(item) != keys:
+        raise ValueError('Malformed new calibration candidate')
+    root = {k: item[k] for k in ('component', 'system_level', 'fault_type')}
+    key = _key(root)
+    scope = result['scope']
+    if scope is not None and key[0] not in (None, scope['namespace']):
+        raise ValueError('New candidate is outside the deployment namespace')
+    if any(_key(c) == key for c in result['candidates'].values()):
+        raise ValueError('New candidate duplicates an existing candidate; calibrate it instead')
+    _score(item['confidence'])
+    refs = _round_refs(item['memory_round_ids'], applicable)
+    if not refs:
+        raise ValueError('New candidate must cite applicable similar history')
+    observed = {eid for eid, n in result['evidence'].items() if n['kind'] == 'observed'}
+    ids = {}
+    for name in ('supporting_evidence_ids', 'contradicting_evidence_ids'):
+        values = item[name]
+        if not isinstance(values, list) or any(not isinstance(v, str) for v in values):
+            raise ValueError('Evidence references must be an array of IDs')
+        ids[name] = [real(v) for v in values]
+        if len(ids[name]) != len(set(ids[name])) or not set(ids[name]) <= observed:
+            raise ValueError('New candidate must cite unique existing observed evidence IDs')
+    if not ids['supporting_evidence_ids']:
+        raise ValueError('New candidate needs supporting evidence from this round')
+    if set(ids['supporting_evidence_ids']) & set(ids['contradicting_evidence_ids']):
+        raise ValueError('One observation cannot both support and contradict a candidate')
+    if not isinstance(item['reason'], str) or not item['reason'].strip():
+        raise ValueError('New candidate requires an explanation')
+    if not isinstance(item['gaps'], list):
+        raise ValueError('New candidate gaps must be an array')
+    cid = _id('candidate', [scope, key])
+    gaps = []
+    for gap in item['gaps']:
+        if not isinstance(gap, dict) or set(gap) - {'missing_observation', 'decision_impact', 'args'} \
+                or any(not isinstance(gap.get(k), str) or not gap[k].strip() for k in ('missing_observation', 'decision_impact')):
+            raise ValueError('New candidate gap needs missing_observation and decision_impact')
+        args = gap.get('args', [])
+        if not isinstance(args, list) or any(not isinstance(a, str) for a in args):
+            raise ValueError('Gap args must be an array of strings')
+        if _FORBIDDEN.search(gap['missing_observation'] + ' ' + ' '.join(args)):
+            raise ValueError('Forbidden experiment control information')
+        request = {'tool': 'kubectl_read', 'args': args, 'request_key': None}
+        gid = _id('gap', [cid, request, re.sub(r'\s+', ' ', gap['missing_observation']).strip(), None])
+        rid = _id('required', [scope, request, re.sub(r'\s+', ' ', gap['missing_observation']).strip()])
+        if gid in {g['id'] for g in gaps}:
+            continue
+        gaps.append({'id': gid, 'candidate_id': cid, 'missing_observation': gap['missing_observation'], **request,
+                     'priority': 'normal', 'required_observation_id': rid,
+                     'proposals': [{'agent_id': 'memory_calibration', 'decision_impact': gap['decision_impact'],
+                                    'execution': {'status': 'unverified', 'reason': 'Proposed during memory calibration'}}]})
+        result['evidence'].setdefault(rid, {'id': rid, 'kind': 'required', 'request': request,
+                                            'missing_observation': gap['missing_observation']})
+    origin = {'agent_id': 'memory_calibration', 'memory_round_ids': refs}
+    result['candidates'][cid] = {'id': cid, **copy.deepcopy(root), 'gap_ids': [g['id'] for g in gaps],
+                                 'confidence': item['confidence'], 'origin': 'memory_calibration',
+                                 'assessment': {**ids, 'reason': item['reason']},
+                                 'calibration': {'confidence_before': None, 'reason': item['reason'],
+                                                 'memory_round_ids': refs}}
+    result['gaps'].extend(gaps)
+    for name, relation in (('supporting_evidence_ids', 'SUPPORTS'), ('contradicting_evidence_ids', 'CONTRADICTS')):
+        result['relations'].extend({'source': cid, 'target': eid, 'type': relation, 'asserted_by': [origin]}
+                                   for eid in ids[name])
+    result['relations'].extend({'source': cid, 'target': g['required_observation_id'], 'type': 'MISSING',
+                                'asserted_by': [{**origin, 'gap_id': g['id']}]} for g in gaps)
+    return cid

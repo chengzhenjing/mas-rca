@@ -204,3 +204,79 @@ def test_bad_calibration_is_recorded_by_caller_without_repair_or_partial_mutatio
         asyncio.run(calibrate_workspace(current, round_id='r2', started_at=current['scope']['started_at'], context=CONTEXT, services=SERVICES,
                                         experiences=[record], llm_call=call))
     assert call.await_count == 1 and current == original
+
+
+NEW_ROOT = {'component': {'namespace': 'test-social-network', 'kind': 'Deployment', 'name': 'user-service'},
+            'system_level': 'Virtualization', 'fault_type': 'Resource Exhaustion'}
+
+
+def calibration_reply(new=None, applicable=True, change_existing=None):
+    existing = [{'candidate_id': 'C1', 'confidence': change_existing or 0.55, 'reason': '保持', 'memory_round_ids': ['r1'] if change_existing else []},
+                {'candidate_id': 'C2', 'confidence': 0.1, 'reason': '保持', 'memory_round_ids': []}]
+    reply = {'experiences': [{'round_id': 'r1', 'context_similarity': 0.8, 'applicable': applicable, 'reason': '症状相同'}],
+             'candidates': existing}
+    if new is not None:
+        reply['new_candidates'] = new
+    return json.dumps(reply, ensure_ascii=False)
+
+
+def new_candidate(**overrides):
+    item = {**copy.deepcopy(NEW_ROOT), 'confidence': 0.4, 'memory_round_ids': ['r1'],
+            'supporting_evidence_ids': ['E1'], 'contradicting_evidence_ids': [],
+            'gaps': [{'missing_observation': '节点内存压力事件', 'decision_impact': '区分资源耗尽和人为缩容',
+                      'args': ['get', 'events', '-n', 'test-social-network']}],
+            'reason': '历史同症状为资源耗尽，本轮副本为零也符合'}
+    item.update(overrides)
+    return item
+
+
+def run_calibration(tmp_path, reply):
+    record = save(SharedMemory(tmp_path / 'memory'))
+    current = workspace(datetime.now(timezone.utc) + timedelta(seconds=1)); original = copy.deepcopy(current)
+    call = AsyncMock(return_value=reply)
+    result = asyncio.run(calibrate_workspace(current, round_id='r2', started_at=current['scope']['started_at'], context=CONTEXT,
+                                             services=SERVICES, experiences=[record], llm_call=call))
+    assert current == original
+    return result, call
+
+
+def test_calibration_can_add_a_candidate_backed_by_current_evidence_with_its_gaps(tmp_path):
+    result, call = run_calibration(tmp_path, calibration_reply([new_candidate()]))
+    payload = json.loads(call.await_args.args[0][1]['content'])
+    assert payload['evidence'][0]['id'] == 'E1' and payload['history'][0]['observations'] == ['replicas: 0']
+    [cid] = result['memory_calibration']['added_candidate_ids']
+    node = result['candidates'][cid]
+    assert node['confidence'] == 0.4 and node['origin'] == 'memory_calibration'
+    assert node['assessment']['supporting_evidence_ids'] == ['e1']
+    [gap] = [g for g in result['gaps'] if g['candidate_id'] == cid]
+    assert node['gap_ids'] == [gap['id']] and gap['required_observation_id'] in result['evidence']
+    assert {'source': cid, 'target': 'e1', 'type': 'SUPPORTS'}.items() <= next(
+        e for e in result['relations'] if e['source'] == cid and e['type'] == 'SUPPORTS').items()
+    assert any(e['source'] == cid and e['type'] == 'MISSING' for e in result['relations'])
+    assert 'memory_calibration' not in __import__('aiopslab.multi_agent.shared_memory', fromlist=['x']).effective_roles(
+        result, NEW_ROOT)
+
+
+@pytest.mark.parametrize('overrides,match', [
+    ({'supporting_evidence_ids': []}, 'supporting evidence'),
+    ({'supporting_evidence_ids': ['E9']}, 'observed evidence'),
+    ({'memory_round_ids': []}, 'applicable similar history'),
+    ({'system_level': 'Application', 'fault_type': 'Operation Error'}, 'duplicates'),
+    ({'component': {**NEW_ROOT['component'], 'namespace': 'other'}}, 'namespace'),
+    ({'gaps': [{'missing_observation': '注入目标', 'decision_impact': 'x'}]}, 'Forbidden'),
+])
+def test_new_candidate_without_current_support_or_valid_history_is_rejected(tmp_path, overrides, match):
+    with pytest.raises(ValueError, match=match):
+        run_calibration(tmp_path, calibration_reply([new_candidate(**overrides)]))
+
+
+def test_new_candidate_needs_applicable_history(tmp_path):
+    result, _ = run_calibration(tmp_path, calibration_reply([new_candidate()], applicable=False))
+    assert set(result['candidates']) == {'a', 'b'} and result['memory_calibration']['method'] == 'none'
+
+
+def test_existing_candidates_still_calibrate_with_short_ids_and_no_new_candidates(tmp_path):
+    result, _ = run_calibration(tmp_path, calibration_reply(change_existing=0.3))
+    assert result['candidates']['a']['confidence'] == 0.3
+    assert result['candidates']['a']['calibration']['confidence_before'] == 0.55
+    assert result['memory_calibration']['added_candidate_ids'] == []

@@ -1,8 +1,10 @@
 """Stop/Adjust decision module for multi-round diagnosis.
 
-Decision rule (paper spec):
+Decision rule (paper spec, stop_rule='delta'):
   STOP  iff  Δ̂(r) < ε  or  r == R_max
   ADJUST otherwise
+Baseline (stop_rule='threshold'):
+  STOP  iff  p_top1(r) ≥ τ  or  r == R_max   (Δ̂ is still computed, for audit only)
   FAIL  when the workspace has no scored candidates (assessment/calibration failed),
         since Δ̂ cannot be computed from unscored state
 
@@ -36,6 +38,8 @@ from .experts.team import TeamConfig
 # ---------------------------------------------------------------------------
 
 EPSILON: float = 0.05      # stop threshold for Δ̂
+TAU: float = 0.8           # top-1 confidence threshold for the stop_rule='threshold' baseline
+STOP_RULES = ('delta', 'threshold')
 LAMBDA: float  = 0.5       # blend weight for actual vs expected improvement
 MAX_NEW_ROLES: int = 2     # max roles recruited per ADJUST round
 
@@ -89,6 +93,8 @@ class StopAdjustInput:
     p_cal_prev    Top-1 confidence from the previous round (None for r==1).
     experiences   Records from SharedMemory.query(); used to estimate P_close / Δp̄.
     errors        {role_id: error_info} for roles that failed completely this round.
+    adjust_team   False keeps the team fixed on ADJUST (static-team ablation): no recruiting or pruning.
+    stop_rule     'delta' (marginal gain Δ̂ < ε) or 'threshold' (top-1 confidence ≥ tau).
     """
     workspace:    dict
     team:         TeamConfig
@@ -100,6 +106,13 @@ class StopAdjustInput:
     errors:       dict[str, dict]     = field(default_factory=dict)
     epsilon:      float               = EPSILON
     lambda_blend: float               = LAMBDA
+    adjust_team:  bool                = True
+    stop_rule:    str                 = 'delta'
+    tau:          float               = TAU
+
+    def __post_init__(self):
+        if self.stop_rule not in STOP_RULES:
+            raise ValueError(f'Unknown stop rule: {self.stop_rule!r}')
 
 
 @dataclass
@@ -553,9 +566,8 @@ def _workspace_error(workspace: dict) -> dict | None:
     return None
 
 
-def _stop(inp: StopAdjustInput, delta: float, forced: bool) -> StopAdjustDecision:
+def _stop(inp: StopAdjustInput, delta: float, forced: bool, why: str) -> StopAdjustDecision:
     cands = _sorted_candidates(inp.workspace)
-    why = f"Δ̂={delta:.3f}{' (达到轮次上限)' if forced else f' < ε={inp.epsilon:.3f}'}"
     if not cands:
         return StopAdjustDecision('stop', forced=forced, delta_hat=delta, reasoning=why + '，但无候选')
     top = cands[0]
@@ -574,10 +586,24 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None) -> StopAdjustD
     detail = delta_hat_breakdown(inp)
     delta = detail['delta_hat']
     forced = inp.round_num >= inp.max_rounds
-    if delta < inp.epsilon or forced:
-        decision = _stop(inp, delta, forced)
+    if inp.stop_rule == 'threshold':
+        p_top = _top1_confidence(inp.workspace) or 0.0
+        detail = {**detail, 'stop_rule': 'threshold', 'tau': inp.tau, 'p_top1': p_top}
+        done = p_top >= inp.tau
+        why = f"p_top1={p_top:.3f}{' ≥' if done else ' <'} τ={inp.tau:.3f}"
+    else:
+        detail = {**detail, 'stop_rule': 'delta'}
+        done = delta < inp.epsilon
+        why = f"Δ̂={delta:.3f}{' <' if done else ' ≥'} ε={inp.epsilon:.3f}"
+    if done or forced:
+        decision = _stop(inp, delta, forced, why if done else why + ' (达到轮次上限)')
         decision.delta_detail = detail
         return decision
+
+    if not inp.adjust_team:
+        return StopAdjustDecision('adjust', next_team=inp.team, recruitment={'method': 'static', 'added': []},
+                                  delta_hat=delta, delta_detail=detail,
+                                  reasoning=f"{why}，继续下一轮；静态团队，不调整角色")
 
     pool = inp.pool or load_expert_pool()
     gaps = detect_g1_gaps(inp.workspace) + detect_g3_gaps(inp.workspace)
@@ -605,7 +631,7 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None) -> StopAdjustD
     next_pool = pool.add(*(a.role for a in recruits if a.source == 'targeted'))
 
     removed = [a.role_id for a in prune if a.op == 'remove']
-    reasoning = (f"Δ̂={delta:.3f} ≥ ε={inp.epsilon:.3f}，继续调整；"
+    reasoning = (f"{why}，继续调整；"
                  f"G1×{sum(g['type'] == 'G1' for g in gaps)} G3×{sum(g['type'] == 'G3' for g in gaps)}；"
                  f"新增 {[a.role_id for a in recruits]}；移除 {removed}")
     return StopAdjustDecision('adjust', gaps=gaps, adjust_actions=actions, next_team=next_team,

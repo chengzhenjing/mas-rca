@@ -9,6 +9,10 @@ Usage:
   python run_diagnosis.py --problem scale_pod_zero_social_net-analysis-1 --max-rounds 3
   python run_diagnosis.py --problems all --max-rounds 5
   python run_diagnosis.py --problems id1,id2 --provider deepseek
+  python run_diagnosis.py --problem <id> --team static     # ablation: all catalog experts, never adjusted
+  python run_diagnosis.py --problem <id> --no-calibration  # ablation: keep assessed confidence, skip memory calibration
+  python run_diagnosis.py --problem <id> --stop threshold --tau 0.8   # baseline: stop when top-1 confidence ≥ τ
+  python run_diagnosis.py --problem <id> --no-memory       # ablation: no shared memory read or written
 
 Output: aiopslab/data/results/diagnosis_runs/<stamp>/<problem_id>/
   <session_id>_<start>.json   AIOpsLab native session file, results extended with extra fields
@@ -37,7 +41,7 @@ from aiopslab.multi_agent.experts import TeamConfig, load_expert_pool
 from aiopslab.multi_agent.run_result import RoundResult
 from aiopslab.multi_agent.service_metadata import collect_service_metadata
 from aiopslab.multi_agent.shared_memory import SharedMemory, calibrate_workspace, external_confirmation
-from aiopslab.multi_agent.stop_adjust import StopAdjustInput, assess_stop_adjust
+from aiopslab.multi_agent.stop_adjust import STOP_RULES, TAU, StopAdjustInput, assess_stop_adjust
 from aiopslab.multi_agent.team_selection import select_initial_team
 from aiopslab.multi_agent.trace import (Trace, current_stage, candidates_table, gaps_list,
                                         expert_output_summary, tool_results_summary)
@@ -58,7 +62,8 @@ def _dump(path: Path, value):
 
 
 def collect_services(orch, namespace, memory, context, before):
-    baseline = memory.latest_services(
+    # Without memory there is no earlier snapshot, so change sets stay unknown (None).
+    baseline = memory and memory.latest_services(
         context={'application': context['application'], 'namespace': namespace}, before=before)
     serialize = orch.kubectl.apps_v1_api.api_client.sanitize_for_serialization
     return collect_service_metadata(
@@ -97,7 +102,7 @@ def ground_truth_for(problem_id: str, namespace: str) -> dict:
 
 
 async def run_round(n, team, *, client, model, orch, namespace, started, memory, context, experiences,
-                    incident_id, folder, trace, llm_call, max_steps=8) -> RoundResult:
+                    incident_id, folder, trace, llm_call, max_steps=8, calibrate=True) -> RoundResult:
     def save(name, value):
         _dump(folder / f'round{n}_{name}', value)
 
@@ -150,7 +155,11 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
                   candidates_table(workspace) + '\n' + gaps_list(workspace),
                   {'assessment_error': workspace.get('assessment_error')})
 
-    if not workspace.get('assessment_error') and workspace['candidates'] and experiences:
+    if not calibrate:
+        # Ablation: confidence stays as assessed from this round's evidence alone.
+        workspace = {**workspace, 'memory_calibration': {'method': 'disabled', 'round_ids': []}}
+        print(f'Round {n}: memory calibration disabled', flush=True)
+    elif not workspace.get('assessment_error') and workspace['candidates'] and experiences:
         print(f'Round {n}: memory calibration with {len(experiences)} experiences...', flush=True)
         current_stage.set(f'round{n}_memory_calibration')
         before = workspace
@@ -179,13 +188,15 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
     return result
 
 
-async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, output_root):
+async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, output_root,
+                      team_mode='dynamic', calibrate=True, stop_rule='delta', tau=TAU):
     folder = output_root / problem_id
     folder.mkdir(parents=True, exist_ok=True)
     trace = Trace(folder)
     original_create = trace.wrap_client(client, provider)
     llm_call = make_llm_call(client, model, folder)
-    pool = load_expert_pool(pool_path if pool_path.exists() else None)
+    # The pool file lives in the memory directory; without memory every incident starts from the catalog.
+    pool = load_expert_pool(pool_path if pool_path and pool_path.exists() else None)
     orch = Orchestrator(results_dir=folder)
     orch.register_agent(None, name='multi-agent-rca')
     # Taken before deployment: experts treat events/logs earlier than this as history.
@@ -203,22 +214,30 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
         llm_context = {**context, 'application_name': app_name}
         _dump(folder / 'deployment_scope.json', {'namespace': namespace, 'started_at': started.isoformat(),
                                                  'incident_id': incident_id})
-        _dump(folder / 'model_config.json', {'provider': provider, 'model': model, 'max_rounds': max_rounds})
+        _dump(folder / 'model_config.json', {'provider': provider, 'model': model, 'max_rounds': max_rounds,
+                                                 'team_mode': team_mode, 'calibration': calibrate,
+                                                 'stop_rule': stop_rule, 'tau': tau if stop_rule == 'threshold' else None,
+                                                 'shared_memory': memory is not None})
         orch.session.start()
 
         now = datetime.now(timezone.utc).isoformat()
         services = collect_services(orch, namespace, memory, context, now)
         # Retrieved once: rounds of this incident are not in memory until it ends.
-        experiences = memory.query(context=context, services=services, before=now)
+        experiences = memory.query(context=context, services=services, before=now) if memory else []
         _dump(folder / 'memory_retrieval.json', experiences)
         current_stage.set('team_selection')
-        try:
-            team, selection = await select_initial_team(pool, context=context, services=services,
-                                                        experiences=experiences,
-                                                        llm_call=lambda m: llm_call(m, 'team_selection'))
-        except Exception as exc:
-            team = TeamConfig.default(pool)
-            selection = {'method': 'fallback_all', 'error': {'type': type(exc).__name__, 'message': str(exc)}}
+        if team_mode == 'static':
+            # Every catalog expert, every round; targeted roles from earlier dynamic runs are left out.
+            team = TeamConfig.from_roles(r for r in pool.roles if r.kind == 'domain')
+            selection = {'method': 'static_all'}
+        else:
+            try:
+                team, selection = await select_initial_team(pool, context=context, services=services,
+                                                            experiences=experiences,
+                                                            llm_call=lambda m: llm_call(m, 'team_selection'))
+            except Exception as exc:
+                team = TeamConfig.default(pool)
+                selection = {'method': 'fallback_all', 'error': {'type': type(exc).__name__, 'message': str(exc)}}
         _dump(folder / 'team_selection.json', {**selection, 'team': team.ids})
         trace.section('team_selection', 'Team selection', None, {**selection, 'team': team.ids})
         print(f'Initial team ({selection["method"]}): {", ".join(team.ids)}', flush=True)
@@ -227,13 +246,15 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
         for n in range(1, max_rounds + 1):
             result = await run_round(n, team, client=client, model=model, orch=orch, namespace=namespace,
                                      started=started, memory=memory, context=llm_context, experiences=experiences,
-                                     incident_id=incident_id, folder=folder, trace=trace, llm_call=llm_call)
+                                     incident_id=incident_id, folder=folder, trace=trace, llm_call=llm_call,
+                                     calibrate=calibrate)
             rounds.append(result)
             prev = rounds[-2] if len(rounds) > 1 else None
             current_stage.set(f'stop_adjust_round{n}')
             decision = await assess_stop_adjust(
                 StopAdjustInput(workspace=result.workspace, team=team, round_num=n, max_rounds=max_rounds,
                                 pool=pool, experiences=experiences, errors=result.errors,
+                                adjust_team=team_mode == 'dynamic', stop_rule=stop_rule, tau=tau,
                                 p_cal_prev=prev.top1['confidence'] if prev and prev.scored else None),
                 llm_call=lambda m: llm_call(m, f'stop_adjust_round{n}'))
             decisions.append(decision)
@@ -254,7 +275,8 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                 break
             if decision.next_pool is not None and len(decision.next_pool.roles) > len(pool.roles):
                 pool = decision.next_pool
-                pool.dump(pool_path)
+                if pool_path:
+                    pool.dump(pool_path)
             team = decision.next_team
 
         # Native scoring of the frozen top-1 of the last scored round.
@@ -267,7 +289,8 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
         extras = run_result.extra_results(native, truth=truth, rounds=rounds, decisions=decisions,
                                           usage=trace.usage, provider=provider, model=model,
                                           max_rounds=max_rounds)
-        results = {**native, **extras}
+        results = {**native, **extras, 'team_mode': team_mode, 'calibration': calibrate, 'stop_rule': stop_rule,
+                   'shared_memory': memory is not None}
 
         # External confirmation → shared memory, once per incident.
         memory_record = None
@@ -275,6 +298,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
             confirmation = external_confirmation(final.workspace, truth)
             _dump(folder / 'external_confirmation.json', confirmation)
             teams = list(dict.fromkeys(role for r in rounds for role in r.team.ids))
+        if final and truth['component'] and memory:
             memory_record = memory.record_round(
                 incident_id, started_at=final.started_at, context=context, selected_roles=teams,
                 services=collect_services(orch, namespace, memory, context, datetime.now(timezone.utc).isoformat()),
@@ -303,12 +327,14 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
             orch.prometheus.teardown()
 
 
-async def main(provider, problem_ids, max_rounds, memory_path):
+async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynamic', calibrate=True,
+               stop_rule='delta', tau=TAU, use_memory=True):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
     api_key, base_url, model = (settings[f'{prefix}_{k}'] for k in ('API_KEY', 'BASE_URL', 'MODEL'))
-    memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory')
-    pool_path = memory.path / 'expert_pool.yaml'
+    # Without memory: nothing is read from or written to the memory directory, including the expert pool.
+    memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory') if use_memory else None
+    pool_path = memory.path / 'expert_pool.yaml' if memory else None
     output_root = RESULTS_DIR / 'diagnosis_runs' / datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
     output_root.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -317,13 +343,19 @@ async def main(provider, problem_ids, max_rounds, memory_path):
             try:
                 results = await run_problem(pid, client=client, provider=provider, model=model,
                                             max_rounds=max_rounds, memory=memory, pool_path=pool_path,
-                                            output_root=output_root)
+                                            output_root=output_root, team_mode=team_mode,
+                                            calibrate=calibrate, stop_rule=stop_rule, tau=tau)
                 rows.append(run_result.batch_row(pid, results))
             except Exception as exc:  # one broken problem must not stop the batch
                 print(f'{pid} FAILED: {type(exc).__name__}: {exc}', flush=True)
                 rows.append(run_result.batch_row(pid, error=f'{type(exc).__name__}: {exc}'))
     summary = run_result.write_batch_summary(output_root, rows, {'provider': provider, 'model': model,
-                                                                 'max_rounds': max_rounds})
+                                                                 'max_rounds': max_rounds,
+                                                                 'team_mode': team_mode,
+                                                                 'calibration': calibrate,
+                                                                 'stop_rule': stop_rule,
+                                                                 'tau': tau if stop_rule == 'threshold' else None,
+                                                                 'shared_memory': use_memory})
     print(f'\nDone: {summary["completed"]}/{summary["problems"]} completed, '
           f'success_rate={summary["success_rate"]} → {output_root}', flush=True)
 
@@ -336,10 +368,29 @@ if __name__ == '__main__':
     parser.add_argument('--provider', choices=['qwen', 'deepseek'], default='qwen')
     parser.add_argument('--max-rounds', type=int, default=5, choices=range(1, 6), metavar='{1..5}')
     parser.add_argument('--memory-path', help='shared memory directory')
+    parser.add_argument('--team', choices=['dynamic', 'static'], default='dynamic',
+                        help='dynamic: LLM picks the team and Stop/Adjust recruits/prunes (default); '
+                             'static: all catalog experts every round, no adjustment')
+    parser.add_argument('--no-calibration', dest='calibration', action='store_false',
+                        help='skip shared-memory confidence calibration; the assessed confidence is final '
+                             '(memory is still used for team selection, Stop/Adjust and recording)')
+    parser.add_argument('--stop', dest='stop_rule', choices=STOP_RULES, default='delta',
+                        help='delta: stop when marginal gain Δ̂ < ε (default); '
+                             'threshold: stop when top-1 confidence ≥ --tau')
+    parser.add_argument('--tau', type=float, default=TAU,
+                        help=f'top-1 confidence threshold for --stop threshold (default {TAU})')
+    parser.add_argument('--no-memory', dest='memory', action='store_false',
+                        help='run without shared memory: no history for team selection, calibration or Δ̂ '
+                             '(cold-start priors), no recorded incidents, no persisted expert pool')
     args = parser.parse_args()
+    if not args.memory and args.memory_path:
+        parser.error('--memory-path cannot be used with --no-memory')
+    if not 0 <= args.tau <= 1:
+        parser.error('--tau must be between 0 and 1')
     ids = ([args.problem] if args.problem else
            sorted(GROUND_TRUTH) if args.problems == 'all' else args.problems.split(','))
     unknown = [p for p in ids if p not in GROUND_TRUTH]
     if unknown:
         parser.error(f'not an analysis problem with ground truth: {unknown}')
-    asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path))
+    asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path, args.team, args.calibration,
+                     args.stop_rule, args.tau, args.memory))

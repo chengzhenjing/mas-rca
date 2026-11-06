@@ -326,8 +326,8 @@ def _compact_payload(workspace):
                          'time': window['start'][:19] if window else None,
                          'value': _short(_event_value(node['value']))})
     gaps = [{'id': name('GAP', g['id']), 'candidate_id': alias[g['candidate_id']],
-             'missing_observation': g['missing_observation'], 'query': ' '.join(g['args']),
-             'decision_impacts': list(dict.fromkeys(p['decision_impact'] for p in g['proposals']))}
+             'missing_observation': g['missing_observation'], 'query': ' '.join(g.get('args', [])),
+             'decision_impacts': list(dict.fromkeys(p['decision_impact'] for p in g.get('proposals', [])))}
             for g in workspace['gaps']]
     payload = {'namespace': (workspace['scope'] or {}).get('namespace'),
                'deployment_started_at': (workspace['scope'] or {}).get('started_at', '')[:19] or None,
