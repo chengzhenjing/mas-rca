@@ -172,11 +172,24 @@ class SharedMemory:
         if recorded < started or started < _time(workspace['scope']['started_at']):
             raise ValueError('Round start must fall between deployment start and recording time')
         external_confirmation(workspace, ground_truth)
+
+        # Extract gaps with their missing_observation and compare_with fields
+        gaps_summary = []
+        for gap in workspace.get('gaps', []):
+            gaps_summary.append({
+                'id': gap['id'],
+                'candidate_id': gap.get('candidate_id'),
+                'missing_observation': gap.get('missing_observation', ''),
+                'compare_with': gap.get('compare_with'),
+                'args': gap.get('args', [])
+            })
+
         record = {'round_id': round_id, 'started_at': started.isoformat(), 'recorded_at': recorded.isoformat(),
                   'schema_version': SCHEMA_VERSION,
                   'context': context, 'selected_roles': selected_roles, 'services': services,
                   'ground_truth': _root(ground_truth), 'effective_roles': effective_roles(workspace, ground_truth),
-                  'observed_evidence': observed_evidence(workspace)}
+                  'observed_evidence': observed_evidence(workspace),
+                  'gaps': gaps_summary}
         self._write_record(record)
         return copy.deepcopy(record)
 

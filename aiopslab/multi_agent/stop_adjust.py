@@ -236,16 +236,58 @@ def _highest_weight_gap(workspace: dict) -> dict | None:
 def _estimate_gap_stats(g_star: dict, experiences: list[dict]) -> tuple[float, float]:
     """Estimate (P_close, Δp̄) for g* from SharedMemory experiences.
 
-    Memory records hold confirmed root causes but no per-gap closure history, so the
-    share of experiences whose confirmed fault_type matches the gap's comparison
-    target is used as a proxy for P_close; Δp̄ stays at the prior.
+    Computes the fraction of historical gaps (across all retrieved experiences) that were
+    eventually closed, as evidenced by their missing_observation appearing in observed_evidence.
+    A gap is considered "closed" if any observed evidence's kubectl query or message content
+    overlaps significantly with the gap's missing_observation.
     """
-    cmp = g_star.get('compare_with')
-    relevant = [e for e in experiences if e.get('ground_truth')]
-    if not cmp or not relevant:
+    if not experiences:
         return _PRIOR_P_CLOSE, _PRIOR_DELTA_P
-    matching = [e for e in relevant if e['ground_truth'].get('fault_type') == cmp.get('fault_type')]
-    return max(0.1, min(0.9, len(matching) / len(relevant))), _PRIOR_DELTA_P
+
+    closed, total = 0, 0
+    for exp in experiences:
+        gaps = exp.get('gaps', [])
+        if not gaps:
+            continue
+        obs_evidence = exp.get('observed_evidence', {})
+
+        for gap in gaps:
+            missing = gap.get('missing_observation', '').strip().lower()
+            if not missing:
+                continue
+            total += 1
+
+            # Check if this gap was closed by any observed evidence
+            gap_closed = False
+            missing_tokens = set(missing.split())
+            for eid, evidence in obs_evidence.items():
+                source = evidence.get('source', {})
+                # Match against kubectl args
+                if 'args' in source:
+                    query_text = ' '.join(source['args']).lower()
+                    query_tokens = set(query_text.split())
+                    # Heuristic: if >=50% of gap's key terms (length > 3) appear in the query, consider it closed
+                    key_terms = {t for t in missing_tokens if len(t) > 3}
+                    if key_terms and len(key_terms & query_tokens) / len(key_terms) >= 0.5:
+                        gap_closed = True
+                        break
+                # Match against evidence message
+                elif 'message' in evidence.get('value', {}):
+                    msg = str(evidence['value']['message']).lower()
+                    msg_tokens = set(msg.split())
+                    key_terms = {t for t in missing_tokens if len(t) > 3}
+                    if key_terms and len(key_terms & msg_tokens) / len(key_terms) >= 0.5:
+                        gap_closed = True
+                        break
+
+            if gap_closed:
+                closed += 1
+
+    if total == 0:
+        return _PRIOR_P_CLOSE, _PRIOR_DELTA_P
+
+    p_close = max(0.1, min(0.9, closed / total))
+    return p_close, _PRIOR_DELTA_P
 
 
 def delta_hat_breakdown(inp: StopAdjustInput) -> dict:
