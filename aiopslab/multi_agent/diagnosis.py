@@ -68,6 +68,10 @@ class Diagnosis(NamedTuple):
     raw_confidence: float
 
 
+class DiagnosisOutputError(ValueError):
+    """An expert returned a diagnosis that failed output validation."""
+
+
 def _json_object(content: str) -> dict:
     try:
         return json.loads(content)
@@ -275,7 +279,10 @@ decision_impact 要写出不同观测结果下，该候选与哪个替代候选�
             return await self.client.chat.completions.create(**request)
 
         async def validate_output(content):
-            result = _parse_diagnosis(content, self.tool_results, self.namespace, self.deployment_started_at)
+            try:
+                result = _parse_diagnosis(content, self.tool_results, self.namespace, self.deployment_started_at)
+            except (ValueError, TypeError) as exc:
+                raise DiagnosisOutputError(str(exc)) from exc
             for candidate in result:
                 for gap in candidate.evidence_gaps:
                     execution = await check_gap(gap, self.namespace, self.deployment_started_at,

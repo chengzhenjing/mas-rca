@@ -35,7 +35,7 @@ from dotenv import dotenv_values
 from openai import AsyncOpenAI
 
 from aiopslab.multi_agent import run_result
-from aiopslab.multi_agent.diagnosis import ExpertAgent, diagnose_team
+from aiopslab.multi_agent.diagnosis import DiagnosisOutputError, ExpertAgent, diagnose_team
 from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_workspace
 from aiopslab.multi_agent.experts import TeamConfig, load_expert_pool
 from aiopslab.multi_agent.run_result import RoundResult
@@ -143,7 +143,8 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
             '不输出诊断状态或可证伪观测字段。')
     print(f'Round {n}: running {len(agents)} experts in parallel...', flush=True)
     team_result = await diagnose_team(agents, task, max_steps=max_steps)
-    errors = {r: {'type': type(v).__name__, 'message': str(v)}
+    errors = {r: {'type': type(v).__name__, 'message': str(v),
+                  'stage': 'output_validation' if isinstance(v, DiagnosisOutputError) else 'execution'}
               for r, v in team_result.items() if isinstance(v, BaseException)}
     scope = {'namespace': namespace, 'started_at': started.isoformat()}
     expert_outputs = {
@@ -330,7 +331,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
         orch.session.set_results(results)
         orch.session.to_json()                   # native AIOpsLab session file (trace is empty)
-        await run_result.write_result_md(folder, problem_id, results, llm_call)
+        run_result.write_result_md(folder, results)
         print(f'\n{problem_id}: success={results.get("success")} rca_succ_stratus={results["rca_succ_stratus"]} '
               f'rounds={results["rounds"]} TTA={results.get("TTA", 0):.0f}s steps={results["steps"]} '
               f'tokens in/out/reasoning={results["in_tokens"]}/{results["out_tokens"]}/{results["reasoning_tokens"]}',

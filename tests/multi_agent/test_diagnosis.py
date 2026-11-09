@@ -280,7 +280,7 @@ def test_invalid_output_is_recorded_without_retry_or_losing_other_experts():
                               'test-model', NAMESPACE, STARTED)
                   for role, create in zip(load_expert_pool().roles[:2], [bad_create, good_create])]
         results = await diagnose_team(agents, 'task')
-        assert isinstance(results['k8s_control_plane'], ValueError)
+        assert isinstance(results['k8s_control_plane'], diagnosis.DiagnosisOutputError)
         assert results['infra_host'][0].raw_confidence == 0.7
         assert bad_create.await_count == 2  # query then one final output; no format repair
     asyncio.run(run())
