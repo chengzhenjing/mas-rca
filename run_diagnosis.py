@@ -78,16 +78,30 @@ def collect_services(orch, namespace, memory, context, before):
 def make_llm_call(client, model, folder: Path):
     """JSON-mode call that also saves request/response to <folder>/<name>_call.json."""
     async def llm_call(messages, name, json_mode=True, max_tokens=8192):
+        import asyncio
         kwargs = {'model': model, 'messages': messages, 'temperature': 0.2, 'max_tokens': max_tokens, 'timeout': 600}
         if json_mode:
             kwargs['response_format'] = {'type': 'json_object'}
-        response = await client.chat.completions.create(**kwargs)
-        _dump(folder / f'{name}_call.json', {
-            'requested_model': model, 'messages': messages, 'json_mode': json_mode, 'model': response.model,
-            'response': response.choices[0].message.model_dump(exclude_none=True),
-            'finish_reason': response.choices[0].finish_reason,
-            'usage': response.usage.model_dump() if response.usage else {}})
-        return response.choices[0].message.content
+
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                response = await client.chat.completions.create(**kwargs)
+                _dump(folder / f'{name}_call.json', {
+                    'requested_model': model, 'messages': messages, 'json_mode': json_mode, 'model': response.model,
+                    'response': response.choices[0].message.model_dump(exclude_none=True),
+                    'finish_reason': response.choices[0].finish_reason,
+                    'usage': response.usage.model_dump() if response.usage else {}})
+                return response.choices[0].message.content
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    wait_time = 2 ** attempt  # 1s, 2s, 4s
+                    print(f'[{name}] API 调用失败（尝试 {attempt + 1}/{max_retries}）: {type(e).__name__}', flush=True)
+                    print(f'  等待 {wait_time}s 后重试...', flush=True)
+                    await asyncio.sleep(wait_time)
+                else:
+                    print(f'[{name}] API 调用失败（所有 {max_retries} 次重试都失败）', flush=True)
+                    raise
     return llm_call
 
 
