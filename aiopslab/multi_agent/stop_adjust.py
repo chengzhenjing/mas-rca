@@ -561,7 +561,8 @@ def _recruit_by_rules(gaps: list[dict], team: TeamConfig, pool: ExpertPool, budg
     return actions
 
 
-def _validate_recruits(data, gaps: list[dict], team: TeamConfig, pool: ExpertPool, budget: int) -> list[AdjustAction]:
+def _validate_recruits(data, gaps: list[dict], team: TeamConfig, pool: ExpertPool, budget: int,
+                       *, recruit_targeted: bool) -> list[AdjustAction]:
     if not isinstance(data, dict) or set(data) != {'recruits'} or not isinstance(data['recruits'], list):
         raise ValueError('Recruitment requires only a recruits array')
     if len(data['recruits']) > budget:
@@ -583,6 +584,8 @@ def _validate_recruits(data, gaps: list[dict], team: TeamConfig, pool: ExpertPoo
                 raise ValueError(f"role_id not in pool: {item['role_id']!r}")
             role = pool.get_role(item['role_id'])
         elif item['source'] == 'targeted':
+            if not recruit_targeted:
+                raise ValueError('Targeted role generation is disabled')
             if set(item) != {'gap_id', 'source', 'description', 'reason'}:
                 raise ValueError("source='targeted' requires description")
             if not isinstance(item['description'], str) or not item['description'].strip():
@@ -623,26 +626,25 @@ async def _recruit_by_llm(gaps, team, pool, budget, llm_call, recruit_targeted: 
                                  for r in candidates],
     }
 
-    # Adjust instruction based on recruit_targeted flag
     targeted_instruction = (
-        '严禁生成新的 targeted 角色，只能从 available_pool_roles 中选择现有角色。'
-        if not recruit_targeted
-        else '可以根据需要从 available_pool_roles 中选择现有角色，或生成新的 targeted 角色。'
+        '没有合适的池内角色时，可用 source="targeted" 新建定向查询角色，'
+        '用 description 说明负责的组件、要区分的假设或要补齐的信号，以及优先执行的只读查询方向。'
+        if recruit_targeted
+        else '只允许使用 source="pool" 从 available_pool_roles 中招募现有角色。'
     )
 
     messages = [{'role': 'system', 'content':
         '你是诊断团队的调整者。上一轮诊断后仍有未解决的结构性缺口：G1 表示同一组件上存在竞争的根因假设，'
         'G3 表示 top-1 候选所需的某类信号没有任何专家取到。为这些缺口招募下一轮的新角色。'
         f'最多招募 {budget} 个角色，G1 优先于 G3；当前团队已有的角色不能重复招募。'
+        '若 available_pool_roles 中某个角色的职责范围明确覆盖该缺口（包括以前生成的 kind=targeted 角色），'
+        '用 source="pool" 并给出其 role_id。'
         f'{targeted_instruction}'
-        '每个缺口二选一：若 available_pool_roles 中某个角色的职责范围明确覆盖该缺口（包括以前生成的 kind=targeted 角色），'
-        '用 source="pool" 并给出其 role_id；否则用 source="targeted" 新建一个定向查询角色，description 写清楚负责的组件、'
-        '要区分的假设或要补齐的信号、应优先执行的只读查询方向，一两句话即可。'
         '不要为了凑数招募与缺口无关的角色；某缺口已能由现有团队覆盖时可以不招募。'
-        '只返回 JSON：{"recruits":[{"gap_id":"G1-1","source":"pool","role_id":"池中角色ID","reason":"简短理由"},'
-        '{"gap_id":"G3-1","source":"targeted","description":"定向查询角色职责","reason":"简短理由"}]}'},
+        '只返回 JSON，例如 {"recruits":[{"gap_id":"G3-1","source":"pool","role_id":"池中角色ID","reason":"简短理由"}]}。'},
         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]
-    return _validate_recruits(json.loads(await llm_call(messages)), filtered_gaps, team, pool, budget)
+    return _validate_recruits(json.loads(await llm_call(messages)), filtered_gaps, team, pool, budget,
+                              recruit_targeted=recruit_targeted)
 
 
 # ---------------------------------------------------------------------------

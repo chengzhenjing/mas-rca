@@ -20,7 +20,7 @@ def decide(adjust_team):
     pool = load_expert_pool()
     team = TeamConfig.from_roles(pool.roles[:2])
     inp = StopAdjustInput(workspace=workspace(), team=team, round_num=1, max_rounds=3, pool=pool,
-                          adjust_team=adjust_team)
+                          adjust_team=adjust_team, recruit_targeted=True)
     return team, asyncio.run(assess_stop_adjust(inp))
 
 

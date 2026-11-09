@@ -204,19 +204,21 @@ class ExpertAgent:
         self.tool_results = {}
         self.gap_checks = []
 
-        # Build evidence context from previous round
+        # Share observations from the previous round, excluding unresolved evidence requests.
+        previous_evidence = (self.previous_workspace or {}).get('evidence') or {}
+        observations = [node for node in previous_evidence.values() if node.get('kind') != 'required']
         evidence_context = ""
-        if self.previous_workspace:
-            ev = self.previous_workspace.get('evidence', {})
-            if ev:
-                evidence_context = "\n\n上一轮已收集的证据（避免重复查询）："
-                for eid, e in list(ev.items())[:10]:  # show up to 10 pieces
-                    src = e.get('source_ref', {})
-                    val = e.get('value', {})
-                    obs = val.get('message') if isinstance(val, dict) else str(val)
-                    evidence_context += f"\n- [{src.get('kind', '?')}] {obs[:100]}"
-                if len(ev) > 10:
-                    evidence_context += f"\n... 及其他 {len(ev) - 10} 条证据"
+        if observations:
+            evidence_context = "\n\n上一轮已收集的证据（避免重复查询）："
+            for node in observations[:10]:
+                source = node.get('source_ref') or {}
+                value = node.get('value')
+                if isinstance(value, dict):
+                    value = value.get('message') or value.get('reason') or value
+                summary = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+                evidence_context += f"\n- [{source.get('kind', '?')}] {summary[:100]}"
+            if len(observations) > 10:
+                evidence_context += f"\n... 及其他 {len(observations) - 10} 条证据"
 
         system = f"""你是故障诊断团队中的 {self.role.id} 专家。
 职责：{self.role.description}
