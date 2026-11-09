@@ -254,6 +254,9 @@ async def _estimate_gap_stats(g_star: dict, experiences: list[dict],
     if not experiences:
         return _PRIOR_P_CLOSE, _PRIOR_DELTA_P
 
+    import sys
+    print(f'[DEBUG] _estimate_gap_stats: client={client is not None}, model={model}', file=sys.stderr)
+
     closed, total = 0, 0
     for exp in experiences:
         gaps = exp.get('gaps', [])
@@ -596,21 +599,42 @@ def _validate_recruits(data, gaps: list[dict], team: TeamConfig, pool: ExpertPoo
     return actions
 
 
-async def _recruit_by_llm(gaps, team, pool, budget, llm_call) -> list[AdjustAction]:
+async def _recruit_by_llm(gaps, team, pool, budget, llm_call, recruit_targeted: bool = False) -> list[AdjustAction]:
     candidates = [r for r in pool.roles if r.id not in team.ids]
+
+    # Filter gaps based on recruit_targeted flag (same as rules recruitment)
+    filtered_gaps = []
+    for gap in gaps:
+        if gap['type'] == 'G1' and not recruit_targeted:
+            continue  # Skip G1 gaps when targeted recruitment is disabled
+        filtered_gaps.append(gap)
+
+    # If no gaps remain after filtering, return empty list
+    if not filtered_gaps:
+        return []
+
     payload = {
         'budget': budget,
         'gaps': [{'gap_id': g['gap_id'], 'type': g['type'], 'summary': _describe_gap(g),
                   **({'open_gaps': g['open_gaps']} if g['type'] == 'G1' else
-                     {'missing_signals': [_SIGNAL_NAMES[s] for s in g['missing_signals']]})} for g in gaps],
+                     {'missing_signals': [_SIGNAL_NAMES[s] for s in g['missing_signals']]})} for g in filtered_gaps],
         'current_team': [{'role_id': r.id, 'description': r.description} for r in team.roles],
         'available_pool_roles': [{'role_id': r.id, 'kind': r.kind, 'description': r.description}
                                  for r in candidates],
     }
+
+    # Adjust instruction based on recruit_targeted flag
+    targeted_instruction = (
+        '严禁生成新的 targeted 角色，只能从 available_pool_roles 中选择现有角色。'
+        if not recruit_targeted
+        else '可以根据需要从 available_pool_roles 中选择现有角色，或生成新的 targeted 角色。'
+    )
+
     messages = [{'role': 'system', 'content':
         '你是诊断团队的调整者。上一轮诊断后仍有未解决的结构性缺口：G1 表示同一组件上存在竞争的根因假设，'
         'G3 表示 top-1 候选所需的某类信号没有任何专家取到。为这些缺口招募下一轮的新角色。'
         f'最多招募 {budget} 个角色，G1 优先于 G3；当前团队已有的角色不能重复招募。'
+        f'{targeted_instruction}'
         '每个缺口二选一：若 available_pool_roles 中某个角色的职责范围明确覆盖该缺口（包括以前生成的 kind=targeted 角色），'
         '用 source="pool" 并给出其 role_id；否则用 source="targeted" 新建一个定向查询角色，description 写清楚负责的组件、'
         '要区分的假设或要补齐的信号、应优先执行的只读查询方向，一两句话即可。'
@@ -618,7 +642,7 @@ async def _recruit_by_llm(gaps, team, pool, budget, llm_call) -> list[AdjustActi
         '只返回 JSON：{"recruits":[{"gap_id":"G1-1","source":"pool","role_id":"池中角色ID","reason":"简短理由"},'
         '{"gap_id":"G3-1","source":"targeted","description":"定向查询角色职责","reason":"简短理由"}]}'},
         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]
-    return _validate_recruits(json.loads(await llm_call(messages)), gaps, team, pool, budget)
+    return _validate_recruits(json.loads(await llm_call(messages)), filtered_gaps, team, pool, budget)
 
 
 # ---------------------------------------------------------------------------
@@ -736,7 +760,7 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None) -> StopAdjustD
         recruitment = {'method': 'rules'}
         if llm_call is not None:
             try:
-                recruits = await _recruit_by_llm(gaps, inp.team, pool, MAX_NEW_ROLES, llm_call)
+                recruits = await _recruit_by_llm(gaps, inp.team, pool, MAX_NEW_ROLES, llm_call, recruit_targeted=inp.recruit_targeted)
                 recruitment = {'method': 'llm'}
             except Exception as exc:  # record and fall back so the round can still proceed
                 recruitment = {'method': 'rules', 'llm_error': {'type': type(exc).__name__, 'message': str(exc)}}
