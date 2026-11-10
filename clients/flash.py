@@ -90,12 +90,8 @@ class FlashAgent:
         """Determine the next action based on the input, hindsight, and reasoning."""
         trimmed_for_hindsight = trim_history_to_token_limit(self.history, max_tokens=50000)
         hindsight = await self.diagnose_with_hindsight(input_text, trimmed_for_hindsight)
-        if hindsight:
-            hightsight = hindsight[:1000]
-
-
         combined_input = (
-            f"{input_text}\n\nHindsight from Flash agent:\n{hindsight}"
+            f"{input_text}\n\nHindsight from Flash agent:\n{hindsight[:1000]}"
             if hindsight
             else input_text
         )
@@ -113,6 +109,7 @@ class FlashAgent:
             logger.info(f"Generated Hindsight: {hindsight}")
         else:
             logger.info("No hindsight generated, continuing with normal execution.")
+        return hindsight
 
 
 class HindsightBuilder:
