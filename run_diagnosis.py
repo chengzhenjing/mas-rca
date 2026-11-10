@@ -358,7 +358,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
 async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynamic', calibrate=True,
                stop_rule='delta', tau=TAU, use_memory=True, recruit_targeted=False, share_evidence=True,
-               classification=None):
+               classification=None, output_root=None):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
     api_key, base_url, model = (settings[f'{prefix}_{k}'] for k in ('API_KEY', 'BASE_URL', 'MODEL'))
@@ -366,7 +366,8 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
     memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory') if use_memory else None
     pool_path = memory.path / 'expert_pool.yaml' if memory else None
     classification = classification or DEFAULT_CLASSIFICATION
-    output_root = RESULTS_DIR / 'diagnosis_runs' / classification / datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
+    if output_root is None:
+        output_root = RESULTS_DIR / 'diagnosis_runs' / classification / datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
     output_root.mkdir(parents=True, exist_ok=True)
     rows = []
     async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=1) as client:
