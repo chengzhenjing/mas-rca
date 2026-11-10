@@ -356,13 +356,10 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
 async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynamic', calibrate=True,
                stop_rule='delta', tau=TAU, use_memory=True, recruit_targeted=False, share_evidence=True,
-               classification=None, output_root=None, condition=None, repeats=1):
+               classification=None, output_root=None, condition=None, repeats=1, memory_snapshot=None):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
     api_key, base_url, model = (settings[f'{prefix}_{k}'] for k in ('API_KEY', 'BASE_URL', 'MODEL'))
-    # Without memory: nothing is read from or written to the memory directory, including the expert pool.
-    memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory') if use_memory else None
-    pool_path = memory.path / 'expert_pool.yaml' if memory else None
     classification = classification or DEFAULT_CLASSIFICATION
     # Output layout: <output_root>/<condition>/<case_id>/repeat<N>/
     # condition defaults to a string encoding the active ablation flags so single runs are self-describing.
@@ -382,11 +379,45 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
     if output_root is None:
         output_root = RESULTS_DIR / 'diagnosis_runs' / classification
     output_root.mkdir(parents=True, exist_ok=True)
+
+    # Memory isolation: when a snapshot is provided, each repeat gets its own isolated copy.
+    # Without a snapshot, repeats share the same memory path (backward-compatible with single runs).
+    if memory_snapshot:
+        import shutil
+        snapshot_src = Path(memory_snapshot)
+        if not snapshot_src.is_dir():
+            raise ValueError(f'Memory snapshot does not exist or is not a directory: {snapshot_src}')
+
     rows = []
     async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=1) as client:
         for pid in problem_ids:
             for rep in range(1, repeats + 1):
                 folder = output_root / condition / pid / f'repeat{rep}'
+
+                # Isolate memory: copy snapshot to a temp directory unique to this (condition, pid, repeat).
+                # The copy is read for history and written with new confirmed rounds; it does not pollute
+                # the original snapshot or leak to other repeats.
+                if use_memory:
+                    if memory_snapshot:
+                        temp_memory_path = folder / '_memory_isolated'
+                        temp_memory_path.mkdir(parents=True, exist_ok=True)
+                        # Copy snapshot contents into temp directory
+                        for item in snapshot_src.iterdir():
+                            dest = temp_memory_path / item.name
+                            if item.is_dir():
+                                shutil.copytree(item, dest, dirs_exist_ok=True)
+                            else:
+                                shutil.copy2(item, dest)
+                        memory = SharedMemory(temp_memory_path)
+                        pool_path = temp_memory_path / 'expert_pool.yaml'
+                    else:
+                        # No snapshot: use the shared memory path (backward-compatible single run).
+                        memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory')
+                        pool_path = memory.path / 'expert_pool.yaml'
+                else:
+                    memory = None
+                    pool_path = None
+
                 try:
                     results = await run_problem(pid, client=client, provider=provider, model=model,
                                                 max_rounds=max_rounds, memory=memory, pool_path=pool_path,
@@ -411,7 +442,8 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                                   'share_evidence': share_evidence,
                                                                   'classification': classification,
                                                                   'condition': condition,
-                                                                  'repeats': repeats})
+                                                                  'repeats': repeats,
+                                                                  'memory_snapshot': str(memory_snapshot) if memory_snapshot else None})
     print(f'\nDone: {summary["completed"]}/{summary["problems"]} completed, '
           f'success_rate={summary["success_rate"]} → {summary_root}', flush=True)
 
@@ -423,7 +455,11 @@ if __name__ == '__main__':
     target.add_argument('--problems', help='comma-separated problem IDs, or "all"')
     parser.add_argument('--provider', choices=['qwen', 'deepseek'], default='qwen')
     parser.add_argument('--max-rounds', type=int, default=5, choices=range(1, 6), metavar='{1..5}')
-    parser.add_argument('--memory-path', help='shared memory directory')
+    parser.add_argument('--memory-path', help='shared memory directory (ignored when --memory-snapshot is given)')
+    parser.add_argument('--memory-snapshot',
+                        help='read-only snapshot directory; each repeat gets an isolated copy so history reads '
+                             'are consistent and writes do not leak across repeats. Without this, repeats share '
+                             'the same --memory-path and later runs may see earlier confirmed rounds.')
     parser.add_argument('--team', choices=['dynamic', 'static'], default='dynamic',
                         help='dynamic: LLM picks the team and Stop/Adjust recruits/prunes (default); '
                              'static: all catalog experts every round, no adjustment')
@@ -458,6 +494,10 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if not args.memory and args.memory_path:
         parser.error('--memory-path cannot be used with --no-memory')
+    if not args.memory and args.memory_snapshot:
+        parser.error('--memory-snapshot cannot be used with --no-memory')
+    if args.memory_snapshot and args.memory_path:
+        parser.error('--memory-snapshot and --memory-path are mutually exclusive')
     if not 0 <= args.tau <= 1:
         parser.error('--tau must be between 0 and 1')
     if args.repeats < 1:
@@ -471,4 +511,4 @@ if __name__ == '__main__':
     asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path, args.team, args.calibration,
                      args.stop_rule, args.tau, args.memory, args.recruit_targeted, args.share_evidence,
                      args.classification, output_root=output_root, condition=args.condition,
-                     repeats=args.repeats))
+                     repeats=args.repeats, memory_snapshot=args.memory_snapshot))
