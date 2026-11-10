@@ -4,9 +4,9 @@ Decision rule (paper spec, stop_rule='delta'):
   STOP  iff  Δ̂(r) < ε  or  r == R_max
   ADJUST otherwise
 Baseline (stop_rule='threshold'):
-  STOP  iff  p_top1(r) ≥ τ  or  r == R_max   (Δ̂ is still computed, for audit only)
-  FAIL  when the workspace has no scored candidates (assessment/calibration failed),
-        since Δ̂ cannot be computed from unscored state
+  STOP  iff  p_top1(r) ≥ τ  or  r == R_max
+  ADJUST otherwise
+Both rules fail on an unusable workspace.
 
 Δ̂(r) — expected confidence gain from one more round:
   r == 1:  Δ̂ = P_close(g*) × Δp̄(g*)
@@ -162,7 +162,7 @@ class StopAdjustDecision:
     next_team      New TeamConfig after applying actions (adjust only)
     next_pool      Pool extended with newly generated targeted roles (adjust only)
     recruitment    Audit of how roles were chosen ('llm' or 'rules', errors if any)
-    delta_hat      Δ̂(r) that triggered this decision
+    delta_hat      Δ̂(r) for the delta rule, or None when uncomputed
     reasoning      Human-readable explanation
     error          Why the round's workspace is unusable (fail only)
     """
@@ -714,7 +714,7 @@ def _workspace_error(workspace: dict) -> dict | None:
     return None
 
 
-def _stop(inp: StopAdjustInput, delta: float, forced: bool, why: str) -> StopAdjustDecision:
+def _stop(inp: StopAdjustInput, delta: float | None, forced: bool, why: str) -> StopAdjustDecision:
     cands = _sorted_candidates(inp.workspace)
     if not cands:
         return StopAdjustDecision('stop', forced=forced, delta_hat=delta, reasoning=why + '，但无候选')
@@ -730,17 +730,18 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None) -> StopAdjustD
     error = _workspace_error(inp.workspace)
     if error is not None:
         return StopAdjustDecision('fail', error=error,
-                                  reasoning=f"本轮 workspace 不可用（{error['stage']}），无法计算 Δ̂")
-    detail = await delta_hat_breakdown(inp)
-    delta = detail['delta_hat']
+                                  reasoning=f"本轮 workspace 不可用（{error['stage']}），无法作出停止决策")
     forced = inp.round_num >= inp.max_rounds
     if inp.stop_rule == 'threshold':
         p_top = _top1_confidence(inp.workspace) or 0.0
-        detail = {**detail, 'stop_rule': 'threshold', 'tau': inp.tau, 'p_top1': p_top}
+        delta = None
+        detail = {'stop_rule': 'threshold', 'tau': inp.tau, 'p_top1': p_top}
         done = p_top >= inp.tau
         why = f"p_top1={p_top:.3f}{' ≥' if done else ' <'} τ={inp.tau:.3f}"
     else:
-        detail = {**detail, 'stop_rule': 'delta'}
+        detail = await delta_hat_breakdown(inp)
+        detail['stop_rule'] = 'delta'
+        delta = detail['delta_hat']
         done = delta < inp.epsilon
         why = f"Δ̂={delta:.3f}{' <' if done else ' ≥'} ε={inp.epsilon:.3f}"
     if done or forced:

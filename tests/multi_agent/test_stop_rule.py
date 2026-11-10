@@ -1,7 +1,9 @@
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 
+from aiopslab.multi_agent import stop_adjust
 from aiopslab.multi_agent.experts import TeamConfig, load_expert_pool
 from aiopslab.multi_agent.stop_adjust import StopAdjustInput, assess_stop_adjust
 
@@ -27,20 +29,26 @@ def decide(top, stop_rule, round_num=1, tau=0.8):
 def test_default_delta_rule_continues_on_confident_top1_with_marginal_gain():
     decision = decide(0.9, 'delta')
     assert decision.action == 'adjust' and decision.delta_detail['stop_rule'] == 'delta'
+    assert decision.delta_hat == pytest.approx(0.06)
 
 
-def test_threshold_rule_stops_when_top1_reaches_tau_even_if_delta_is_high():
-    decision = decide(0.9, 'threshold')
-    assert decision.action == 'stop' and not decision.forced
-    assert decision.top1_candidate['id'] == 'a'
-    assert decision.delta_detail['p_top1'] == 0.9 and decision.delta_detail['tau'] == 0.8
-    assert decision.delta_hat >= 0.05          # Δ̂ is still recorded for audit
+@pytest.mark.parametrize(('top', 'round_num', 'action', 'forced'), [
+    (0.8, 1, 'stop', False),
+    (0.5, 1, 'adjust', False),
+    (0.5, 3, 'stop', True),
+])
+def test_threshold_rule_skips_delta_estimation(monkeypatch, top, round_num, action, forced):
+    estimate_delta = AsyncMock(side_effect=AssertionError('threshold must skip delta estimation'))
+    monkeypatch.setattr(stop_adjust, 'delta_hat_breakdown', estimate_delta)
 
+    decision = decide(top, 'threshold', round_num=round_num)
 
-def test_threshold_rule_continues_below_tau_and_round_cap_still_forces_stop():
-    assert decide(0.5, 'threshold').action == 'adjust'
-    capped = decide(0.5, 'threshold', round_num=3)
-    assert capped.action == 'stop' and capped.forced
+    estimate_delta.assert_not_called()
+    assert decision.action == action and decision.forced == forced
+    assert decision.delta_hat is None
+    assert decision.delta_detail == {'stop_rule': 'threshold', 'tau': 0.8, 'p_top1': top}
+    if action == 'stop':
+        assert decision.top1_candidate['id'] == 'a'
 
 
 def test_unknown_stop_rule_is_rejected():
