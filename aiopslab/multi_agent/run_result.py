@@ -228,7 +228,8 @@ def prepare_report_data(folder: Path, results: dict) -> dict:
         })
 
     return {
-        'problem_id': folder.name,
+        'problem_id': folder.parent.name,
+        'repeat': folder.name,
         'metrics': {
             'success': results.get('success'),
             'system_level_correct': results.get('system_level_correct'),
@@ -269,7 +270,7 @@ def write_result_md(folder: Path, results: dict) -> None:
     """Render a diagnosis report directly from saved results and round workspaces."""
     data = prepare_report_data(folder, results)
     metrics = data['metrics']
-    lines = [f"# RCA 诊断报告 · {data['problem_id']}", '', '## 诊断指标', '']
+    lines = [f"# RCA 诊断报告 · {data['problem_id']} · {data['repeat']}", '', '## 诊断指标', '']
     lines.extend(_table(('指标', '值'), (
         ('AIOpsLab 成功', metrics['success']),
         ('故障层级命中', metrics['system_level_correct']),
@@ -364,8 +365,9 @@ _ROW_KEYS = ('success', 'system_level_correct', 'fault_type_correct', 'rca_succ_
              'failed_llm_calls', 'expert_output_validation_failures')
 
 
-def batch_row(problem_id: str, results: dict | None = None, error: str | None = None) -> dict:
-    row = {'problem_id': problem_id, 'error': error}
+def batch_row(problem_id: str, results: dict | None = None, error: str | None = None,
+              repeat: int = 1, condition: str | None = None) -> dict:
+    row = {'problem_id': problem_id, 'repeat': repeat, 'condition': condition, 'error': error}
     row.update({k: (results or {}).get(k) for k in _ROW_KEYS})
     return row
 
@@ -409,7 +411,7 @@ def write_batch_summary(root: Path, rows: list[dict], config: dict) -> dict:
                'in', 'out', 'reasoning', '模型调用', 'API 失败', '专家输出校验失败', '题目错误')
     cells = []
     for r in rows:
-        link = f"[{r['problem_id']}]({r['problem_id']}/result.md)"
+        link = f"[{r['problem_id']} rep{r.get('repeat', 1)}]({r['problem_id']}/repeat{r.get('repeat', 1)}/result.md)"
         tta = round(r['TTA'], 1) if r['TTA'] is not None else None
         cells.append((link, r['success'], r['system_level_correct'], r['fault_type_correct'], r['rca_succ_stratus'],
                       r['component_correct'], tta, r['steps'], r['rounds'], r['in_tokens'], r['out_tokens'],

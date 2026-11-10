@@ -57,12 +57,20 @@ async def main():
     parser.add_argument('--provider', choices=['deepseek', 'qwen'], default='deepseek')
     parser.add_argument('--problem', default='k8s_target_port-misconfig-analysis-1')
     parser.add_argument('--max-steps', type=int, default=15)
-    parser.add_argument('--results-subdir', help='Directory name under aiopslab/data/results.')
+    parser.add_argument('--condition', default='single_agent',
+                        help='condition label written into the output path (default: single_agent)')
+    parser.add_argument('--repeat', type=int, default=1, metavar='N',
+                        help='repeat index for this run, used as the repeat<N> directory name (default: 1)')
+    parser.add_argument('--output-root',
+                        help='base directory; outputs go to <output_root>/<condition>/<case_id>/repeat<N>/; '
+                             'defaults to data/results/single_agent_runs')
     args = parser.parse_args()
     if '-analysis-' not in args.problem:
         parser.error('Choose an analysis problem ID.')
     if args.max_steps < 1:
         parser.error('--max-steps must be positive.')
+    if args.repeat < 1:
+        parser.error('--repeat must be at least 1.')
     if config.get('k8s_host') != 'kind':
         parser.error('This local runner expects the configured kind debugging environment.')
 
@@ -75,6 +83,10 @@ async def main():
         parser.error(f'Set {prefix}_API_KEY in the ignored .env file.')
     if not model or not base_url:
         parser.error(f'Set {prefix}_MODEL and {prefix}_BASE_URL in the ignored .env file.')
+
+    from pathlib import Path
+    output_root = Path(args.output_root) if args.output_root else RESULTS_DIR / 'single_agent_runs'
+    results_dir = output_root / args.condition / args.problem / f'repeat{args.repeat}'
 
     agent = GenericOpenAIAgent(base_url=base_url, model=model, api_key=api_key)
     agent.llm.cache = None
@@ -103,9 +115,6 @@ async def main():
         return response
 
     agent.llm.client.chat.completions.create = record_completion
-    results_dir = RESULTS_DIR / (args.results_subdir or (
-        'deepseek_flash_analysis' if args.provider == 'deepseek' else 'qwen38_flash_analysis'
-    ))
     orch = Orchestrator(results_dir=results_dir)
     orch.register_agent(agent, name=f'{model}-original-generic-agent')
     print(f'Model: {model}; problem: {args.problem}; max steps: {args.max_steps}; cache: disabled', flush=True)
@@ -139,6 +148,8 @@ async def main():
             'requested_model': model,
             'base_url': base_url,
             'problem_id': args.problem,
+            'condition': args.condition,
+            'repeat': args.repeat,
             'max_steps': args.max_steps,
             'cache_enabled': False,
             'model_calls': len(calls),

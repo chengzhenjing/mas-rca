@@ -29,7 +29,6 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from dotenv import dotenv_values
 from openai import AsyncOpenAI
@@ -209,10 +208,9 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
     return result
 
 
-async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, output_root,
+async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, folder,
                       team_mode='dynamic', calibrate=True, stop_rule='delta', tau=TAU,
                       recruit_targeted=False, share_evidence=True, classification=None):
-    folder = output_root / problem_id
     folder.mkdir(parents=True, exist_ok=True)
     trace = Trace(folder)
     original_create = trace.wrap_client(client, provider)
@@ -224,7 +222,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
     orch.register_agent(None, name='multi-agent-rca')
     # Taken before deployment: experts treat events/logs earlier than this as history.
     started = datetime.now(timezone.utc)
-    incident_id = f'incident-{output_root.name}-{len(list(output_root.iterdir()))}'
+    incident_id = f'incident-{folder.parent.parent.name}-{folder.parent.name}-{folder.name}'
     print(f'\n{"#" * 80}\n# {problem_id}\n{"#" * 80}', flush=True)
     try:
         orch.init_problem(problem_id)            # deploys, injects the fault, starts the workload
@@ -358,7 +356,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
 async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynamic', calibrate=True,
                stop_rule='delta', tau=TAU, use_memory=True, recruit_targeted=False, share_evidence=True,
-               classification=None, output_root=None):
+               classification=None, output_root=None, condition=None, repeats=1):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
     api_key, base_url, model = (settings[f'{prefix}_{k}'] for k in ('API_KEY', 'BASE_URL', 'MODEL'))
@@ -366,35 +364,56 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
     memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory') if use_memory else None
     pool_path = memory.path / 'expert_pool.yaml' if memory else None
     classification = classification or DEFAULT_CLASSIFICATION
+    # Output layout: <output_root>/<condition>/<case_id>/repeat<N>/
+    # condition defaults to a string encoding the active ablation flags so single runs are self-describing.
+    if condition is None:
+        parts = [team_mode]
+        if not calibrate:
+            parts.append('no_calibration')
+        if stop_rule != 'delta':
+            parts.append(f'stop_{stop_rule}')
+        if not use_memory:
+            parts.append('no_memory')
+        if not share_evidence:
+            parts.append('no_share_evidence')
+        if recruit_targeted:
+            parts.append('recruit_targeted')
+        condition = '_'.join(parts)
     if output_root is None:
-        output_root = RESULTS_DIR / 'diagnosis_runs' / classification / datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
+        output_root = RESULTS_DIR / 'diagnosis_runs' / classification
     output_root.mkdir(parents=True, exist_ok=True)
     rows = []
     async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=1) as client:
         for pid in problem_ids:
-            try:
-                results = await run_problem(pid, client=client, provider=provider, model=model,
-                                            max_rounds=max_rounds, memory=memory, pool_path=pool_path,
-                                            output_root=output_root, team_mode=team_mode,
-                                            calibrate=calibrate, stop_rule=stop_rule, tau=tau,
-                                            recruit_targeted=recruit_targeted, share_evidence=share_evidence,
-                                            classification=classification)
-                rows.append(run_result.batch_row(pid, results))
-            except Exception as exc:  # one broken problem must not stop the batch
-                print(f'{pid} FAILED: {type(exc).__name__}: {exc}', flush=True)
-                rows.append(run_result.batch_row(pid, error=f'{type(exc).__name__}: {exc}'))
-    summary = run_result.write_batch_summary(output_root, rows, {'provider': provider, 'model': model,
-                                                                 'max_rounds': max_rounds,
-                                                                 'team_mode': team_mode,
-                                                                 'calibration': calibrate,
-                                                                 'stop_rule': stop_rule,
-                                                                 'tau': tau if stop_rule == 'threshold' else None,
-                                                                 'shared_memory': use_memory,
-                                                                 'recruit_targeted': recruit_targeted,
-                                                                 'share_evidence': share_evidence,
-                                                                 'classification': classification})
+            for rep in range(1, repeats + 1):
+                folder = output_root / condition / pid / f'repeat{rep}'
+                try:
+                    results = await run_problem(pid, client=client, provider=provider, model=model,
+                                                max_rounds=max_rounds, memory=memory, pool_path=pool_path,
+                                                folder=folder, team_mode=team_mode,
+                                                calibrate=calibrate, stop_rule=stop_rule, tau=tau,
+                                                recruit_targeted=recruit_targeted, share_evidence=share_evidence,
+                                                classification=classification)
+                    rows.append(run_result.batch_row(pid, results, repeat=rep, condition=condition))
+                except Exception as exc:  # one broken problem must not stop the batch
+                    print(f'{pid} rep{rep} FAILED: {type(exc).__name__}: {exc}', flush=True)
+                    rows.append(run_result.batch_row(pid, error=f'{type(exc).__name__}: {exc}',
+                                                     repeat=rep, condition=condition))
+    summary_root = output_root / condition
+    summary = run_result.write_batch_summary(summary_root, rows, {'provider': provider, 'model': model,
+                                                                  'max_rounds': max_rounds,
+                                                                  'team_mode': team_mode,
+                                                                  'calibration': calibrate,
+                                                                  'stop_rule': stop_rule,
+                                                                  'tau': tau if stop_rule == 'threshold' else None,
+                                                                  'shared_memory': use_memory,
+                                                                  'recruit_targeted': recruit_targeted,
+                                                                  'share_evidence': share_evidence,
+                                                                  'classification': classification,
+                                                                  'condition': condition,
+                                                                  'repeats': repeats})
     print(f'\nDone: {summary["completed"]}/{summary["problems"]} completed, '
-          f'success_rate={summary["success_rate"]} → {output_root}', flush=True)
+          f'success_rate={summary["success_rate"]} → {summary_root}', flush=True)
 
 
 if __name__ == '__main__':
@@ -430,16 +449,26 @@ if __name__ == '__main__':
     parser.add_argument('--classification', choices=['system_layer', 'fault_type', 'observability'],
                         default=DEFAULT_CLASSIFICATION,
                         help='expert classification scheme: system_layer (default), fault_type, or observability')
+    parser.add_argument('--condition',
+                        help='condition label written into the output path as <output_root>/<condition>/<case_id>/repeat<N>/; '
+                             'defaults to a string encoding the active ablation flags (e.g. dynamic_no_calibration)')
+    parser.add_argument('--repeats', type=int, default=1, metavar='N',
+                        help='run each problem N times; outputs go to repeat1/, repeat2/, … under the case directory (default 1)')
+    parser.add_argument('--output-root', help='base directory for all outputs; defaults to data/results/diagnosis_runs/<classification>')
     args = parser.parse_args()
     if not args.memory and args.memory_path:
         parser.error('--memory-path cannot be used with --no-memory')
     if not 0 <= args.tau <= 1:
         parser.error('--tau must be between 0 and 1')
+    if args.repeats < 1:
+        parser.error('--repeats must be at least 1')
     ids = ([args.problem] if args.problem else
            sorted(GROUND_TRUTH) if args.problems == 'all' else args.problems.split(','))
     unknown = [p for p in ids if p not in GROUND_TRUTH]
     if unknown:
         parser.error(f'not an analysis problem with ground truth: {unknown}')
+    output_root = Path(args.output_root) if args.output_root else None
     asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path, args.team, args.calibration,
                      args.stop_rule, args.tau, args.memory, args.recruit_targeted, args.share_evidence,
-                     args.classification))
+                     args.classification, output_root=output_root, condition=args.condition,
+                     repeats=args.repeats))

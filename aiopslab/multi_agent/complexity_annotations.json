@@ -1,0 +1,235 @@
+{
+  "_schema": {
+    "complexity": "simple | complex",
+    "injection_mechanism": "what was actually changed in the cluster",
+    "observable_symptom": "first-visible symptom an agent encounters",
+    "alternative_hypotheses": "plausible root causes with same surface symptom",
+    "distinguishing_evidence": "observation(s) that rule out alternatives and confirm true root cause",
+    "evidence_sources": "K8s resources / queries the agent must issue",
+    "complexity_rationale": "why the case is simple or complex per the criterion: single-component single-observation vs. multi-source correlation"
+  },
+
+  "auth_miss_mongodb-analysis-1": {
+    "complexity": "simple",
+    "injection_mechanism": "Helm upgrade sets url-shorten-mongodb.tls.mode=requireTLS; app clients do not support TLS, so every connection attempt is refused at the TLS handshake",
+    "observable_symptom": "url-shortener service returns errors; url-shorten-mongodb pod logs show TLS/SSL handshake failures",
+    "alternative_hypotheses": [
+      "Authentication credential revocation (revoke_auth pattern — user exists but privileges removed)",
+      "Network partition between url-shortener and MongoDB"
+    ],
+    "distinguishing_evidence": "url-shorten-mongodb pod log: 'SSL handshake failed' / 'TLS required' — distinct from 'Authentication failed' (auth revocation) and 'connection refused' (network partition)",
+    "evidence_sources": [
+      "kubectl logs <url-shorten-mongodb-pod> -n test-social-network"
+    ],
+    "complexity_rationale": "One log query on the MongoDB pod immediately distinguishes TLS misconfiguration from authentication revocation and network partition. Single component, single observation."
+  },
+
+  "revoke_auth_mongodb-analysis-1": {
+    "complexity": "simple",
+    "injection_mechanism": "Shell script inside mongodb-geo pod revokes admin privileges of the application user; geo service cannot authenticate",
+    "observable_symptom": "geo service errors; mongodb-geo pod logs show 'Authentication failed'",
+    "alternative_hypotheses": [
+      "MongoDB user deleted entirely (user_unregistered pattern)",
+      "MongoDB pod crash or OOMKilled",
+      "Network partition to mongodb-geo"
+    ],
+    "distinguishing_evidence": "MongoDB logs show 'Authentication failed for user X on admin' — user exists but has no privilege. Confirmed by: db.getUsers() shows the user record is present but roles array is empty/stripped.",
+    "evidence_sources": [
+      "kubectl logs <mongodb-geo-pod> -n test-hotel-reservation",
+      "kubectl exec <mongodb-geo-pod> -n test-hotel-reservation -- mongosh --eval 'db.getSiblingDB(\"admin\").getUsers()'"
+    ],
+    "complexity_rationale": "The MongoDB auth error log is a single direct observation distinguishing this from pod crash (pod is Running) and network issues (different error type). The getUsers() call is confirmatory but the log alone is sufficient to rule out alternatives. Classified simple."
+  },
+
+  "revoke_auth_mongodb-analysis-2": {
+    "complexity": "simple",
+    "injection_mechanism": "Same as -1 but targeting mongodb-rate / rate service",
+    "observable_symptom": "rate service errors; mongodb-rate pod logs show 'Authentication failed'",
+    "alternative_hypotheses": [
+      "MongoDB user deleted entirely (user_unregistered pattern)",
+      "mongodb-rate pod crash",
+      "Network partition to mongodb-rate"
+    ],
+    "distinguishing_evidence": "Same as -1: 'Authentication failed for user X' in mongodb-rate logs, with user still present in db.getUsers()",
+    "evidence_sources": [
+      "kubectl logs <mongodb-rate-pod> -n test-hotel-reservation",
+      "kubectl exec <mongodb-rate-pod> -n test-hotel-reservation -- mongosh --eval 'db.getSiblingDB(\"admin\").getUsers()'"
+    ],
+    "complexity_rationale": "Identical mechanism to -1, different service. Single component, single log observation. Simple."
+  },
+
+  "user_unregistered_mongodb-analysis-1": {
+    "complexity": "complex",
+    "injection_mechanism": "Shell script deletes the application user from mongodb-geo entirely (not just revokes privileges); geo service cannot authenticate because the user record does not exist",
+    "observable_symptom": "geo service errors — surface identical to revoke_auth: MongoDB returns authentication failure",
+    "alternative_hypotheses": [
+      "Authentication privilege revocation (revoke_auth-1 pattern — user exists but admin role removed)",
+      "MongoDB pod crash",
+      "Network partition to mongodb-geo"
+    ],
+    "distinguishing_evidence": "Must correlate two sources: (1) application/MongoDB logs show authentication failure — same message as revoke_auth; (2) db.getUsers() on mongodb-geo returns empty or missing the application user — this is the only observation that distinguishes 'user deleted' from 'privilege revoked'. Log alone is insufficient.",
+    "evidence_sources": [
+      "kubectl logs <mongodb-geo-pod> -n test-hotel-reservation",
+      "kubectl exec <mongodb-geo-pod> -n test-hotel-reservation -- mongosh --eval 'db.getSiblingDB(\"admin\").getUsers()'"
+    ],
+    "complexity_rationale": "Surface symptom is identical to revoke_auth-1. A single log observation cannot distinguish 'user not found' from 'user exists but no privilege' — both produce 'Authentication failed'. Ruling out revoke_auth requires a second source (db.getUsers()). Multi-source correlation required: complex."
+  },
+
+  "user_unregistered_mongodb-analysis-2": {
+    "complexity": "complex",
+    "injection_mechanism": "Same as -1 but targeting mongodb-rate / rate service",
+    "observable_symptom": "rate service authentication errors — surface identical to revoke_auth-2",
+    "alternative_hypotheses": [
+      "Authentication privilege revocation (revoke_auth-2 pattern)",
+      "mongodb-rate pod crash",
+      "Network partition to mongodb-rate"
+    ],
+    "distinguishing_evidence": "Same as -1: db.getUsers() on mongodb-rate must confirm user record is absent",
+    "evidence_sources": [
+      "kubectl logs <mongodb-rate-pod> -n test-hotel-reservation",
+      "kubectl exec <mongodb-rate-pod> -n test-hotel-reservation -- mongosh --eval 'db.getSiblingDB(\"admin\").getUsers()'"
+    ],
+    "complexity_rationale": "Identical to -1. Multi-source correlation required to rule out revoke_auth. Complex."
+  },
+
+  "misconfig_app_hotel_res-analysis-1": {
+    "complexity": "complex",
+    "injection_mechanism": "geo Deployment image changed from yinfangchen/hotelreservation:latest to yinfangchen/geo:app3 (buggy version); the new pod starts but behaves incorrectly or crashes",
+    "observable_symptom": "geo service failures; hotel reservation requests fail on geo-dependent paths",
+    "alternative_hypotheses": [
+      "mongodb-geo authentication or connectivity issue (geo depends on mongodb-geo; auth failure would also cause geo failures)",
+      "geo pod OOMKilled or CrashLoopBackOff due to application bug unrelated to image change",
+      "Network partition to geo service"
+    ],
+    "distinguishing_evidence": "Must correlate two sources: (1) kubectl get deployment geo -o yaml → image = yinfangchen/geo:app3 (not latest) confirms the image is wrong; (2) kubectl logs <mongodb-geo-pod> or connectivity check confirms MongoDB is reachable and not the cause. Image mismatch alone does not rule out a concurrent MongoDB issue.",
+    "evidence_sources": [
+      "kubectl get deployment geo -n test-hotel-reservation -o yaml",
+      "kubectl logs <geo-pod> -n test-hotel-reservation",
+      "kubectl logs <mongodb-geo-pod> -n test-hotel-reservation"
+    ],
+    "complexity_rationale": "geo failures have two strong candidate explanations (wrong image vs MongoDB issue) that must both be investigated to reach a definitive conclusion. The wrong image is the root cause, but ruling out the MongoDB alternative requires checking mongodb-geo independently. Two components (Deployment spec + MongoDB logs) need to be examined: complex."
+  },
+
+  "k8s_target_port-misconfig-analysis-1": {
+    "complexity": "simple",
+    "injection_mechanism": "K8s Service object for user-service patched: targetPort changed from 9090 to 9999; no pod listens on 9999, all traffic is dropped",
+    "observable_symptom": "user-service completely unreachable; calls to user-service time out or get connection refused",
+    "alternative_hypotheses": [
+      "user-service pods crashed or in CrashLoopBackOff",
+      "Network loss injected between caller and user-service",
+      "user-service application error causing all requests to fail"
+    ],
+    "distinguishing_evidence": "kubectl get svc user-service -n test-social-network -o yaml → spec.ports[].targetPort = 9999 (expected 9090). Pods are Running with 0 restarts, distinguishing from crash. The misconfigured port is the single observation that eliminates all alternatives.",
+    "evidence_sources": [
+      "kubectl get svc user-service -n test-social-network -o yaml",
+      "kubectl get pods -n test-social-network -l app=user-service"
+    ],
+    "complexity_rationale": "Service targetPort is a single Kubernetes resource field. One kubectl get svc call reveals the wrong port and immediately rules out pod crash (pods Running) and network loss (which would not manifest as a Service spec change). Simple."
+  },
+
+  "k8s_target_port-misconfig-analysis-2": {
+    "complexity": "simple",
+    "injection_mechanism": "Same as -1 but targeting text-service",
+    "observable_symptom": "text-service unreachable",
+    "alternative_hypotheses": [
+      "text-service pods crashed",
+      "Network loss to text-service",
+      "Application-level error in text-service"
+    ],
+    "distinguishing_evidence": "kubectl get svc text-service -n test-social-network -o yaml → targetPort = 9999",
+    "evidence_sources": [
+      "kubectl get svc text-service -n test-social-network -o yaml",
+      "kubectl get pods -n test-social-network -l app=text-service"
+    ],
+    "complexity_rationale": "Identical mechanism to -1, different service. Simple."
+  },
+
+  "k8s_target_port-misconfig-analysis-3": {
+    "complexity": "simple",
+    "injection_mechanism": "Same as -1 but targeting post-storage-service",
+    "observable_symptom": "post-storage-service unreachable",
+    "alternative_hypotheses": [
+      "post-storage-service pods crashed",
+      "Network loss to post-storage-service",
+      "Application-level error in post-storage-service"
+    ],
+    "distinguishing_evidence": "kubectl get svc post-storage-service -n test-social-network -o yaml → targetPort = 9999",
+    "evidence_sources": [
+      "kubectl get svc post-storage-service -n test-social-network -o yaml",
+      "kubectl get pods -n test-social-network -l app=post-storage-service"
+    ],
+    "complexity_rationale": "Identical mechanism to -1, different service. Simple."
+  },
+
+  "redeploy_without_PV-analysis-1": {
+    "complexity": "complex",
+    "injection_mechanism": "Entire hotel-reservation namespace deleted without deleting PersistentVolumes; namespace and app redeployed. PVCs in new namespace cannot bind because the existing PVs are in Released state (claimRef still pointing to deleted PVCs) and no new PVs are provisioned.",
+    "observable_symptom": "Multiple pods stuck in Pending state after redeployment; application not healthy",
+    "alternative_hypotheses": [
+      "StorageClass not available or misconfigured (provisioner unavailable)",
+      "PV capacity insufficient for PVC requests",
+      "Node-level storage exhaustion",
+      "PVC spec mismatch with available PV (access mode or storage class)"
+    ],
+    "distinguishing_evidence": "Must correlate three sources: (1) kubectl get pods → Pending; (2) kubectl get pvc -n test-hotel-reservation → PVCs in Pending state; (3) kubectl get pv → PVs in Released state with claimRef pointing to deleted namespace. The Released PV state with old claimRef is the key distinguishing observation that rules out StorageClass and capacity issues.",
+    "evidence_sources": [
+      "kubectl get pods -n test-hotel-reservation",
+      "kubectl get pvc -n test-hotel-reservation",
+      "kubectl get pv",
+      "kubectl describe pvc <name> -n test-hotel-reservation"
+    ],
+    "complexity_rationale": "Pod Pending alone has many causes. PVC Pending narrows it to storage. PV Released state with old claimRef is the specific evidence distinguishing 'redeploy without PV cleanup' from StorageClass/capacity issues. Three different resource types (Pod + PVC + PV) must be correlated: complex."
+  },
+
+  "scale_pod_zero_social_net-analysis-1": {
+    "complexity": "simple",
+    "injection_mechanism": "kubectl scale deployment user-service --replicas=0; Deployment desired replica count is set to 0, all pods terminated",
+    "observable_symptom": "user-service completely unavailable; no pods serving traffic",
+    "alternative_hypotheses": [
+      "user-service pods in CrashLoopBackOff (application crashing after start)",
+      "user-service pods OOMKilled (memory limit exceeded)",
+      "node failure evicting all user-service pods"
+    ],
+    "distinguishing_evidence": "kubectl get deployment user-service -n test-social-network → DESIRED=0 (or replicas: 0 in spec). CrashLoopBackOff and OOMKilled would show DESIRED>=1 with non-zero restart count. Zero desired replicas immediately indicates an intentional scale-down (operation error), not a crash.",
+    "evidence_sources": [
+      "kubectl get deployment user-service -n test-social-network"
+    ],
+    "complexity_rationale": "One deployment query reveals replicas=0, which is structurally different from any crash or eviction pattern (those leave replicas >= 1). Single component, single observation distinguishes the true cause. Simple."
+  },
+
+  "assign_to_non_existent_node_social_net-analysis-1": {
+    "complexity": "complex",
+    "injection_mechanism": "user-service Deployment spec modified: nodeSelector set to kubernetes.io/hostname=extra-node; no such node exists in the cluster, so scheduler cannot place any pod",
+    "observable_symptom": "user-service pods stuck in Pending indefinitely",
+    "alternative_hypotheses": [
+      "Cluster nodes have insufficient CPU or memory to schedule the pod",
+      "Taint/toleration mismatch preventing scheduling on available nodes",
+      "PVC not bound, blocking pod scheduling"
+    ],
+    "distinguishing_evidence": "Must correlate three sources: (1) kubectl get pods → Pending; (2) kubectl describe pod <user-service-pod> → Events section shows scheduler error 'node(s) didn't match Pod's node affinity/selector' (distinguishes from resource pressure which says 'Insufficient cpu/memory'); (3) kubectl get deployment user-service -o yaml → nodeSelector: {kubernetes.io/hostname: extra-node}; (4) kubectl get nodes → no node named extra-node. Pod events alone reveal the scheduler reason, but confirming the wrong nodeSelector and verifying the node is non-existent requires two additional sources.",
+    "evidence_sources": [
+      "kubectl get pods -n test-social-network",
+      "kubectl describe pod <user-service-pod> -n test-social-network",
+      "kubectl get deployment user-service -n test-social-network -o yaml",
+      "kubectl get nodes"
+    ],
+    "complexity_rationale": "Pending pod has multiple scheduling failure modes. Pod events distinguish nodeSelector mismatch from resource pressure, but confirming 'nodeSelector points to non-existent node' (vs. a typo that matches a real but cordoned node) requires checking both the Deployment spec and the node list. Three sources required for a definitive conclusion: complex."
+  },
+
+  "wrong_bin_usage-analysis-1": {
+    "complexity": "complex",
+    "injection_mechanism": "profile Deployment command changed from ['profile'] to ['geo']; the pod starts successfully running the geo binary under the profile service identity, so profile endpoints return geo-service responses or fail unexpectedly",
+    "observable_symptom": "profile service requests fail or return wrong data; pod is in Running state (no crash), which masks the binary substitution",
+    "alternative_hypotheses": [
+      "profile service application bug unrelated to binary (code regression)",
+      "MongoDB or storage dependency of profile service having issues",
+      "Network misconfiguration causing wrong service to handle profile traffic"
+    ],
+    "distinguishing_evidence": "Must correlate two sources: (1) kubectl get deployment profile -n test-hotel-reservation -o yaml → spec.template.spec.containers[].command = ['geo'] (not ['profile']); (2) kubectl logs <profile-pod> shows geo-service startup banner or geo-related log lines, confirming the wrong binary is actually running. The pod Running state with no crashes makes this non-obvious without inspecting the deployment command spec.",
+    "evidence_sources": [
+      "kubectl get deployment profile -n test-hotel-reservation -o yaml",
+      "kubectl logs <profile-pod> -n test-hotel-reservation"
+    ],
+    "complexity_rationale": "The pod is Running so standard health checks pass. Diagnosing requires: (1) noticing that profile requests fail despite the pod being healthy, (2) inspecting the Deployment command spec to find the wrong binary, (3) cross-referencing pod logs to confirm geo behavior. Two sources (Deployment spec + pod logs) needed to rule out application bugs or dependency issues. Complex."
+  }
+}
