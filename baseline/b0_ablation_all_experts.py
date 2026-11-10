@@ -32,6 +32,10 @@ from aiopslab.multi_agent.experts import CLASSIFICATIONS
 from aiopslab.multi_agent.stop_adjust import TAU
 from aiopslab.paths import RESULTS_DIR
 
+# B0 消融基线使用置信度阈值作为停止规则：top-1 置信度 ≥ TAU 时停止，
+# 而非 delta 规则（delta 依赖历史先验，消融场景下记忆已关闭，使用 delta 意义有限）。
+B0_STOP_RULE = 'threshold'
+
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__,
@@ -59,6 +63,7 @@ async def main():
     print(f'[B0 Ablation] classification={args.classification} provider={args.provider} '
           f'max_rounds={args.max_rounds}', flush=True)
     print(f'  features OFF: memory / calibration / dynamic-team (all experts, every round)', flush=True)
+    print(f'  stop_rule: threshold (tau={TAU})', flush=True)
     print(f'  output: {output_root}', flush=True)
 
     await _run_diagnosis_main(
@@ -66,11 +71,11 @@ async def main():
         problem_ids=ids,
         max_rounds=args.max_rounds,
         memory_path=None,
-        team_mode='static',      # 全部专家，不做 LLM 选择和招募
-        calibrate=False,         # 不做记忆校准
-        stop_rule='delta',
+        team_mode='static',
+        calibrate=False,
+        stop_rule=B0_STOP_RULE,  # 置信度阈值停止，不依赖历史先验
         tau=TAU,
-        use_memory=False,        # 不读写共享记忆
+        use_memory=False,
         recruit_targeted=False,
         share_evidence=True,
         classification=args.classification,
