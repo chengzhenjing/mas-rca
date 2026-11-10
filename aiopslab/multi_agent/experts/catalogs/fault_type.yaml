@@ -1,0 +1,20 @@
+classification: fault_type
+
+roles:
+  - id: config_release_error
+    description: 配置与发布错误专家,关注应用配置错误、环境变量、ConfigMap/Secret 错误、Helm 参数、版本发布和回滚问题。
+
+  - id: resource_exhaustion
+    description: 资源耗尽专家,关注 CPU/内存/磁盘耗尽、OOM Kill、资源配额超限、存储不足、连接池耗尽。
+
+  - id: scheduling_startup_failure
+    description: 调度与启动失败专家,关注 Pod 调度失败、节点亲和性、容器启动失败、健康检查失败、镜像拉取错误。
+
+  - id: network_service_discovery
+    description: 网络与服务发现专家,关注 DNS 解析、Service 端点、网络策略、路由错误、负载均衡、服务网格配置。
+
+  - id: auth_permission
+    description: 认证与权限专家,关注 RBAC 权限、ServiceAccount、Secret 访问、API 认证、证书过期。
+
+  - id: dependency_exception
+    description: 依赖异常专家,关注数据库连接、消息队列、缓存、外部 API、服务间调用、依赖服务故障。

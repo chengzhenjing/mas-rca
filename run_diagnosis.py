@@ -208,14 +208,18 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
 
 async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, output_root,
                       team_mode='dynamic', calibrate=True, stop_rule='delta', tau=TAU,
-                      recruit_targeted=False, share_evidence=True):
+                      recruit_targeted=False, share_evidence=True, classification=None):
     folder = output_root / problem_id
     folder.mkdir(parents=True, exist_ok=True)
     trace = Trace(folder)
     original_create = trace.wrap_client(client, provider)
     llm_call = make_llm_call(client, model, folder)
     # The pool file lives in the memory directory; without memory every incident starts from the catalog.
-    pool = load_expert_pool(pool_path if pool_path and pool_path.exists() else None)
+    # If classification is specified, load that predefined scheme instead.
+    if classification:
+        pool = load_expert_pool(classification=classification)
+    else:
+        pool = load_expert_pool(pool_path if pool_path and pool_path.exists() else None)
     orch = Orchestrator(results_dir=folder)
     orch.register_agent(None, name='multi-agent-rca')
     # Taken before deployment: experts treat events/logs earlier than this as history.
@@ -236,7 +240,8 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
         _dump(folder / 'model_config.json', {'provider': provider, 'model': model, 'max_rounds': max_rounds,
                                                  'team_mode': team_mode, 'calibration': calibrate,
                                                  'stop_rule': stop_rule, 'tau': tau if stop_rule == 'threshold' else None,
-                                                 'shared_memory': memory is not None})
+                                                 'shared_memory': memory is not None,
+                                                 'classification': classification or 'default'})
         orch.session.start()
 
         now = datetime.now(timezone.utc).isoformat()
@@ -352,14 +357,16 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
 
 async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynamic', calibrate=True,
-               stop_rule='delta', tau=TAU, use_memory=True, recruit_targeted=False, share_evidence=True):
+               stop_rule='delta', tau=TAU, use_memory=True, recruit_targeted=False, share_evidence=True,
+               classification=None):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
     api_key, base_url, model = (settings[f'{prefix}_{k}'] for k in ('API_KEY', 'BASE_URL', 'MODEL'))
     # Without memory: nothing is read from or written to the memory directory, including the expert pool.
     memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory') if use_memory else None
     pool_path = memory.path / 'expert_pool.yaml' if memory else None
-    output_root = RESULTS_DIR / 'diagnosis_runs' / datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
+    scheme = classification or 'system_layer'
+    output_root = RESULTS_DIR / 'diagnosis_runs' / scheme / datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
     output_root.mkdir(parents=True, exist_ok=True)
     rows = []
     async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=1) as client:
@@ -369,7 +376,8 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                             max_rounds=max_rounds, memory=memory, pool_path=pool_path,
                                             output_root=output_root, team_mode=team_mode,
                                             calibrate=calibrate, stop_rule=stop_rule, tau=tau,
-                                            recruit_targeted=recruit_targeted, share_evidence=share_evidence)
+                                            recruit_targeted=recruit_targeted, share_evidence=share_evidence,
+                                            classification=classification)
                 rows.append(run_result.batch_row(pid, results))
             except Exception as exc:  # one broken problem must not stop the batch
                 print(f'{pid} FAILED: {type(exc).__name__}: {exc}', flush=True)
@@ -382,7 +390,8 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                                  'tau': tau if stop_rule == 'threshold' else None,
                                                                  'shared_memory': use_memory,
                                                                  'recruit_targeted': recruit_targeted,
-                                                                 'share_evidence': share_evidence})
+                                                                 'share_evidence': share_evidence,
+                                                                 'classification': classification or 'default'})
     print(f'\nDone: {summary["completed"]}/{summary["problems"]} completed, '
           f'success_rate={summary["success_rate"]} → {output_root}', flush=True)
 
@@ -417,6 +426,8 @@ if __name__ == '__main__':
     parser.add_argument('--no-memory', dest='memory', action='store_false',
                         help='run without shared memory: no history for team selection, calibration or Δ̂ '
                              '(cold-start priors), no recorded incidents, no persisted expert pool')
+    parser.add_argument('--classification', choices=['system_layer', 'fault_type', 'observability'],
+                        help='expert classification scheme: system_layer (default), fault_type, or observability')
     args = parser.parse_args()
     if not args.memory and args.memory_path:
         parser.error('--memory-path cannot be used with --no-memory')
@@ -428,4 +439,5 @@ if __name__ == '__main__':
     if unknown:
         parser.error(f'not an analysis problem with ground truth: {unknown}')
     asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path, args.team, args.calibration,
-                     args.stop_rule, args.tau, args.memory, args.recruit_targeted, args.share_evidence))
+                     args.stop_rule, args.tau, args.memory, args.recruit_targeted, args.share_evidence,
+                     args.classification))

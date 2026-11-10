@@ -1,0 +1,26 @@
+classification: observability_pillars
+
+roles:
+  - id: metrics_expert
+    description: 时序指标分析专家,关注 CPU、内存、延迟、吞吐量、错误率等量化指标的采集、聚合和异常检测。
+
+  - id: logs_expert
+    description: 日志分析专家,关注容器日志、应用日志、错误日志、异常堆栈、业务日志关联、日志解析和模式匹配。
+
+  - id: traces_expert
+    description: 分布式追踪专家,关注调用链、依赖关系、跨服务延迟、Span 分析和性能瓶颈定位。
+
+  - id: topology_expert
+    description: 拓扑关系专家,关注服务依赖图、网络拓扑、资源关系图谱、变更传播和影响范围。
+
+  - id: config_expert
+    description: 配置管理专家,关注 ConfigMap、Secret、环境变量、Helm values、应用配置文件和配置变更历史。
+
+  - id: runtime_state_expert
+    description: 运行状态专家,关注 Pod 状态、容器状态、进程状态、健康检查、就绪探针和存活探针。
+
+  - id: k8s_events_expert
+    description: Kubernetes 事件专家,关注 K8s Event、Pod 调度事件、容器启动失败、镜像拉取、资源不足等系统事件。
+
+  - id: resource_expert
+    description: 资源管理专家,关注资源配额、Limit/Request、节点资源、存储卷、PVC/PV 和资源分配状态。

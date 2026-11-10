@@ -8,6 +8,13 @@ import yaml
 
 ROLE_KINDS = ('domain', 'targeted')
 
+# Predefined classification schemes
+CLASSIFICATIONS = {
+    'system_layer': 'catalogs/default.yaml',
+    'fault_type': 'catalogs/fault_type.yaml',
+    'observability': 'catalogs/observability.yaml',
+}
+
 
 @dataclass(frozen=True)
 class ExpertRole:
@@ -52,8 +59,32 @@ class ExpertPool:
         Path(path).write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
-def load_expert_pool(path: str | Path | None = None) -> ExpertPool:
-    source = Path(path) if path is not None else files(__package__).joinpath("catalogs/default.yaml")
+def load_expert_pool(path: str | Path | None = None, classification: str | None = None) -> ExpertPool:
+    """Load an expert pool from a YAML file.
+
+    Args:
+        path: Explicit path to a YAML file. Takes precedence over classification.
+        classification: Name of a predefined classification scheme (system_layer, fault_type,
+                       observability, process_flow). Defaults to 'system_layer'.
+
+    Returns:
+        ExpertPool with the loaded roles.
+
+    Raises:
+        ValueError: If classification name is unknown.
+        FileNotFoundError: If specified path doesn't exist.
+    """
+    if path is not None:
+        source = Path(path)
+    elif classification is not None:
+        if classification not in CLASSIFICATIONS:
+            available = ', '.join(CLASSIFICATIONS.keys())
+            raise ValueError(f"Unknown classification '{classification}'. Available: {available}")
+        source = files(__package__).joinpath(CLASSIFICATIONS[classification])
+    else:
+        # Default to system_layer
+        source = files(__package__).joinpath(CLASSIFICATIONS['system_layer'])
+
     data = yaml.safe_load(source.read_text(encoding="utf-8"))
     data["roles"] = tuple(ExpertRole(**role) for role in data["roles"])
     return ExpertPool(**data)
