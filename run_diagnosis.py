@@ -51,6 +51,7 @@ from aiopslab.paths import BASE_PARENT_DIR, RESULTS_DIR
 
 # Built by scripts/extract_analysis_ground_truth.py from each problem's native eval().
 GROUND_TRUTH = json.loads((Path(__file__).parent / 'aiopslab/multi_agent/analysis_ground_truth.json').read_text())
+DEFAULT_CLASSIFICATION = 'system_layer'
 
 
 def _slug(text: str) -> str:
@@ -214,12 +215,9 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
     trace = Trace(folder)
     original_create = trace.wrap_client(client, provider)
     llm_call = make_llm_call(client, model, folder)
-    # The pool file lives in the memory directory; without memory every incident starts from the catalog.
-    # If classification is specified, load that predefined scheme instead.
-    if classification:
-        pool = load_expert_pool(classification=classification)
-    else:
-        pool = load_expert_pool(pool_path if pool_path and pool_path.exists() else None)
+    # Each incident starts from the selected catalog, regardless of saved expert pools.
+    classification = classification or DEFAULT_CLASSIFICATION
+    pool = load_expert_pool(classification=classification)
     orch = Orchestrator(results_dir=folder)
     orch.register_agent(None, name='multi-agent-rca')
     # Taken before deployment: experts treat events/logs earlier than this as history.
@@ -241,7 +239,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                                                  'team_mode': team_mode, 'calibration': calibrate,
                                                  'stop_rule': stop_rule, 'tau': tau if stop_rule == 'threshold' else None,
                                                  'shared_memory': memory is not None,
-                                                 'classification': classification or 'default'})
+                                                 'classification': classification})
         orch.session.start()
 
         now = datetime.now(timezone.utc).isoformat()
@@ -365,8 +363,8 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
     # Without memory: nothing is read from or written to the memory directory, including the expert pool.
     memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory') if use_memory else None
     pool_path = memory.path / 'expert_pool.yaml' if memory else None
-    scheme = classification or 'system_layer'
-    output_root = RESULTS_DIR / 'diagnosis_runs' / scheme / datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
+    classification = classification or DEFAULT_CLASSIFICATION
+    output_root = RESULTS_DIR / 'diagnosis_runs' / classification / datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
     output_root.mkdir(parents=True, exist_ok=True)
     rows = []
     async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=1) as client:
@@ -391,7 +389,7 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                                  'shared_memory': use_memory,
                                                                  'recruit_targeted': recruit_targeted,
                                                                  'share_evidence': share_evidence,
-                                                                 'classification': classification or 'default'})
+                                                                 'classification': classification})
     print(f'\nDone: {summary["completed"]}/{summary["problems"]} completed, '
           f'success_rate={summary["success_rate"]} → {output_root}', flush=True)
 
@@ -427,6 +425,7 @@ if __name__ == '__main__':
                         help='run without shared memory: no history for team selection, calibration or Δ̂ '
                              '(cold-start priors), no recorded incidents, no persisted expert pool')
     parser.add_argument('--classification', choices=['system_layer', 'fault_type', 'observability'],
+                        default=DEFAULT_CLASSIFICATION,
                         help='expert classification scheme: system_layer (default), fault_type, or observability')
     args = parser.parse_args()
     if not args.memory and args.memory_path:
