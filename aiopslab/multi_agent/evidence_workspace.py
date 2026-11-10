@@ -355,8 +355,44 @@ def _resolve_aliases(response, back):
     return json.dumps(data, ensure_ascii=False)
 
 
+_ASSESS_SYSTEM = (
+    '你是 evidence workspace 的共享证据评估器。只依据这次事故快照的共享观测，重新评估每个候选。'
+    '不要推测或平均专家置信度，不按报告人数计票；同一事实的重复引用不增加独立证据强度。'
+    '所有候选都要保留，逐候选评估，不生成竞争对分组，不输出诊断状态。'
+    'ID 使用输入中的短 ID（C1、E1、GAP1 等），逐字复用，不自行编号；每个候选必须恰好评估一次。'
+    'expert_supports / expert_contradicts 只是专家提出的支持或矛盾判断，可以重新判断；可以引用其他候选的共享证据，原始观测不能改写。'
+    '先检查 gaps 是否已被共享观测满足，再基于支持证据、反驳证据和仍未关闭的缺口给 confidence（0到1）。'
+    '关闭缺口必须引用能实际满足所需信息的证据 ID（不能为空），并简短说明匹配关系；部分信息不足时保留整个缺口，不确定就不关闭。'
+    '查询能执行、某对象存在、已有报错或副本为零，不等于已经知道修改来源、操作者或全部时间顺序；不要据此关闭归因缺口。'
+    '缺少可执行缺口不代表证据充分，仍应按证据不足降低置信度。来源、对象、字段和时间必须对应。'
+    '不添加新候选、证据、工具查询或新缺口。confidence 可升可降，不强制所有候选相加等于1。'
+    '每个候选只引用最关键的 1 到 3 条观测，reason 一句话。直接给出判断，不要逐条复述输入。'
+    '只返回以下 JSON：\n'
+    '{"closed_gaps":[{"gap_id":"GAP1","evidence_ids":["E1"],"reason":"这些观测为何满足缺口"}],'
+    '"candidates":[{"candidate_id":"C1","confidence":0.0,"supporting_evidence_ids":[],"contradicting_evidence_ids":[],"reason":"一句话依据"}]}'
+)
+
+_ASSESS_MAX_RETRIES = 2
+
+
+def _missing_candidate_ids(response_text, back, expected_cids):
+    """Return alias IDs of candidates absent from the LLM response (for retry hints)."""
+    try:
+        data = json.loads(response_text)
+        returned = {back.get(item.get('candidate_id', ''), item.get('candidate_id', ''))
+                    for item in (data.get('candidates') or [])}
+        back_inv = {v: k for k, v in back.items()}
+        return [back_inv.get(cid, cid) for cid in expected_cids if cid not in returned]
+    except Exception:
+        return []
+
+
 async def assess_workspace(expert_outputs, llm_call):
-    """Rebuild from expert JSON, then call await llm_call(messages) -> JSON text exactly once.
+    """Rebuild from expert JSON, then call await llm_call(messages) -> JSON text.
+
+    Retries up to _ASSESS_MAX_RETRIES times when the LLM omits candidates from its response.
+    On each retry the missing candidate aliases are injected into the conversation so the model
+    can append them without re-scoring the ones it already returned.
 
     The callable owns provider/client configuration and logging. Original votes are retained for
     audit but are deliberately omitted from the assessment prompt. No tool is executed here.
@@ -368,28 +404,43 @@ async def assess_workspace(expert_outputs, llm_call):
         return workspace
     workspace = close_low_impact_gaps(workspace, _top2_ids(workspace, _vote_score(workspace)), 'votes')
     payload, back = _compact_payload(workspace)
-    messages = [{'role': 'system', 'content':
-        '你是 evidence workspace 的共享证据评估器。只依据这次事故快照的共享观测，重新评估每个候选。'
-        '不要推测或平均专家置信度，不按报告人数计票；同一事实的重复引用不增加独立证据强度。'
-        '所有候选都要保留，逐候选评估，不生成竞争对分组，不输出诊断状态。'
-        'ID 使用输入中的短 ID（C1、E1、GAP1 等），逐字复用，不自行编号；每个候选必须恰好评估一次。'
-        'expert_supports / expert_contradicts 只是专家提出的支持或矛盾判断，可以重新判断；可以引用其他候选的共享证据，原始观测不能改写。'
-        '先检查 gaps 是否已被共享观测满足，再基于支持证据、反驳证据和仍未关闭的缺口给 confidence（0到1）。'
-        '关闭缺口必须引用能实际满足所需信息的证据 ID（不能为空），并简短说明匹配关系；部分信息不足时保留整个缺口，不确定就不关闭。'
-        '查询能执行、某对象存在、已有报错或副本为零，不等于已经知道修改来源、操作者或全部时间顺序；不要据此关闭归因缺口。'
-        '缺少可执行缺口不代表证据充分，仍应按证据不足降低置信度。来源、对象、字段和时间必须对应。'
-        '不添加新候选、证据、工具查询或新缺口。confidence 可升可降，不强制所有候选相加等于1。'
-        '每个候选只引用最关键的 1 到 3 条观测，reason 一句话。直接给出判断，不要逐条复述输入。'
-        '只返回以下 JSON：\n'
-        '{"closed_gaps":[{"gap_id":"GAP1","evidence_ids":["E1"],"reason":"这些观测为何满足缺口"}],'
-        '"candidates":[{"candidate_id":"C1","confidence":0.0,"supporting_evidence_ids":[],"contradicting_evidence_ids":[],"reason":"一句话依据"}]}'},
-        {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}]
-    response = await llm_call(messages)
-    assessed = _apply_assessment(workspace, _resolve_aliases(response, back))
-    scores = {cid: node['confidence'] for cid, node in assessed['candidates'].items()}
-    result = close_low_impact_gaps(assessed, _top2_ids(assessed, scores.get), 'assessment')
-    result['assessment']['aliases'] = back
-    return result
+    expected_cids = list(workspace['candidates'])
+
+    messages = [
+        {'role': 'system', 'content': _ASSESS_SYSTEM},
+        {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False, separators=(',', ':'))},
+    ]
+
+    last_exc = None
+    last_response = None
+    for attempt in range(1 + _ASSESS_MAX_RETRIES):
+        response = await llm_call(messages, name=f'workspace_assessment_attempt{attempt + 1}')
+        last_response = response
+        try:
+            assessed = _apply_assessment(workspace, _resolve_aliases(response, back))
+            scores = {cid: node['confidence'] for cid, node in assessed['candidates'].items()}
+            result = close_low_impact_gaps(assessed, _top2_ids(assessed, scores.get), 'assessment')
+            result['assessment']['aliases'] = back
+            result['assessment']['attempts'] = attempt + 1
+            return result
+        except ValueError as exc:
+            last_exc = exc
+            if attempt >= _ASSESS_MAX_RETRIES:
+                break
+            # Build a targeted retry: tell the model exactly which aliases it missed.
+            missing = _missing_candidate_ids(response, back, expected_cids)
+            hint = (f'上一次回复遗漏了以下候选，请补全它们的评估（其余候选无需重复）：{missing}。'
+                    '仍然只返回完整的 JSON，包含所有候选。') if missing else \
+                   f'上一次回复校验失败：{exc}。请重新返回包含所有候选的完整 JSON。'
+            print(f'[assess_workspace] attempt {attempt + 1} failed ({exc}); retrying with hint.', flush=True)
+            messages = messages + [
+                {'role': 'assistant', 'content': last_response},
+                {'role': 'user', 'content': hint},
+            ]
+
+    # All retries exhausted — surface the error so run_round can handle it.
+    workspace['assessment_error'] = {'type': type(last_exc).__name__, 'message': str(last_exc)}
+    return workspace
 
 
 def _apply_assessment(workspace, response):

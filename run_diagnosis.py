@@ -166,7 +166,9 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
 
     current_stage.set(f'round{n}_workspace_assessment')
     try:
-        workspace = await assess_workspace(expert_outputs, lambda m: llm_call(m, f'round{n}_workspace_assessment'))
+        workspace = await assess_workspace(
+            expert_outputs,
+            lambda m, name=f'round{n}_workspace_assessment': llm_call(m, name))
     except Exception as exc:
         workspace['assessment_error'] = {'type': type(exc).__name__, 'message': str(exc)}
     save('workspace_after_assessment.json', workspace)
