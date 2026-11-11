@@ -40,7 +40,8 @@ from aiopslab.multi_agent.experts import TeamConfig, load_expert_pool
 from aiopslab.multi_agent.run_result import RoundResult
 from aiopslab.multi_agent.service_metadata import collect_service_metadata
 from aiopslab.multi_agent.shared_memory import SharedMemory, calibrate_workspace, external_confirmation
-from aiopslab.multi_agent.stop_adjust import STOP_RULES, TAU, StopAdjustInput, assess_stop_adjust
+from aiopslab.multi_agent.stop_adjust import (STOP_RULES, TAU, EPSILON, LAMBDA, LOW_GAIN_ROUNDS,
+                                              StopAdjustInput, assess_stop_adjust)
 from aiopslab.multi_agent.team_selection import select_initial_team
 from aiopslab.multi_agent.trace import (Trace, current_stage, candidates_table, gaps_list,
                                         expert_output_summary, tool_results_summary)
@@ -117,7 +118,7 @@ def ground_truth_for(problem_id: str, namespace: str) -> dict:
 
 async def run_round(n, team, *, client, model, orch, namespace, started, memory, context, experiences,
                     incident_id, folder, trace, llm_call, max_steps=8, calibrate=True, share_evidence=False,
-                    previous_workspace=None) -> RoundResult:
+                    previous_workspace=None, focus_gap=None) -> RoundResult:
     def save(name, value):
         _dump(folder / f'round{n}_{name}', value)
 
@@ -126,14 +127,22 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
     round_started = datetime.now(timezone.utc).isoformat()
     round_id = f'{incident_id}/round{n}'
     services = collect_services(orch, namespace, memory, context, round_started)
+    # Assign responsibility once; the owner chooses the actual read-only queries.
+    focus_owner = None
+    if focus_gap and team.ids:
+        focus_owner = next((p.get('agent_id') for p in focus_gap.get('proposals', [])
+                            if p.get('agent_id') in team.ids), team.ids[0])
     save('metadata.json', {'round_id': round_id, 'started_at': round_started, 'context': context,
-                           'team': team.ids, 'services': services})
+                           'team': team.ids, 'services': services,
+                           'focus_gap': focus_gap, 'focus_owner': focus_owner})
     current_stage.set(f'round{n}')
     trace.section(f'round{n}', 'Round start', None,
-                  {'team': team.ids, 'experiences': [e['round_id'] for e in experiences]})
+                  {'team': team.ids, 'experiences': [e['round_id'] for e in experiences],
+                   'focus_owner': focus_owner, 'focus_gap': focus_gap})
 
     agents = [ExpertAgent(role, client, model, namespace, started,
-                          previous_workspace=previous_workspace if share_evidence else None)
+                          previous_workspace=previous_workspace if share_evidence else None,
+                          focus_gap=focus_gap if role.id == focus_owner else None)
               for role in team.roles]
     task = (f'诊断命名空间 {namespace} 中的 {context["application_name"]} 服务异常。'
             f'本次实验部署于 {started.isoformat()} 开始，注意区分之前的历史事件。'
@@ -239,7 +248,11 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                                                  'team_mode': team_mode, 'calibration': calibrate,
                                                  'stop_rule': stop_rule, 'tau': tau if stop_rule == 'threshold' else None,
                                                  'shared_memory': memory is not None,
-                                                 'classification': classification})
+                                                 'classification': classification,
+                                                 'delta_policy': ({'version': 'current_gap_stable_low_gain_v1',
+                                                                   'epsilon': EPSILON, 'lambda': LAMBDA,
+                                                                   'low_gain_rounds': LOW_GAIN_ROUNDS}
+                                                                  if stop_rule == 'delta' else None)})
         orch.session.start()
 
         now = datetime.now(timezone.utc).isoformat()
@@ -271,7 +284,8 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                                      started=started, memory=memory, context=llm_context, experiences=experiences,
                                      incident_id=incident_id, folder=folder, trace=trace, llm_call=llm_call,
                                      calibrate=calibrate, share_evidence=share_evidence,
-                                     previous_workspace=prev.workspace if prev and share_evidence else None)
+                                     previous_workspace=prev.workspace if prev and share_evidence else None,
+                                     focus_gap=decisions[-1].next_gap if decisions else None)
             rounds.append(result)
             prev = rounds[-2] if len(rounds) > 1 else None
             current_stage.set(f'stop_adjust_round{n}')
@@ -280,9 +294,11 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                                 pool=pool, experiences=experiences, errors=result.errors,
                                 adjust_team=team_mode == 'dynamic', stop_rule=stop_rule, tau=tau,
                                 recruit_targeted=recruit_targeted,
-                                llm_client=client, llm_model=model,
-                                p_cal_prev=prev.top1['confidence'] if prev and prev.scored else None),
-                llm_call=lambda m: llm_call(m, f'stop_adjust_round{n}'))
+                                previous_top1=prev.top1 if prev and prev.scored else None,
+                                low_gain_streak_prev=(decisions[-1].delta_detail.get('low_gain_streak', 0)
+                                                      if decisions else 0)),
+                llm_call=lambda m: llm_call(m, f'stop_adjust_round{n}'),
+                gain_llm_call=lambda m: llm_call(m, f'gap_gain_round{n}', max_tokens=4096))
             decisions.append(decision)
             _dump(folder / f'stop_adjust_round{n}.json', {
                 'action': decision.action, 'forced': decision.forced, 'delta_hat': decision.delta_hat,
@@ -291,11 +307,13 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                 'actions': [{'op': a.op, 'role_id': a.role_id, 'source': a.source, 'gap_id': a.gap_id,
                              'reason': a.reason, 'description': a.role.description if a.role else None}
                             for a in decision.adjust_actions],
-                'next_team': decision.next_team.ids if decision.next_team else None})
+                'next_team': decision.next_team.ids if decision.next_team else None,
+                'next_gap': decision.next_gap})
             trace.section(f'stop_adjust_round{n}', 'Stop/Adjust decision', decision.reasoning,
                           {'action': decision.action, 'forced': decision.forced, 'delta_hat': decision.delta_hat,
                            'delta_detail': decision.delta_detail, 'gaps': decision.gaps,
-                           'next_team': decision.next_team.ids if decision.next_team else None})
+                           'next_team': decision.next_team.ids if decision.next_team else None,
+                           'next_gap': decision.next_gap})
             print(f'Stop/Adjust after round {n}: {decision.reasoning}', flush=True)
             if decision.action != 'adjust':
                 break
@@ -467,7 +485,7 @@ if __name__ == '__main__':
                         help='skip shared-memory confidence calibration; the assessed confidence is final '
                              '(memory is still used for team selection, Stop/Adjust and recording)')
     parser.add_argument('--stop', dest='stop_rule', choices=STOP_RULES, default='delta',
-                        help='delta: stop when marginal gain Δ̂ < ε (default); '
+                        help='delta: stop after two low-gain rounds with the same top-1 (default); '
                              'threshold: stop when top-1 confidence ≥ --tau')
     parser.add_argument('--tau', type=float, default=TAU,
                         help=f'top-1 confidence threshold for --stop threshold (default {TAU})')

@@ -1,80 +1,69 @@
-"""Test gap closure probability estimation from SharedMemory."""
-
+"""Current-gap estimates use diagnostic state, never residual-gap closure rates."""
 import asyncio
+import json
+from unittest.mock import AsyncMock
+
+import pytest
 
 from aiopslab.multi_agent.stop_adjust import _estimate_gap_stats
-from aiopslab.multi_agent.tools import query_spec
 
 
-def test_gap_closure_with_matching_evidence():
-    """When historical gaps were closed by observed evidence, P_close should be high."""
-    g_star = {'missing_observation': 'profile Pod 内容器的实际就绪状态与端口/探针配置'}
-    experiences = [{
-        'gaps': [
-            {'missing_observation': 'profile Pod 容器就绪状态', 'args': []},
-            {'missing_observation': 'profile Pod 的端口配置', 'args': []},
-        ],
-        'observed_evidence': {
-            'e1': {'source_ref': {'query': query_spec(['get', 'pod', 'profile', '-o', 'yaml'])},
-                   'value': 'ready: true'},
-            'e2': {'source_ref': {'query': query_spec(['describe', 'pod', 'profile'])},
-                   'value': 'Port: 8080/TCP'},
-        }
-    }]
-    p_close, delta_p = asyncio.run(_estimate_gap_stats(g_star, experiences))
-    # Both gaps closed (profile Pod appeared in queries): 2/2 = 1.0, clamped to 0.9
-    assert p_close == 0.9 and delta_p == 0.15
+def test_current_gap_changes_estimate_even_with_identical_history():
+    async def estimate(messages):
+        payload = json.loads(messages[1]['content'])
+        easy = payload['gap']['missing_observation'] == 'current port'
+        return json.dumps({'p_close': 0.9 if easy else 0.1, 'delta_p': 0.2,
+                           'reason': 'Live Service port is available; historical source code is not'})
+    call = AsyncMock(side_effect=estimate)
+    history = [{'gaps': [], 'observed_evidence': {}}]
+    results = [asyncio.run(_estimate_gap_stats({'missing_observation': gap}, history,
+                                               workspace={}, llm_call=call))
+               for gap in ['current port', 'historical source code']]
+    assert [r['p_close'] for r in results] == [0.9, 0.1]
+    assert all(r['method'] == 'llm_estimate' and not r['prior_used'] for r in results)
 
 
-def test_gap_closure_with_no_matching_evidence():
-    """When gaps were not closed, P_close should be low."""
-    g_star = {'missing_observation': 'Node资源压力指标'}
-    experiences = [{
-        'gaps': [
-            {'missing_observation': 'Node 内存使用率', 'args': []},
-            {'missing_observation': 'Node CPU 调度延迟', 'args': []},
-        ],
-        'observed_evidence': {
-            'e1': {'source_ref': {'query': query_spec(['get', 'pod', '-A'])},
-                   'value': 'profile 1/1 Running'},
-        }
-    }]
-    p_close, delta_p = asyncio.run(_estimate_gap_stats(g_star, experiences))
-    # No evidence matched the gap terms: 0/2 = 0.0, clamped to 0.1
-    assert p_close == 0.1 and delta_p == 0.15
+def test_estimator_receives_competing_candidates_and_evidence_without_history_labels():
+    call = AsyncMock(return_value='{"p_close":0.6,"delta_p":0.2,"reason":"Query distinguishes causes"}')
+    ws = {'candidates': {'c': {'id': 'c', 'component': {'name': 'svc'},
+                             'system_level': 'Application', 'fault_type': 'Misconfiguration',
+                             'confidence': 0.7}},
+          'evidence': {'e': {'kind': 'observed', 'value': 'port: 27017'},
+                       'r': {'kind': 'required', 'value': 'not yet observed'}}}
+    history = [{'ground_truth': {'fault_type': 'SECRET_LABEL'},
+                'observed_evidence': {'h': {'value': 'historical observation'}}}]
+    gap = {'candidate_id': 'c', 'missing_observation': 'effective port', 'args': ['get', 'svc', 'svc']}
+    asyncio.run(_estimate_gap_stats(gap, history, workspace=ws, llm_call=call))
+    payload = json.loads(call.call_args.args[0][1]['content'])
+    assert payload['gap'] == gap
+    assert payload['candidates'][0]['id'] == 'c'
+    assert payload['observations'][0]['value'] == 'port: 27017'
+    assert 'SECRET_LABEL' not in json.dumps(payload)
+    assert 'not yet observed' not in json.dumps(payload)
 
 
-def test_gap_closure_partial_match():
-    """Partial closure should give intermediate P_close."""
-    g_star = {'missing_observation': 'Deployment副本数变化历史'}
-    experiences = [{
-        'gaps': [
-            {'missing_observation': 'Deployment 副本数历史', 'args': []},
-            {'missing_observation': 'HorizontalPodAutoscaler 扩缩容状态', 'args': []},
-            {'missing_observation': 'Service endpoints 状态', 'args': []},
-        ],
-        'observed_evidence': {
-            'e1': {'source_ref': {'query': query_spec(['get', 'deployment', '-o', 'wide'])},
-                   'value': 'profile 2/2'},
-            'e2': {'source_ref': {'query': query_spec(['get', 'hpa'])},
-                   'value': 'profile 2 replicas'},
-        }
-    }]
-    p_close, delta_p = asyncio.run(_estimate_gap_stats(g_star, experiences))
-    # 2 out of 3 gaps closed: 2/3 = 0.67
-    assert 0.6 < p_close < 0.7 and delta_p == 0.15
+@pytest.mark.parametrize('response', [
+    'not JSON', '{}', '[]',
+    '{"p_close":true,"delta_p":0.2,"reason":"invalid"}',
+    '{"p_close":NaN,"delta_p":0.2,"reason":"invalid"}',
+    '{"p_close":0.5,"delta_p":-1,"reason":"invalid"}',
+    '{"p_close":0.5,"delta_p":0.2,"reason":""}',
+])
+def test_invalid_estimate_uses_audited_uncertain_prior(response):
+    result = asyncio.run(_estimate_gap_stats({}, [], workspace={},
+                                            llm_call=AsyncMock(return_value=response)))
+    assert result['p_close'] == 0.4 and result['delta_p'] == 0.15
+    assert result['method'] == 'prior' and result['prior_used']
+    assert result['error']
 
 
-def test_gap_closure_no_gaps_in_history():
-    """When no gaps recorded in history, use prior."""
-    g_star = {'missing_observation': 'some observation'}
-    experiences = [{'gaps': [], 'observed_evidence': {}}]
-    p_close, delta_p = asyncio.run(_estimate_gap_stats(g_star, experiences))
-    assert p_close == 0.40 and delta_p == 0.15  # cold-start prior
+def test_model_failure_is_not_treated_as_zero_expected_gain():
+    result = asyncio.run(_estimate_gap_stats({}, [], workspace={},
+                                            llm_call=AsyncMock(side_effect=RuntimeError('offline'))))
+    assert result['p_close'] * result['delta_p'] == pytest.approx(0.06)
+    assert result['error']['message'] == 'offline'
 
 
-def test_gap_closure_no_experiences():
-    """When no historical experiences, use prior."""
-    g_star = {'missing_observation': 'some observation'}
-    p_close, delta_p = asyncio.run(_estimate_gap_stats(g_star, []))
-    assert p_close == 0.40 and delta_p == 0.15  # cold-start prior
+def test_no_model_uses_explicit_prior():
+    result = asyncio.run(_estimate_gap_stats({}, [], workspace={}))
+    assert result['method'] == 'prior' and result['prior_used']

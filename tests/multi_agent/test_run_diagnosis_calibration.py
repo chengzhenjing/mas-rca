@@ -53,3 +53,87 @@ def test_run_round_classifies_output_validation_separately_from_execution(monkey
     })
     assert result.errors['app_service']['stage'] == 'output_validation'
     assert result.errors['db_middleware']['stage'] == 'execution'
+
+
+@pytest.mark.parametrize('proposer, expected_owner', [('db_middleware', 'db_middleware'),
+                                                    ('removed_role', 'app_service')])
+def test_run_round_assigns_gap_to_one_owner_without_forcing_query(monkeypatch, tmp_path, proposer, expected_owner):
+    import json
+    from aiopslab.multi_agent.experts import ExpertRole, TeamConfig
+    team = TeamConfig.from_roles([ExpertRole('app_service', 'app'), ExpertRole('db_middleware', 'db')])
+    gap = {'id': 'g1', 'missing_observation': 'effective database port',
+           'args': ['get', 'svc', 'mongodb'], 'proposals': [{'agent_id': proposer}]}
+    agents = []
+
+    def make_agent(role, *args, **kwargs):
+        agent = SimpleNamespace(role=role, tool_results={}, gap_checks=[], **kwargs)
+        agents.append(agent)
+        return agent
+
+    monkeypatch.setattr(run_diagnosis, 'ExpertAgent', make_agent)
+    monkeypatch.setattr(run_diagnosis, 'diagnose_team', AsyncMock(return_value={}))
+    monkeypatch.setattr(run_diagnosis, 'collect_services', lambda *a, **k: {})
+    monkeypatch.setattr(run_diagnosis, 'assess_workspace', AsyncMock(return_value=ASSESSED))
+    asyncio.run(run_diagnosis.run_round(
+        2, team, client=None, model='m', orch=None, namespace='ns', memory=None,
+        started=datetime(2026, 1, 1, tzinfo=timezone.utc), context={'application_name': 'app'},
+        experiences=[], incident_id='i', folder=tmp_path,
+        trace=SimpleNamespace(section=lambda *a, **k: None), llm_call=None,
+        calibrate=False, share_evidence=False, focus_gap=gap))
+    owners = [a for a in agents if a.focus_gap]
+    assert [a.role.id for a in owners] == [expected_owner]
+    assert owners[0].focus_gap == gap
+    assert all(a.previous_workspace is None for a in agents)
+    metadata = json.loads((tmp_path / 'round2_metadata.json').read_text())
+    assert metadata['focus_owner'] == expected_owner
+    assert metadata['focus_gap'] == gap
+
+
+def test_problem_loop_carries_low_gain_streak_and_gap_to_next_round(monkeypatch, tmp_path):
+    import copy
+    import json
+    from unittest.mock import MagicMock
+    from aiopslab.multi_agent.run_result import RoundResult
+
+    client = MagicMock()
+    trace = SimpleNamespace(usage=[], section=lambda *a, **k: None,
+                            wrap_client=lambda *a: client.chat.completions.create)
+    problem = MagicMock(namespace='ns')
+    problem.app.name = 'test-app'
+    problem.eval.return_value = {'success': True, 'system_level_correct': True,
+                                 'fault_type_correct': True, 'TTA': 1}
+    session = MagicMock(problem=problem)
+    orch = SimpleNamespace(session=session, init_problem=lambda *a: None, register_agent=lambda *a, **k: None)
+    model_call = AsyncMock(return_value='{"p_close":0.1,"delta_p":0.15,"reason":"Low remaining gain"}')
+    monkeypatch.setattr(run_diagnosis, 'Trace', lambda *a: trace)
+    monkeypatch.setattr(run_diagnosis, 'Orchestrator', lambda **k: orch)
+    monkeypatch.setattr(run_diagnosis, 'make_llm_call', lambda *a: model_call)
+    monkeypatch.setattr(run_diagnosis, 'ground_truth_for', lambda *a: {
+        'component': None, 'system_level': 'Virtualization', 'fault_type': 'Operation Error'})
+    monkeypatch.setattr(run_diagnosis, 'collect_services', lambda *a: {})
+    monkeypatch.setattr(run_diagnosis.run_result, 'write_result_md', lambda *a: None)
+    calls = []
+
+    async def round_result(n, team, **kwargs):
+        calls.append(kwargs)
+        ws = copy.deepcopy(ASSESSED)
+        ws['gaps'] = [{'id': 'g1', 'candidate_id': 'c', 'missing_observation': 'who scaled',
+                       'args': ['get', 'deploy', 'svc'], 'proposals': [{'agent_id': 'k8s_control_plane'}]}]
+        return RoundResult(n, team, ws)
+
+    monkeypatch.setattr(run_diagnosis, 'run_round', round_result)
+    folder = tmp_path / 'Full' / 'case' / 'repeat1'
+    results = asyncio.run(run_diagnosis.run_problem(
+        'case', client=client, provider='test', model='test', max_rounds=5, memory=None,
+        pool_path=None, folder=folder, team_mode='static', share_evidence=False))
+    assert results['rounds'] == 2
+    assert calls[0]['focus_gap'] is None
+    assert calls[1]['focus_gap']['id'] == 'g1'
+    assert calls[1]['previous_workspace'] is None
+    first = json.loads((folder / 'stop_adjust_round1.json').read_text())
+    last = json.loads((folder / 'stop_adjust_round2.json').read_text())
+    assert first['delta_detail']['low_gain_streak'] == 1
+    assert last['delta_detail']['low_gain_streak'] == 2
+    assert last['action'] == 'stop' and not last['forced']
+    assert model_call.await_count == 2
+    assert [call.args[1] for call in model_call.call_args_list] == ['gap_gain_round1', 'gap_gain_round2']

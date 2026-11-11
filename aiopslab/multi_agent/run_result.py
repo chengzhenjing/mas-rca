@@ -346,10 +346,15 @@ def write_result_md(folder: Path, results: dict) -> None:
                     ('新增专家', ', '.join(decision['added']) or None),
                     ('移除专家', ', '.join(decision['removed']) or None)]
             rows.extend((key, detail[key]) for key in
-                        ('epsilon', 'lambda', 'p_close', 'delta_p', 'expected_gain', 'actual_gain', 'tau')
+                        ('epsilon', 'lambda', 'p_close', 'delta_p', 'expected_gain', 'actual_gain',
+                         'same_top1', 'low_gain_streak', 'required_low_gain_rounds', 'tau')
                         if key in detail)
             if gap := detail.get('g_star'):
                 rows.append(('用于估计收益的缺口', gap['missing_observation']))
+            if estimate := detail.get('gain_estimate'):
+                rows.extend([('增益估计方式', estimate.get('method')),
+                             ('增益估计依据', estimate.get('reason')),
+                             ('使用先验', estimate.get('prior_used'))])
             if basis := detail.get('p_close_basis'):
                 rows.append(('使用先验（决策记录）', basis.get('prior_used')))
             lines.extend(_table(('项目', '值'), rows))

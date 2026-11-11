@@ -366,3 +366,19 @@ def test_get_events_is_filtered_before_becoming_model_evidence(monkeypatch):
     assert [event['message'] for event in filtered['items']] == ['new']
 
 
+
+
+def test_gap_owner_can_adapt_query_and_use_result_as_normal_evidence():
+    focus = {'missing_observation': 'current readiness',
+             'args': ['get', 'pods', 'old-pod'], 'compare_with': {'fault_type': 'Misconfiguration'}}
+    # The owner replaces a stale suggested Pod name with a live query.
+    create = AsyncMock(side_effect=[query(['get', 'pods']), response(output())])
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    agent = ExpertAgent(load_expert_pool().roles[0], client, 'test-model', NAMESPACE, STARTED,
+                        focus_gap=focus)
+    result = asyncio.run(agent.diagnose('task', max_steps=2))
+    system = create.call_args_list[0].kwargs['messages'][0]['content']
+    assert '本轮由你负责优先补齐的关键缺口' in system
+    assert 'current readiness' in system and '自主调整只读查询' in system
+    assert agent.tool_results[SOURCE]['source']['args'] == ['get', 'pods']
+    assert result[0].evidence[0]['source_id'] == SOURCE
