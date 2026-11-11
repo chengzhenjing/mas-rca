@@ -1,0 +1,107 @@
+Use case: infographic-diagram / precise-object-edit.
+Edit target: the attached English research method figure. Produce ONE polished revised figure using the original as the visual and structural basis. Keep its three-column organization, yellow expert cards, pale-blue processing panels, white background, rounded rectangular borders, bold serif titles, blue connectors, small robot icons, and candidate/evidence graph motif. Keep landscape proportions around 1.82:1 and make text crisp and large enough for a paper. Reflow spacing as needed; this is a substantive correction of the method, not a cosmetic relabel. All labels in English. Use ample whitespace and precise uncrossed arrows. No decorative extra graphics.
+
+Authoritative revised mechanism: experts submit local observations and hypotheses; a deduplicated shared Evidence Workspace is built; an evaluator re-assesses EVERY candidate from ALL shared observations, without voting or averaging expert scores; optional historical-memory calibration follows. The Stop/Adjust controller selects the highest-priority remaining gap and estimates marginal benefit of more diagnosis. Stop after TWO consecutive low-gain rounds with IDENTICAL top-1, or forcibly at round budget. Continuing adjusts roles around the SAME priority gap. Invalid/unscored/error workspace returns FAIL. Never imply stopping proves correctness.
+
+COLUMN 1 header: "1. Expert Outputs"
+Three yellow stacked cards, visually like the original:
+"Expert 1", "Expert 2", "Expert 3"
+Each has a small robot icon and exactly these two body lines:
+"Observations · Candidate hypotheses"
+"Evidence links · Gaps"
+All THREE cards have separate clean blue arrows into the central workspace graph. Label their shared incoming path "reports" once. DELETE every "vote: c1/c2/c3" label. Experts can each propose several candidates; do not visually assign one unique expert to one candidate.
+Bottom-left supporting yellow/white box title: "Input Validation"
+Body lines:
+"Observation provenance"
+"Gap query accessibility"
+Small subline: "Accessible query ≠ obtained evidence"
+Connect this supporting box to the workspace input, NOT just to Expert 3, and do not draw an Expert 3 → reliability box pipeline. Remove the old "Reliability Control", role-specific calibration, and stability waveform completely.
+
+COLUMN 2 header: "2. Shared Evidence Assessment"
+Top large white outlined rounded panel title: "Evidence Workspace"
+Subline under title: "Merge candidates · Deduplicate observations"
+Inside preserve a simple cause–evidence bipartite diagram: light-blue circular candidates C1, C2, C3 along the upper row; pale-green circular observations E1, E2, E3 below; two pale-yellow rectangular "Gap" nodes. Show blue solid SUPPORTS edges, red dashed CONTRADICTS edges, orange dashed MISSING edges with an unobtrusive legend "support", "contradiction", "missing evidence". All relationship arrows point from observation/gap towards candidate. Example E1 supports C1, E2 supports C1 and contradicts C2, E3 supports C3; one Gap linked to C2 and another Gap to C3. No halo, crosses, votes, winning symbol or candidate confidence on this unscored merge graph.
+Tiny line below graph: "Candidates: component · system level · fault type"
+
+Down arrow to second large pale-blue panel:
+Title: "Shared-evidence Reassessment"
+Three readable body lines:
+"Score every candidate from shared observations"
+"Re-evaluate support and contradiction"
+"Close gaps only with matching evidence"
+Small footer: "No vote aggregation · No expert-score averaging"
+Do NOT call these scores calibrated probabilities.
+Below the main panel, a slim side annotation or small white line:
+"Top-2 gap filtering: deprioritized ≠ evidence satisfied"
+It must be legible but subordinate.
+
+Down arrow to smaller pale-blue panel:
+Title: "Historical-memory Calibration"
+Subtitle: "(optional)"
+Body: "Revise scores using confirmed past incidents"
+This stage follows reassessment, never precedes it.
+
+Down arrow to bottom pale-blue state bar:
+Title: "Shared Diagnostic State"
+Body: "Candidates · Scores · Evidence refs · Open gaps"
+A clean blue arrow exits the bar to the right-hand controller.
+Remove the entire old "Per-candidate Interactions" panel including Stability Gating, Weighted Open Gaps, Gap Tolerance. Remove old "Unified Representation" fields confidence/gaps/tolerance.
+
+COLUMN 3 header: "3. Stop / Adjust Decision"
+Top slender white budget bar: "Round budget: R_max = 5"
+Large pale-blue controller panel below:
+Title: "Marginal-gain Estimation"
+Then in a compact separated row:
+"Priority gap g*"
+"Top-2 relevance · Comparison · Refutation"
+Then two side-by-side compact white or light-blue subboxes:
+Left title: "Expected gain"
+Formula: "e_r = P_close(g*) × δ(g*)"
+Small explanation: "Feasibility × expected improvement"
+Right title: "Observed score gain"
+Formula: "a_r = max(0, p_r − p_(r−1))"
+Small explanation: "Same top-1 and comparable scores"
+
+Below these show a clean three-row formula block, large and readable:
+"Δ̂_r = 0                         no open gaps"
+"Δ̂_r = λ a_r + (1 − λ)e_r       comparable rounds"
+"Δ̂_r = e_r                       otherwise"
+A small single line: "Defaults: λ = 0.5, ε = 0.05"
+These formulas show a heuristic/model estimate, not rigorous information gain. Do not draw the original confidence-versus-gap tolerance plot or any confidence stopping boundary.
+
+Below controller place three decision cards like original, with clear branch arrows from controller:
+1. Green marker, white card:
+"STOP — Low Gain"
+"Same top-1, Δ̂_r < ε for 2 consecutive rounds"
+2. Amber marker, white card:
+"STOP — Budget Limit"
+"r ≥ R_max · forced = true"
+A shared small output line near these first two cards:
+"Output top candidate + supporting evidence"
+3. Grey marker, light-grey card:
+"CONTINUE — Adjust Roles"
+"Add · Keep · Remove by gap needs and evidence contribution"
+Subline: "Assign g* for next-round verification"
+Keep this text within the card without tiny fonts.
+
+A separate small red outlined callout below or beside decision cards:
+"FAIL — Invalid Workspace"
+"Missing scores or assessment / calibration errors"
+Connect it by a dashed red branch from the incoming state to bypass gain estimation; it must not be a normal budget-stop outcome.
+
+BOTTOM LOOP: only the CONTINUE card feeds a thin outer feedback arrow running around the bottom of the whole figure and up the left edge into ALL THREE expert cards.
+Loop label centered: "Adjusted team · Priority gap g* · Previous-round evidence summary"
+The STOP and FAIL cards have NO feedback loop.
+Footnote at very bottom, unobtrusive but readable:
+"Stopping ends evidence collection; it does not establish root-cause correctness."
+
+Layout and correctness constraints:
+- Preserve the original visual style and recognizable three-column figure rather than inventing a new design.
+- Increase whitespace and canvas size if necessary to render the specified text legibly; no text overlaps or clipped panels.
+- Centre the main expert/workspace/controller flow in the upper part, optional memory/state below centre, decisions below right.
+- All central stages connected in this exact order: reports → workspace merge → shared-evidence reassessment → optional historical calibration → diagnostic state → controller.
+- Cross-round stability belongs to the low-gain streak and role-control logic, never a confidence discount or a gap tolerance function.
+- A single round with no gaps gives Δ̂=0 but does not by itself stop; keep the 2-round rule clear.
+- Do not add "confirmed", "tolerable gaps", "complete evidence", "calibrated confidence" axes, "role-specific calibration", confidence-threshold stop or "votes".
+- Do not duplicate text, misspell math symbols, or create dangling arrows.
+

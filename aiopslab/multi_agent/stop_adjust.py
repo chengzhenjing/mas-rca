@@ -37,7 +37,7 @@ from .tools import query_spec
 # Tuneable constants
 # ---------------------------------------------------------------------------
 
-EPSILON: float = 0.05      # stop threshold for Δ̂
+EPSILON: float = 0.175     # stop threshold for Δ̂
 TAU: float = 0.8           # top-1 confidence threshold for the stop_rule='threshold' baseline
 STOP_RULES = ('delta', 'threshold')
 LOW_GAIN_ROUNDS: int = 2   # consecutive low-gain rounds with an identical diagnosis
@@ -472,8 +472,14 @@ async def _recruit_by_llm(gaps, team, pool, budget, llm_call) -> list[AdjustActi
 # Prune logic
 # ---------------------------------------------------------------------------
 
-def _prune_actions(team: TeamConfig, workspace: dict, errors: dict[str, dict]) -> list[AdjustAction]:
-    """remove: no signals, or every voted candidate contradicted; keep: an observation still in the graph."""
+def _prune_actions(team: TeamConfig, workspace: dict, errors: dict[str, dict],
+                   round_num: int, max_rounds: int) -> list[AdjustAction]:
+    """remove: no signals, or every voted candidate contradicted; keep: an observation still in the graph.
+
+    Stability rules:
+    - Don't remove experts just because they failed execution (unless they produced nothing useful)
+    - In later rounds (>= max_rounds - 1), protect experts with high-quality observations
+    """
     reported: dict[str, set[str]] = {}
     for eid, node in workspace.get('evidence', {}).items():
         if node.get('kind') == 'observed':
@@ -493,18 +499,42 @@ def _prune_actions(team: TeamConfig, workspace: dict, errors: dict[str, dict]) -
         return cand.get('confidence') == 0 or (
             bool(assessment.get('contradicting_evidence_ids')) and not assessment.get('supporting_evidence_ids'))
 
+    # Threshold for "high-quality observations" - experts with this many referenced observations are protected
+    # Lowered to 3 based on real-world data (misconfig case: k8s_control_plane had 14 obs in round 2)
+    HIGH_QUALITY_THRESHOLD = 3
+    is_late_round = round_num >= max_rounds - 1
+
     actions = []
     for role in team.roles:
         signals = reported.get(role.id, set())
+        referenced_signals = signals & referenced
+        has_high_quality_obs = len(referenced_signals) >= HIGH_QUALITY_THRESHOLD
+
+        # Strategy 1: Don't remove just because of execution failure if expert has some signals
         if not signals:
-            why = f"执行失败：{errors[role.id].get('message', '')[:120]}" if role.id in errors else '未报告任何信号'
-            actions.append(AdjustAction('remove', role.id, why))
+            if role.id in errors:
+                # Execution failed AND no signals - still consider removing, but note it's execution failure
+                why = f"执行失败且未产生信号：{errors[role.id].get('message', '')[:120]}"
+                actions.append(AdjustAction('remove', role.id, why))
+            else:
+                # No execution error, just no signals
+                actions.append(AdjustAction('remove', role.id, '未报告任何信号'))
+
+        # Strategy 2: Protect experts with high-quality observations in late rounds
+        elif is_late_round and has_high_quality_obs:
+            actions.append(AdjustAction('keep', role.id,
+                f'后期保护：{len(referenced_signals)} 条高质量观测仍在证据图中'))
+
         elif voted.get(role.id) and all(contradicted(cid) for cid in voted[role.id]):
+            # Only remove if ALL candidates are contradicted
             actions.append(AdjustAction('remove', role.id, '其提出的所有候选均被反驳'))
-        elif signals & referenced:
-            actions.append(AdjustAction('keep', role.id, f'{len(signals & referenced)} 条观测仍在证据图中'))
+
+        elif referenced_signals:
+            actions.append(AdjustAction('keep', role.id, f'{len(referenced_signals)} 条观测仍在证据图中'))
+
         else:
             actions.append(AdjustAction('remove', role.id, '其观测均未被任何候选引用'))
+
     return actions
 
 
@@ -582,9 +612,21 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None, gain_llm_call=
                                   reasoning=f"{why}，继续下一轮；静态团队，不调整角色")
 
     pool = inp.pool or load_expert_pool()
-    prune = _prune_actions(inp.team, inp.workspace, inp.errors)
+    prune = _prune_actions(inp.team, inp.workspace, inp.errors, inp.round_num, inp.max_rounds)
     recruitment: dict = {'method': 'none'}
     recruits: list[AdjustAction] = []
+
+    # Strategy 3: Check answer stability before recruiting new experts
+    ranked = _sorted_candidates(inp.workspace)
+    top1 = ranked[0] if ranked else None
+    p_top1 = top1.get('confidence') if top1 else 0.0
+    same_top1 = (top1 is not None and inp.previous_top1 is not None
+                 and _candidate_identity(top1) == _candidate_identity(inp.previous_top1))
+
+    # Define "stable answer": same top-1 for 2+ rounds with reasonable confidence
+    answer_is_stable = same_top1 and p_top1 >= 0.70 and inp.round_num >= 2
+    is_late_round = inp.round_num >= inp.max_rounds - 1
+
     if gaps:
         recruitment = {'method': 'rules'}
         if llm_call is not None:
@@ -595,6 +637,34 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None, gain_llm_call=
                 recruitment = {'method': 'rules', 'llm_error': {'type': type(exc).__name__, 'message': str(exc)}}
         if recruitment['method'] == 'rules':
             recruits = _recruit_by_rules(gaps, inp.team, pool, MAX_NEW_ROLES)
+
+        # Strategy 3: Filter out brand-new experts when answer is stable or in late rounds
+        if answer_is_stable or is_late_round:
+            historical_experts = set()
+            # Track all experts ever in the team by checking current + removed
+            for role in inp.team.roles:
+                historical_experts.add(role.id)
+            # Could also track from workspace evidence, but current team is simpler
+
+            filtered_recruits = []
+            for recruit in recruits:
+                is_brand_new = recruit.role_id not in historical_experts
+                if is_brand_new:
+                    if answer_is_stable:
+                        recruitment.setdefault('filtered', []).append({
+                            'role_id': recruit.role_id,
+                            'reason': f'答案已稳定（{_label(top1)} p={p_top1:.2f}），拒绝引入全新专家'
+                        })
+                    elif is_late_round:
+                        recruitment.setdefault('filtered', []).append({
+                            'role_id': recruit.role_id,
+                            'reason': f'后期（轮{inp.round_num}/{inp.max_rounds}），拒绝引入全新专家'
+                        })
+                else:
+                    filtered_recruits.append(recruit)
+
+            recruits = filtered_recruits
+
     recruitment['added'] = [{'role_id': a.role_id, 'source': a.source, 'gap_id': a.gap_id} for a in recruits]
 
     actions = recruits + prune

@@ -89,7 +89,8 @@ def test_run_round_assigns_gap_to_one_owner_without_forcing_query(monkeypatch, t
     assert metadata['focus_gap'] == gap
 
 
-def test_problem_loop_carries_low_gain_streak_and_gap_to_next_round(monkeypatch, tmp_path):
+@pytest.mark.parametrize('epsilon,expected_rounds', [(0.05, 2), (0.0, 5)])
+def test_problem_loop_carries_low_gain_streak_and_gap_to_next_round(monkeypatch, tmp_path, epsilon, expected_rounds):
     import copy
     import json
     from unittest.mock import MagicMock
@@ -125,15 +126,18 @@ def test_problem_loop_carries_low_gain_streak_and_gap_to_next_round(monkeypatch,
     folder = tmp_path / 'Full' / 'case' / 'repeat1'
     results = asyncio.run(run_diagnosis.run_problem(
         'case', client=client, provider='test', model='test', max_rounds=5, memory=None,
-        pool_path=None, folder=folder, team_mode='static', share_evidence=False))
-    assert results['rounds'] == 2
+        pool_path=None, folder=folder, team_mode='static', share_evidence=False, epsilon=epsilon))
+    assert results['rounds'] == expected_rounds
     assert calls[0]['focus_gap'] is None
     assert calls[1]['focus_gap']['id'] == 'g1'
     assert calls[1]['previous_workspace'] is None
     first = json.loads((folder / 'stop_adjust_round1.json').read_text())
-    last = json.loads((folder / 'stop_adjust_round2.json').read_text())
-    assert first['delta_detail']['low_gain_streak'] == 1
-    assert last['delta_detail']['low_gain_streak'] == 2
-    assert last['action'] == 'stop' and not last['forced']
-    assert model_call.await_count == 2
-    assert [call.args[1] for call in model_call.call_args_list] == ['gap_gain_round1', 'gap_gain_round2']
+    last = json.loads((folder / f'stop_adjust_round{expected_rounds}.json').read_text())
+    assert first['delta_detail']['low_gain_streak'] == (1 if epsilon else 0)
+    assert last['delta_detail']['low_gain_streak'] == (2 if epsilon else 0)
+    assert last['action'] == 'stop' and last['forced'] == (epsilon == 0)
+    assert model_call.await_count == expected_rounds
+    assert [call.args[1] for call in model_call.call_args_list] == [
+        f'gap_gain_round{n}' for n in range(1, expected_rounds + 1)]
+    config = json.loads((folder / 'model_config.json').read_text())
+    assert config['delta_policy']['epsilon'] == epsilon

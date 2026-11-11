@@ -67,6 +67,8 @@ class Timings:
                 actor = args[0].role.id if name == 'expert_total' else self.actor.get()
                 token = self.actor.set(actor)
                 detail = {}
+                if name == 'incident_total':
+                    detail['problem_id'] = args[0] if args else kwargs['problem_id']
                 if name == 'round_total':
                     detail['stage'] = f"round{args[0] if args else kwargs['n']}"
                 if name == 'kubectl_read':
@@ -117,8 +119,11 @@ def install(timing):
     import run_diagnosis as runner
     from aiopslab.multi_agent import diagnosis, stop_adjust
     from aiopslab.service.apps.hotelres import HotelReservation
+    from aiopslab.service.apps.socialnet import SocialNetwork
     from aiopslab.service.telemetry.prometheus import Prometheus
     from aiopslab.orchestrator.problems.misconfig_app.misconfig_app_hotel_res import MisconfigAppHotelResBaseTask
+    from aiopslab.orchestrator.problems.auth_miss_mongodb.auth_miss_mongodb import MongoDBAuthMissingBaseTask
+    from aiopslab.orchestrator.problems.revoke_auth.revoke_auth import MongoDBRevokeAuthBaseTask
     for attr, name in [
         ('run_problem', 'incident_total'), ('run_round', 'round_total'),
         ('collect_services', 'service_metadata'), ('select_initial_team', 'team_selection'),
@@ -127,12 +132,14 @@ def install(timing):
     ]:
         timing.patch(runner, attr, name)
     timing.patch(runner.Orchestrator, 'init_problem', 'deployment_total')
-    for attr in ['delete', 'deploy', 'cleanup']:
-        timing.patch(HotelReservation, attr, 'application_' + attr)
+    for app in (HotelReservation, SocialNetwork):
+        for attr in ['delete', 'deploy', 'cleanup']:
+            timing.patch(app, attr, 'application_' + attr)
     for attr in ['deploy', 'teardown']:
         timing.patch(Prometheus, attr, 'prometheus_' + attr)
-    for attr in ['inject_fault', 'recover_fault', 'start_workload']:
-        timing.patch(MisconfigAppHotelResBaseTask, attr, attr)
+    for problem in (MisconfigAppHotelResBaseTask, MongoDBAuthMissingBaseTask, MongoDBRevokeAuthBaseTask):
+        for attr in ['inject_fault', 'recover_fault', 'start_workload']:
+            timing.patch(problem, attr, attr)
     timing.patch(diagnosis.ExpertAgent, 'diagnose', 'expert_total')
     timing.patch(diagnosis, '_read_kubectl', 'kubectl_read')
     timing.patch(diagnosis, 'check_gap', 'gap_access_probe')
@@ -152,31 +159,44 @@ def install(timing):
 
 
 def main():
+    from aiopslab.multi_agent.stop_adjust import EPSILON
+
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--problem', default='misconfig_app_hotel_res-analysis-1')
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument('--problem', help='one analysis case')
+    target.add_argument('--problems', help='comma-separated cases, run sequentially')
+    parser.add_argument('--epsilon', type=float, default=EPSILON)
+    parser.add_argument('--collect-all-rounds', action='store_true',
+                        help='use epsilon=0 to collect a full trajectory for stopping-rule replay')
     parser.add_argument('--output-root', type=Path)
     parser.add_argument('--memory-snapshot', type=Path, default=ROOT / 'memory_snapshots/baseline_v1_frozen')
     args = parser.parse_args()
+    problems = (args.problems.split(',') if args.problems else
+                [args.problem or 'misconfig_app_hotel_res-analysis-1'])
+    epsilon = 0.0 if args.collect_all_rounds else args.epsilon
+    if not 0 <= epsilon <= 1:
+        parser.error('--epsilon must be between 0 and 1')
     stamp = datetime.now(ZoneInfo('Asia/Shanghai')).strftime('%Y%m%d_%H%M%S')
     folder = (args.output_root or ROOT / 'aiopslab/data/results/profiled_full' / stamp).resolve()
     if folder.exists() and any(folder.iterdir()):
         parser.error('Use a new output directory to avoid mixing timings or overwriting results')
     timing = Timings(folder)
     (folder / 'run_manifest.json').write_text(json.dumps({
-        'problem': args.problem, 'condition': 'Full', 'provider': 'qwen', 'max_rounds': 5,
+        'problems': problems, 'condition': 'Full', 'provider': 'qwen', 'max_rounds': 5,
+        'epsilon': epsilon, 'collect_all_rounds': args.collect_all_rounds,
         'memory_snapshot': str(args.memory_snapshot.resolve()),
         'git_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-        'argv': sys.argv, 'timing_note': 'Instrumentation only; model/tool calls and policy unchanged',
+        'argv': sys.argv, 'timing_note': 'Instrumentation only; epsilon=0 disables early stopping when collecting trajectories',
     }, ensure_ascii=False, indent=2))
     print(f'PROFILE_OUTPUT={folder}', flush=True)
     runner = install(timing)
     try:
         with timing.span('experiment_total'):
             asyncio.run(runner.main(
-                'qwen', [args.problem], 5, None, team_mode='dynamic', calibrate=True,
+                'qwen', problems, 5, None, team_mode='dynamic', calibrate=True,
                 stop_rule='delta', use_memory=True, share_evidence=True,
                 classification='system_layer', output_root=folder, condition='Full', repeats=1,
-                memory_snapshot=str(args.memory_snapshot.resolve())))
+                memory_snapshot=str(args.memory_snapshot.resolve()), epsilon=epsilon))
     finally:
         timing.finish()
         print(f'TIMING_REPORT={folder / "timings.md"}', flush=True)

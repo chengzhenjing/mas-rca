@@ -222,7 +222,7 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
 
 async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, folder,
                       team_mode='dynamic', calibrate=True, stop_rule='delta', tau=TAU,
-                      share_evidence=True, classification=None):
+                      share_evidence=True, classification=None, epsilon=EPSILON):
     folder.mkdir(parents=True, exist_ok=True)
     trace = Trace(folder)
     original_create = trace.wrap_client(client, provider)
@@ -254,7 +254,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                                                  'shared_memory': memory is not None,
                                                  'classification': classification,
                                                  'delta_policy': ({'version': 'current_gap_stable_low_gain_v1',
-                                                                   'epsilon': EPSILON, 'lambda': LAMBDA,
+                                                                   'epsilon': epsilon, 'lambda': LAMBDA,
                                                                    'low_gain_rounds': LOW_GAIN_ROUNDS}
                                                                   if stop_rule == 'delta' else None)})
         orch.session.start()
@@ -295,7 +295,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
             current_stage.set(f'stop_adjust_round{n}')
             decision = await assess_stop_adjust(
                 StopAdjustInput(workspace=result.workspace, team=team, round_num=n, max_rounds=max_rounds,
-                                pool=pool, experiences=experiences, errors=result.errors,
+                                pool=pool, experiences=experiences, errors=result.errors, epsilon=epsilon,
                                 adjust_team=team_mode == 'dynamic', stop_rule=stop_rule, tau=tau,
                                 previous_top1=prev.top1 if prev and prev.scored else None,
                                 low_gain_streak_prev=(decisions[-1].delta_detail.get('low_gain_streak', 0)
@@ -334,7 +334,8 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                                           max_rounds=max_rounds)
         results = {**native, **extras, 'team_mode': team_mode, 'calibration': calibrate, 'stop_rule': stop_rule,
                    'shared_memory': memory is not None, 'recruit_targeted': False,
-                   'share_evidence': share_evidence, 'reasoning_policy': {'mode': 'provider_default'}}
+                   'share_evidence': share_evidence, 'epsilon': epsilon,
+                   'reasoning_policy': {'mode': 'provider_default'}}
 
         # External confirmation → shared memory, once per incident.
         memory_record = None
@@ -373,7 +374,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
 async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynamic', calibrate=True,
                stop_rule='delta', tau=TAU, use_memory=True, share_evidence=True,
-               classification=None, output_root=None, condition=None, repeats=1, memory_snapshot=None):
+               classification=None, output_root=None, condition=None, repeats=1, memory_snapshot=None, epsilon=EPSILON):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
     api_key, base_url, model = (settings[f'{prefix}_{k}'] for k in ('API_KEY', 'BASE_URL', 'MODEL'))
@@ -439,7 +440,7 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                 folder=folder, team_mode=team_mode,
                                                 calibrate=calibrate, stop_rule=stop_rule, tau=tau,
                                                 share_evidence=share_evidence,
-                                                classification=classification)
+                                                classification=classification, epsilon=epsilon)
                     rows.append(run_result.batch_row(pid, results, repeat=rep, condition=condition))
                 except Exception as exc:  # one broken problem must not stop the batch
                     print(f'{pid} rep{rep} FAILED: {type(exc).__name__}: {exc}', flush=True)
@@ -452,6 +453,7 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                                   'team_mode': team_mode,
                                                                   'calibration': calibrate,
                                                                   'stop_rule': stop_rule,
+                                                                  'epsilon': epsilon,
                                                                   'tau': tau if stop_rule == 'threshold' else None,
                                                                   'shared_memory': use_memory,
                                                                   'recruit_targeted': False,
@@ -485,6 +487,8 @@ if __name__ == '__main__':
     parser.add_argument('--stop', dest='stop_rule', choices=STOP_RULES, default='delta',
                         help='delta: stop after two low-gain rounds with the same top-1 (default); '
                              'threshold: stop when top-1 confidence ≥ --tau')
+    parser.add_argument('--epsilon', type=float, default=EPSILON,
+                        help='marginal-gain threshold for delta stopping (0 collects all rounds up to the budget)')
     parser.add_argument('--tau', type=float, default=TAU,
                         help=f'top-1 confidence threshold for --stop threshold (default {TAU})')
     parser.add_argument('--share-evidence', dest='share_evidence', action='store_true', default=True,
@@ -511,6 +515,8 @@ if __name__ == '__main__':
         parser.error('--memory-snapshot cannot be used with --no-memory')
     if args.memory_snapshot and args.memory_path:
         parser.error('--memory-snapshot and --memory-path are mutually exclusive')
+    if not 0 <= args.epsilon <= 1:
+        parser.error('--epsilon must be between 0 and 1')
     if not 0 <= args.tau <= 1:
         parser.error('--tau must be between 0 and 1')
     if args.repeats < 1:
@@ -524,4 +530,4 @@ if __name__ == '__main__':
     asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path, args.team, args.calibration,
                      args.stop_rule, args.tau, args.memory, args.share_evidence,
                      args.classification, output_root=output_root, condition=args.condition,
-                     repeats=args.repeats, memory_snapshot=args.memory_snapshot))
+                     repeats=args.repeats, memory_snapshot=args.memory_snapshot, epsilon=args.epsilon))
