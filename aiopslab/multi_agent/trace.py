@@ -149,7 +149,7 @@ class Trace:
         if seen > len(messages):
             seen = 0
         new = messages[seen:]
-        params = {k: kwargs[k] for k in ('model', 'temperature', 'max_tokens', 'tool_choice') if k in kwargs}
+        params = {k: kwargs[k] for k in ('model', 'temperature', 'max_tokens', 'max_completion_tokens', 'extra_body', 'tool_choice') if k in kwargs}
         params['tools'] = [t['function']['name'] for t in kwargs.get('tools') or []]
         text = f'## LLM call {n}\n\n_{_now()} · {seconds:.1f}s · {json.dumps(params, ensure_ascii=False)}_\n\n'
         if seen:
@@ -186,6 +186,8 @@ class Trace:
         self._append(stage, text)
         self._row(stage, f'LLM call {n}' + (' ✗' if error else ''), seconds, usage)
         self.usage.append({'stage': stage, 'seconds': seconds, 'error': error is not None,
+                           'generation_options': {k: params[k] for k in
+                                                  ('max_tokens', 'max_completion_tokens', 'extra_body') if k in params},
                            'prompt_tokens': (usage or {}).get('prompt_tokens') or 0,
                            'completion_tokens': (usage or {}).get('completion_tokens') or 0,
                            'reasoning_tokens': ((usage or {}).get('completion_tokens_details') or {})

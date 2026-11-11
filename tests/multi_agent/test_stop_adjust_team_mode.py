@@ -5,14 +5,14 @@ from aiopslab.multi_agent.stop_adjust import StopAdjustInput, assess_stop_adjust
 
 
 def workspace():
-    """Two competing hypotheses on one component (a G1 gap) and an open gap, so dynamic mode adjusts."""
+    """A concrete log gap can recruit an application expert from the pool."""
     comp = {'namespace': 'ns', 'kind': 'Deployment', 'name': 'svc'}
     cands = {cid: {'id': cid, 'component': comp, 'system_level': level, 'fault_type': 'Operation Error',
                    'confidence': conf, 'gap_ids': ['g1'] if cid == 'a' else [],
                    'assessment': {'supporting_evidence_ids': [], 'contradicting_evidence_ids': [], 'reason': 'x'}}
              for cid, level, conf in [('a', 'Virtualization', 0.5), ('b', 'Application', 0.4)]}
     return {'candidates': cands, 'evidence': {}, 'relations': [], 'votes': [],
-            'gaps': [{'id': 'g1', 'candidate_id': 'a', 'missing_observation': 'who scaled', 'args': [],
+            'gaps': [{'id': 'g1', 'candidate_id': 'a', 'missing_observation': 'application startup error', 'args': ['logs', 'svc'],
                       'compare_with': {'system_level': 'Application', 'fault_type': 'Operation Error'}}]}
 
 
@@ -20,7 +20,7 @@ def decide(adjust_team):
     pool = load_expert_pool()
     team = TeamConfig.from_roles(pool.roles[:2])
     inp = StopAdjustInput(workspace=workspace(), team=team, round_num=1, max_rounds=3, pool=pool,
-                          adjust_team=adjust_team, recruit_targeted=True)
+                          adjust_team=adjust_team)
     return team, asyncio.run(assess_stop_adjust(inp))
 
 

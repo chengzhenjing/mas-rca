@@ -29,7 +29,7 @@ class TeamConfig:
     @classmethod
     def default(cls, pool: ExpertPool | None = None) -> TeamConfig:
         """All roles of the given pool (default: the YAML catalog)."""
-        return cls(roles=(pool or load_expert_pool()).roles)
+        return cls(roles=tuple(r for r in (pool or load_expert_pool()).roles if r.kind == 'domain'))
 
     @classmethod
     def from_roles(cls, roles: Iterable[ExpertRole]) -> TeamConfig:

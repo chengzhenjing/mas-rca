@@ -13,10 +13,9 @@ Both rules fail on an unusable workspace.
   Same top-1: blend positive confidence gain and expected gain; otherwise use expected gain.
 
 ADJUST steps:
-  1. Detect G1 (same component, competing causes) and G3 (missing signal type).
-  2. Recruit ≤2 roles for those gaps (G1 first). A gap is covered either by a pool
-     role not yet in the team whose responsibility includes it, or by a new targeted
-     query role; new targeted roles are also added to the expert pool for later reuse.
+  1. Read and prioritize the workspace's open missing-observation gaps.
+  2. Recruit ≤2 existing pool domain roles whose responsibilities cover those gaps.
+     No gap categories or generated roles are used.
      The choice is made by an LLM when llm_call is given, otherwise by fixed rules.
   3. Prune: remove roles that reported no signals or whose every candidate is
      contradicted; keep roles with at least one observation still in the graph.
@@ -24,15 +23,14 @@ ADJUST steps:
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
-import json
 from dataclasses import dataclass, field
 from typing import Literal
 
 from .experts.pool import ExpertPool, ExpertRole, load_expert_pool
 from .experts.team import TeamConfig
+from .tools import query_spec
 
 
 # ---------------------------------------------------------------------------
@@ -49,36 +47,6 @@ MAX_NEW_ROLES: int = 2     # max roles recruited per ADJUST round
 # Cold-start priors (used when no relevant experiences exist)
 _PRIOR_P_CLOSE: float = 0.40
 _PRIOR_DELTA_P: float = 0.15
-
-# system_level of the top-1 candidate → signal types its diagnosis needs (G3)
-_REQUIRED_SIGNALS: dict[str, set[str]] = {
-    'Hardware':         {'node_state', 'node_metrics'},
-    'Operating System': {'node_state', 'node_metrics', 'system_logs'},
-    'Virtualization':   {'scale_state', 'replica_events'},
-    'Application':      {'app_logs', 'app_config'},
-}
-
-_SIGNAL_NAMES: dict[str, str] = {
-    'node_state':     'Node 状态',
-    'node_metrics':   'Node 资源指标',
-    'system_logs':    '系统组件日志',
-    'scale_state':    '副本数与控制器状态',
-    'replica_events': '副本/控制器事件',
-    'app_logs':       '应用日志',
-    'app_config':     '应用配置（ConfigMap/Secret/Service）',
-}
-
-# Rule fallback: which default-catalog role is responsible for a signal type
-_SIGNAL_OWNER: dict[str, str] = {
-    'node_state':     'infra_host',
-    'node_metrics':   'infra_host',
-    'system_logs':    'infra_host',
-    'scale_state':    'k8s_control_plane',
-    'replica_events': 'k8s_control_plane',
-    'app_logs':       'app_service',
-    'app_config':     'app_service',
-}
-
 
 # ---------------------------------------------------------------------------
 # Input / output dataclasses
@@ -99,7 +67,6 @@ class StopAdjustInput:
     errors           {role_id: error_info} for roles that failed completely this round.
     adjust_team      False keeps the team fixed on ADJUST (static-team ablation): no recruiting or pruning.
     stop_rule        'delta' (two low-gain rounds, same top-1) or 'threshold' (confidence ≥ tau).
-    recruit_targeted False disables targeted role generation; only recruit from existing pool roles.
     """
     workspace:        dict
     team:             TeamConfig
@@ -115,11 +82,15 @@ class StopAdjustInput:
     adjust_team:      bool                = True
     stop_rule:        str                 = 'delta'
     tau:              float               = TAU
-    recruit_targeted: bool                = False
 
     def __post_init__(self):
         if self.stop_rule not in STOP_RULES:
             raise ValueError(f'Unknown stop rule: {self.stop_rule!r}')
+        if any(role.kind != 'domain' for role in self.team.roles):
+            raise ValueError('Only domain pool experts may participate')
+        if self.pool and any(role.id not in self.pool or self.pool.get_role(role.id) != role
+                             for role in self.team.roles):
+            raise ValueError('Team roles must be unchanged members of the supplied pool')
 
 
 @dataclass
@@ -130,21 +101,21 @@ class AdjustAction:
     role_id  target role identifier
     reason   explanation derived from gap / evidence analysis
     role     required when op='add'
-    source   for op='add': 'pool' (existing pool role) or 'targeted' (newly generated)
-    gap_id   for op='add': the G1/G3 gap this role is recruited for
+    source   for op='add': 'pool'; generated roles are forbidden
+    gap_id   for op='add': the open gap this role is recruited for
     """
     op:      Literal['add', 'keep', 'remove']
     role_id: str
     reason:  str
     role:    ExpertRole | None = None
-    source:  Literal['pool', 'targeted'] | None = None
+    source:  Literal['pool'] | None = None
     gap_id:  str | None = None
 
     def __post_init__(self):
         if self.op not in {'add', 'keep', 'remove'}:
             raise ValueError(f'Unknown op: {self.op!r}')
-        if self.op == 'add' and (self.role is None or self.source not in {'pool', 'targeted'}):
-            raise ValueError("op='add' requires a role object and source 'pool' or 'targeted'")
+        if self.op == 'add' and (self.role is None or self.source != 'pool' or self.role.kind != 'domain'):
+            raise ValueError("op='add' requires an existing domain pool role and source 'pool'")
 
 
 @dataclass
@@ -156,10 +127,10 @@ class StopAdjustDecision:
     top1_candidate Top-1 candidate dict (stop only)
     evidence_ids   Supporting evidence IDs for top-1 (stop only)
     provenance     Free-text root-cause summary (stop only)
-    gaps           Detected G1/G3 gaps (adjust only)
+    gaps           Prioritized open gaps, using the same IDs as the workspace
     adjust_actions Ordered role changes (adjust only)
     next_team      New TeamConfig after applying actions (adjust only)
-    next_pool      Pool extended with newly generated targeted roles (adjust only)
+    next_pool      Unchanged expert pool (adjust only)
     recruitment    Audit of how roles were chosen ('llm' or 'rules', errors if any)
     delta_hat      Δ̂(r) for the delta rule, or None when uncomputed
     reasoning      Human-readable explanation
@@ -226,19 +197,9 @@ def _referenced_evidence(workspace: dict) -> set[str]:
 # ---------------------------------------------------------------------------
 
 def _highest_weight_gap(workspace: dict) -> dict | None:
-    """g*: the open gap most likely to change the top-1 decision.
-
-    Score: on a top-2 candidate (+2), compares against an alternative (+1),
-    closing it would REFUTE a top-2 candidate (+1).
-    """
-    top2_ids = {c['id'] for c in _sorted_candidates(workspace)[:2]}
-    best, best_score = None, -1
-    for gap in workspace.get('gaps', []):
-        score = 2 * (gap.get('candidate_id') in top2_ids) + bool(gap.get('compare_with'))
-        score += (gap.get('beneficiary') or {}).get('direction') == 'REFUTE'
-        if score > best_score:
-            best, best_score = gap, score
-    return best
+    """Use the same prioritized open gaps as recruitment and next-round focus."""
+    gaps = detect_gaps(workspace)
+    return gaps[0] if gaps else None
 
 
 async def _estimate_gap_stats(g_star: dict, experiences: list[dict], *,
@@ -352,171 +313,100 @@ async def compute_delta_hat(inp: StopAdjustInput, llm_call=None) -> float:
 
 
 # ---------------------------------------------------------------------------
-# Gap detection (G1, G3)
+# Open gaps: one representation for estimation, recruitment and expert focus
 # ---------------------------------------------------------------------------
 
-def detect_g1_gaps(workspace: dict) -> list[dict]:
-    """Components with ≥2 competing (system_level, fault_type) hypotheses, strongest first."""
-    by_comp: dict[tuple, list[dict]] = {}
-    for cand in _sorted_candidates(workspace):
-        by_comp.setdefault(_component_key(cand), []).append(cand)
-    open_gaps = workspace.get('gaps', [])
-    result = []
-    for cands in by_comp.values():
-        if len(cands) < 2:
+def detect_gaps(workspace: dict) -> list[dict]:
+    """Enrich actual open workspace gaps without inventing categorized deficits.
+
+    Keep workspace IDs for traceability. Competing candidates and query resources
+    describe the gap; they do not create separate gap types or type priorities.
+    """
+    ranked = _sorted_candidates(workspace)
+    top2_ids = {c['id'] for c in ranked[:2]}
+    candidates = workspace.get('candidates', {})
+    gaps, seen = [], set()
+    for raw in workspace.get('gaps', []):
+        candidate = candidates.get(raw.get('candidate_id'))
+        gid = raw.get('id')
+        missing = raw.get('missing_observation')
+        if candidate is None or not gid or gid in seen or not isinstance(missing, str) or not missing.strip():
             continue
-        ids = {c['id'] for c in cands}
-        result.append({
-            'type': 'G1',
-            'component': cands[0]['component'],
-            'hypotheses': [{'candidate_id': c['id'], 'system_level': c['system_level'],
-                            'fault_type': c['fault_type'], 'confidence': c.get('confidence')} for c in cands],
-            # Unclosed workspace gaps on these candidates tell a role what to query.
-            'open_gaps': [{'missing_observation': g['missing_observation'], 'args': g.get('args', [])}
-                          for g in open_gaps if g['candidate_id'] in ids][:5],
-        })
-    result.sort(key=lambda g: -(g['hypotheses'][0]['confidence'] or 0))
-    for i, gap in enumerate(result, 1):
-        gap['gap_id'] = f'G1-{i}'
-    return result
+        seen.add(gid)
+        proposals = raw.get('proposals', [])
+        impacts = list(dict.fromkeys(p['decision_impact'] for p in proposals if p.get('decision_impact')))
+        gap = {key: raw[key] for key in
+               ('id', 'candidate_id', 'missing_observation', 'tool', 'args', 'compare_with',
+                'beneficiary', 'proposals', 'request_key', 'required_observation_id') if key in raw}
+        gap.update(gap_id=gid, component=candidate['component'],
+                   candidate={k: candidate[k] for k in ('component', 'system_level', 'fault_type')},
+                   decision_impact=raw.get('decision_impact') or '；'.join(impacts),
+                   hypotheses=[{k: c.get(k) for k in
+                                ('id', 'system_level', 'fault_type', 'confidence')}
+                               for c in ranked if _component_key(c) == _component_key(candidate)])
+        gaps.append(gap)
 
+    def weight(gap):
+        return (2 * (gap['candidate_id'] in top2_ids) + bool(gap.get('compare_with'))
+                + ((gap.get('beneficiary') or {}).get('direction') == 'REFUTE'))
 
-def _signal_type(args: list[str]) -> str | None:
-    if not args:
-        return None
-    verb = args[0]
-    resource = (args[1] if len(args) > 1 else '').split('/')[0].lower()
-    namespace = args[args.index('-n') + 1] if '-n' in args[:-1] else None
-    if verb == 'top' and resource.startswith(('node', 'no')):
-        return 'node_metrics'
-    if verb == 'logs':
-        return 'system_logs' if namespace == 'kube-system' else 'app_logs'
-    if resource.startswith(('node', 'no')) and not resource.startswith('ns'):
-        return 'node_state'
-    if resource.startswith(('event', 'ev')):
-        return 'replica_events'
-    if resource.startswith(('deploy', 'replicaset', 'rs', 'statefulset', 'sts', 'hpa', 'horizontalpodautoscaler')):
-        return 'scale_state'
-    if resource.startswith(('configmap', 'cm', 'secret', 'service', 'svc', 'endpoints', 'ep')):
-        return 'app_config'
-    return None
-
-
-def signal_types_present(workspace: dict) -> dict[str, set[str]]:
-    """{signal_type: {evidence_id, ...}} over every observed evidence node (∪E_i)."""
-    present: dict[str, set[str]] = {s: set() for s in _SIGNAL_NAMES}
-    for eid, node in workspace.get('evidence', {}).items():
-        if node.get('kind') != 'observed':
-            continue
-        for args in _report_args(node):
-            signal = _signal_type(args)
-            if signal:
-                present[signal].add(eid)
-    return present
-
-
-def detect_g3_gaps(workspace: dict) -> list[dict]:
-    """Signal types the top-1 candidate's layer requires but no agent observed."""
-    cands = _sorted_candidates(workspace)
-    if not cands:
-        return []
-    top = cands[0]
-    present = signal_types_present(workspace)
-    missing = sorted(s for s in _REQUIRED_SIGNALS.get(top['system_level'], set()) if not present[s])
-    if not missing:
-        return []
-    return [{'type': 'G3', 'gap_id': 'G3-1', 'candidate_id': top['id'], 'component': top['component'],
-             'system_level': top['system_level'], 'fault_type': top['fault_type'],
-             'missing_signals': missing}]
+    return sorted(gaps, key=lambda gap: -weight(gap))
 
 
 def _describe_gap(gap: dict) -> str:
     comp = gap['component']
-    if gap['type'] == 'G1':
-        hyps = '、'.join(f"{h['system_level']}+{h['fault_type']}" for h in gap['hypotheses'])
-        return f"{comp['kind']}/{comp['name']} 上存在竞争假设：{hyps}"
-    return (f"top-1 候选 {comp['kind']}/{comp['name']}（{gap['system_level']}）缺少信号："
-            + '、'.join(_SIGNAL_NAMES[s] for s in gap['missing_signals']))
+    return f"{comp['kind']}/{comp['name']} 缺少观测：{gap['missing_observation']}"
 
 
 # ---------------------------------------------------------------------------
-# Targeted role generation
+# Recruitment: only existing domain experts from the supplied pool
 # ---------------------------------------------------------------------------
 
-def _targeted_id(gap_type: str, key: object) -> str:
-    """Stable, colon-free ID (role IDs prefix evidence source IDs as '<role>:q<n>')."""
-    digest = hashlib.sha256(json.dumps(key, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:8]
-    return f'targeted_{gap_type.lower()}_{digest}'
+def _query_role_ids(gap: dict) -> tuple[str, ...]:
+    """Match suggested query resources to pool expertise, independently of gap labels."""
+    args = gap.get('args') or []
+    if not args:
+        return ()
+    query = query_spec(args)
+    verb, resource = query['verb'], query['resource']
+    if verb == 'top':
+        return ('infra_host', 'resource_exhaustion', 'metrics_expert', 'resource_expert')
+    if verb == 'logs':
+        if query.get('namespace') == 'kube-system':
+            return ('infra_host', 'logs_expert')
+        return ('app_service', 'dependency_exception', 'logs_expert')
+    if resource == 'node':
+        return ('infra_host', 'resource_exhaustion', 'runtime_state_expert', 'resource_expert')
+    if resource in {'configmap', 'secret'}:
+        return ('app_service', 'config_release_error', 'config_expert')
+    if resource in {'service', 'endpoints', 'endpointslice'}:
+        return ('network_mesh', 'network_service_discovery', 'topology_expert')
+    if resource in {'persistentvolume', 'persistentvolumeclaim', 'pv', 'pvc'}:
+        return ('infra_host', 'resource_exhaustion', 'resource_expert')
+    if resource in {'deployment', 'replicaset', 'statefulset', 'sts', 'horizontalpodautoscaler', 'event', 'pod'}:
+        return ('k8s_control_plane', 'scheduling_startup_failure', 'runtime_state_expert', 'k8s_events_expert')
+    return ()
 
 
-def _make_g1_role(g1: dict) -> ExpertRole:
-    comp = g1['component']
-    labels = sorted((h['system_level'], h['fault_type']) for h in g1['hypotheses'])
-    queries = '；'.join(g['missing_observation'] for g in g1['open_gaps'][:3])
-    description = (
-        f"定向查询角色：区分 {comp['kind']}/{comp['name']} 上的竞争假设 "
-        f"{'、'.join(f'{sl}+{ft}' for sl, ft in labels)}。"
-        '只取能让这些假设出现不同预期观测的证据（配置与模板差异、控制器状态、事件时间线）。'
-        + (f'优先补齐：{queries}' if queries else '')
-    )
-    return ExpertRole(id=_targeted_id('G1', [comp, labels]), description=description, kind='targeted')
-
-
-def _make_g3_role(g3: dict, signals: list[str] | None = None) -> ExpertRole:
-    comp = g3['component']
-    signals = signals or g3['missing_signals']
-    description = (
-        f"定向查询角色：为 {comp['kind']}/{comp['name']}（{g3['system_level']}+{g3['fault_type']}）"
-        f"补齐当前团队完全缺失的信号：{'、'.join(_SIGNAL_NAMES[s] for s in signals)}。"
-        '只做这些信号的取证，判断它们支持还是反驳该候选。'
-    )
-    return ExpertRole(id=_targeted_id('G3', [comp, g3['system_level'], sorted(signals)]),
-                      description=description, kind='targeted')
-
-
-# ---------------------------------------------------------------------------
-# Recruitment: pool role or new targeted role per gap
-# ---------------------------------------------------------------------------
-
-def _recruit_by_rules(gaps: list[dict], team: TeamConfig, pool: ExpertPool, budget: int,
-                      recruit_targeted: bool = False) -> list[AdjustAction]:
+def _recruit_by_rules(gaps: list[dict], team: TeamConfig, pool: ExpertPool, budget: int) -> list[AdjustAction]:
     actions: list[AdjustAction] = []
     taken = set(team.ids)
-
-    def add(role: ExpertRole, source: str, gap: dict, reason: str):
-        actions.append(AdjustAction('add', role.id, reason, role=role, source=source, gap_id=gap['gap_id']))
-        taken.add(role.id)
-
     for gap in gaps:
         if len(actions) >= budget:
             break
-        if gap['type'] == 'G1':
-            if not recruit_targeted:
-                continue  # G1 gaps require targeted roles; skip when disabled
-            role = _make_g1_role(gap)
-            if role.id in taken:
-                continue
-            # A targeted role generated earlier for the same gap is reused from the pool.
-            source = 'pool' if role.id in pool else 'targeted'
-            add(pool.get_role(role.id) if source == 'pool' else role, source, gap, _describe_gap(gap))
+        owners = [pool.get_role(rid) for rid in _query_role_ids(gap)
+                  if rid in pool and pool.get_role(rid).kind == 'domain']
+        if any(role.id in taken for role in owners):
             continue
-        uncovered = []
-        for signal in gap['missing_signals']:
-            owner = _SIGNAL_OWNER.get(signal)
-            if owner and owner in pool and owner not in taken and len(actions) < budget:
-                add(pool.get_role(owner), 'pool', gap, f'{_describe_gap(gap)}；{owner} 负责{_SIGNAL_NAMES[signal]}')
-            elif not owner or owner not in taken:
-                uncovered.append(signal)
-        if uncovered and len(actions) < budget and recruit_targeted:
-            role = _make_g3_role(gap, uncovered)
-            if role.id not in taken:
-                source = 'pool' if role.id in pool else 'targeted'
-                add(pool.get_role(role.id) if source == 'pool' else role, source, gap, _describe_gap(gap))
+        if owners:
+            role = owners[0]
+            actions.append(AdjustAction('add', role.id, _describe_gap(gap),
+                                        role=role, source='pool', gap_id=gap['gap_id']))
+            taken.add(role.id)
     return actions
 
 
-def _validate_recruits(data, gaps: list[dict], team: TeamConfig, pool: ExpertPool, budget: int,
-                       *, recruit_targeted: bool) -> list[AdjustAction]:
+def _validate_recruits(data, gaps: list[dict], team: TeamConfig, pool: ExpertPool, budget: int) -> list[AdjustAction]:
     if not isinstance(data, dict) or set(data) != {'recruits'} or not isinstance(data['recruits'], list):
         raise ValueError('Recruitment requires only a recruits array')
     if len(data['recruits']) > budget:
@@ -537,17 +427,10 @@ def _validate_recruits(data, gaps: list[dict], team: TeamConfig, pool: ExpertPoo
             if item['role_id'] not in pool:
                 raise ValueError(f"role_id not in pool: {item['role_id']!r}")
             role = pool.get_role(item['role_id'])
-        elif item['source'] == 'targeted':
-            if not recruit_targeted:
-                raise ValueError('Targeted role generation is disabled')
-            if set(item) != {'gap_id', 'source', 'description', 'reason'}:
-                raise ValueError("source='targeted' requires description")
-            if not isinstance(item['description'], str) or not item['description'].strip():
-                raise ValueError('Targeted role needs a description')
-            role = ExpertRole(id=_targeted_id(gap['type'], [gap['component'], item['description'].strip()]),
-                              description=item['description'].strip(), kind='targeted')
         else:
-            raise ValueError("source must be 'pool' or 'targeted'")
+            raise ValueError("Only source='pool' recruitment is allowed; generated roles are forbidden")
+        if role.kind != 'domain':
+            raise ValueError('Targeted experts cannot be recruited, including legacy pool entries')
         if role.id in taken:
             raise ValueError(f'Role already in the next team: {role.id}')
         taken.add(role.id)
@@ -556,49 +439,33 @@ def _validate_recruits(data, gaps: list[dict], team: TeamConfig, pool: ExpertPoo
     return actions
 
 
-async def _recruit_by_llm(gaps, team, pool, budget, llm_call, recruit_targeted: bool = False) -> list[AdjustAction]:
-    candidates = [r for r in pool.roles if r.id not in team.ids]
-
-    # Filter gaps based on recruit_targeted flag (same as rules recruitment)
-    filtered_gaps = []
-    for gap in gaps:
-        if gap['type'] == 'G1' and not recruit_targeted:
-            continue  # Skip G1 gaps when targeted recruitment is disabled
-        filtered_gaps.append(gap)
-
-    # If no gaps remain after filtering, return empty list
-    if not filtered_gaps:
+async def _recruit_by_llm(gaps, team, pool, budget, llm_call) -> list[AdjustAction]:
+    candidates = [r for r in pool.roles if r.kind == 'domain' and r.id not in team.ids]
+    if not gaps or not candidates:
         return []
 
     payload = {
         'budget': budget,
-        'gaps': [{'gap_id': g['gap_id'], 'type': g['type'], 'summary': _describe_gap(g),
-                  **({'open_gaps': g['open_gaps']} if g['type'] == 'G1' else
-                     {'missing_signals': [_SIGNAL_NAMES[s] for s in g['missing_signals']]})} for g in filtered_gaps],
+        'gaps': [{**{k: g[k] for k in ('gap_id', 'candidate_id', 'component', 'candidate',
+                                      'hypotheses', 'missing_observation', 'decision_impact',
+                                      'tool', 'args', 'compare_with', 'beneficiary') if k in g},
+                  'summary': _describe_gap(g)} for g in gaps],
         'current_team': [{'role_id': r.id, 'description': r.description} for r in team.roles],
         'available_pool_roles': [{'role_id': r.id, 'kind': r.kind, 'description': r.description}
                                  for r in candidates],
     }
 
-    targeted_instruction = (
-        '没有合适的池内角色时，可用 source="targeted" 新建定向查询角色，'
-        '用 description 说明负责的组件、要区分的假设或要补齐的信号，以及优先执行的只读查询方向。'
-        if recruit_targeted
-        else '只允许使用 source="pool" 从 available_pool_roles 中招募现有角色。'
-    )
-
     messages = [{'role': 'system', 'content':
-        '你是诊断团队的调整者。上一轮诊断后仍有未解决的结构性缺口：G1 表示同一组件上存在竞争的根因假设，'
-        'G3 表示 top-1 候选所需的某类信号没有任何专家取到。为这些缺口招募下一轮的新角色。'
-        f'最多招募 {budget} 个角色，G1 优先于 G3；当前团队已有的角色不能重复招募。'
-        '若 available_pool_roles 中某个角色的职责范围明确覆盖该缺口（包括以前生成的 kind=targeted 角色），'
+        '你是诊断团队的调整者。上一轮仍有未补齐的观测缺口。根据每个缺口的具体内容、候选比较、'
+        '对排序的预期影响及建议查询，从专家池招募能够补齐信息的角色。不对缺口分类。'
+        f'最多招募 {budget} 个角色；优先处理能改变当前诊断排序的缺口，当前团队已有的角色不能重复招募。'
+        '若 available_pool_roles 中某个角色的职责范围明确覆盖该缺口，'
         '用 source="pool" 并给出其 role_id。'
-        f'{targeted_instruction}'
+        '只允许 source="pool" 并使用 available_pool_roles 中已有的 role_id，禁止新建角色、改写职责或生成定向专家。'
         '不要为了凑数招募与缺口无关的角色；某缺口已能由现有团队覆盖时可以不招募。'
-        '只返回 JSON，例如 {"recruits":[{"gap_id":"G3-1","source":"pool","role_id":"池中角色ID","reason":"简短理由"}]}。'},
+        '只返回 JSON，例如 {"recruits":[{"gap_id":"输入中的gap_id","source":"pool","role_id":"池中角色ID","reason":"简短理由"}]}。'},
         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]
-    return _validate_recruits(json.loads(await llm_call(messages)), filtered_gaps, team, pool, budget,
-                              recruit_targeted=recruit_targeted)
+    return _validate_recruits(json.loads(await llm_call(messages)), gaps, team, pool, budget)
 
 
 # ---------------------------------------------------------------------------
@@ -708,13 +575,13 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None, gain_llm_call=
         decision.delta_detail = detail
         return decision
 
+    gaps = detect_gaps(inp.workspace)
     if not inp.adjust_team:
-        return StopAdjustDecision('adjust', next_team=inp.team, recruitment={'method': 'static', 'added': []},
+        return StopAdjustDecision('adjust', gaps=gaps, next_team=inp.team, recruitment={'method': 'static', 'added': []},
                                   delta_hat=delta, delta_detail=detail, next_gap=detail.get('g_star'),
                                   reasoning=f"{why}，继续下一轮；静态团队，不调整角色")
 
     pool = inp.pool or load_expert_pool()
-    gaps = detect_g1_gaps(inp.workspace) + detect_g3_gaps(inp.workspace)
     prune = _prune_actions(inp.team, inp.workspace, inp.errors)
     recruitment: dict = {'method': 'none'}
     recruits: list[AdjustAction] = []
@@ -722,12 +589,12 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None, gain_llm_call=
         recruitment = {'method': 'rules'}
         if llm_call is not None:
             try:
-                recruits = await _recruit_by_llm(gaps, inp.team, pool, MAX_NEW_ROLES, llm_call, recruit_targeted=inp.recruit_targeted)
+                recruits = await _recruit_by_llm(gaps, inp.team, pool, MAX_NEW_ROLES, llm_call)
                 recruitment = {'method': 'llm'}
             except Exception as exc:  # record and fall back so the round can still proceed
                 recruitment = {'method': 'rules', 'llm_error': {'type': type(exc).__name__, 'message': str(exc)}}
         if recruitment['method'] == 'rules':
-            recruits = _recruit_by_rules(gaps, inp.team, pool, MAX_NEW_ROLES, recruit_targeted=inp.recruit_targeted)
+            recruits = _recruit_by_rules(gaps, inp.team, pool, MAX_NEW_ROLES)
     recruitment['added'] = [{'role_id': a.role_id, 'source': a.source, 'gap_id': a.gap_id} for a in recruits]
 
     actions = recruits + prune
@@ -736,11 +603,11 @@ async def assess_stop_adjust(inp: StopAdjustInput, llm_call=None, gain_llm_call=
         # Never leave an empty team: fall back to keeping the current one.
         actions = recruits + [AdjustAction('keep', r.id, '避免空团队') for r in inp.team.roles]
         next_team = apply_adjustments(inp.team, actions)
-    next_pool = pool.add(*(a.role for a in recruits if a.source == 'targeted'))
+    next_pool = pool
 
     removed = [a.role_id for a in prune if a.op == 'remove']
     reasoning = (f"{why}，继续调整；"
-                 f"G1×{sum(g['type'] == 'G1' for g in gaps)} G3×{sum(g['type'] == 'G3' for g in gaps)}；"
+                 f"开放缺口 {len(gaps)} 个；"
                  f"新增 {[a.role_id for a in recruits]}；移除 {removed}")
     return StopAdjustDecision('adjust', gaps=gaps, adjust_actions=actions, next_team=next_team,
                               next_pool=next_pool, recruitment=recruitment, delta_hat=delta, delta_detail=detail,

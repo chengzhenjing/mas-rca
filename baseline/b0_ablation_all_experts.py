@@ -76,7 +76,6 @@ async def main():
         stop_rule=B0_STOP_RULE,  # 置信度阈值停止，不依赖历史先验
         tau=TAU,
         use_memory=False,
-        recruit_targeted=False,
         share_evidence=True,
         classification=args.classification,
         output_root=output_root,

@@ -382,3 +382,18 @@ def test_gap_owner_can_adapt_query_and_use_result_as_normal_evidence():
     assert 'current readiness' in system and '自主调整只读查询' in system
     assert agent.tool_results[SOURCE]['source']['args'] == ['get', 'pods']
     assert result[0].evidence[0]['source_id'] == SOURCE
+
+
+def test_qwen_expert_uses_provider_default_reasoning_in_all_phases():
+    create = AsyncMock(side_effect=[query(['get', 'pods']), response(output())])
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    agent = ExpertAgent(load_expert_pool().roles[0], client, 'qwen3.8-flash', NAMESPACE, STARTED)
+    result = asyncio.run(agent.diagnose('task', max_steps=2))
+    assert result[0].evidence[0]['source_id'] == SOURCE
+    query_request, final_request = [call.kwargs for call in create.call_args_list]
+    for request in (query_request, final_request):
+        assert request['max_tokens'] == 8192
+        assert 'extra_body' not in request
+        assert 'max_completion_tokens' not in request
+        assert 'reasoning_effort' not in request
+    assert 'tools' in query_request and 'tools' not in final_request

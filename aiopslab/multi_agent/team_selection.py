@@ -36,7 +36,7 @@ def _validate_selection(data, pool: ExpertPool, min_roles: int, max_roles: int) 
         if not isinstance(item, dict) or set(item) != {'role_id', 'reason'}:
             raise ValueError('Each selected role needs role_id and reason')
         rid = item['role_id']
-        if not isinstance(rid, str) or rid not in pool or rid in seen:
+        if not isinstance(rid, str) or rid not in pool or pool.get_role(rid).kind != 'domain' or rid in seen:
             raise ValueError(f'Selected role must be a unique pool role ID: {rid!r}')
         if not isinstance(item['reason'], str) or not item['reason'].strip():
             raise ValueError('Each selected role needs a reason')
@@ -51,6 +51,7 @@ async def select_initial_team(pool: ExpertPool, *, context: dict, services: dict
                               llm_call, min_roles: int = MIN_ROLES,
                               max_roles: int | None = None) -> tuple[TeamConfig, dict]:
     """Return (team, audit). Raises ValueError on malformed output; the caller decides the fallback."""
+    pool = ExpertPool(pool.classification, tuple(r for r in pool.roles if r.kind == 'domain'))
     max_roles = max_roles or len(pool.roles)
     min_roles = min(min_roles, len(pool.roles))
     payload = {
@@ -64,7 +65,7 @@ async def select_initial_team(pool: ExpertPool, *, context: dict, services: dict
         f'选择 {min_roles} 到 {max_roles} 个角色，只用专家池中已有的 role_id，不新增角色。'
         '优先覆盖与现象最相关的层级；历史经验中 effective_roles 是对已确认根因提供了支持证据的角色，selected_roles 是当时参与的全部角色。'
         '历史根因只代表过去，不能当成本轮事实；相同服务名不等于相同故障，不要只因历史出现过就选择。'
-        'kind=targeted 的角色是过去为特定证据缺口生成的定向查询角色，只有其描述与本次现象明确相关时才选。'
+        '只选择已有的领域专家，禁止生成或选择定向专家。'
         '无关领域的角色不选，以节省调用；不确定时保留能区分主要竞争假设的角色。'
         '只返回 JSON：{"roles":[{"role_id":"专家池中的ID","reason":"简短理由"}]}'},
         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]

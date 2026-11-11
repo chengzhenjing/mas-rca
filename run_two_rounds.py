@@ -1,7 +1,7 @@
 """Run two consecutive rounds of six-expert team diagnosis to test memory calibration.
 
 Round 1: LLM picks a team from the expert pool (using shared memory) → workspace → external confirmation → shared memory
-Stop/Adjust: G1/G3 gaps recruit pool roles or new targeted roles (persisted into the pool)
+Stop/Adjust: open observation gaps recruit existing domain roles from the pool only
 Round 2: adjusted team → workspace → memory calibration → external confirmation
 """
 
@@ -72,10 +72,11 @@ def collect_services(orch, namespace, memory, context, before):
 def make_llm_call(client, model, folder):
     """JSON-mode LLM call that logs request/response to <folder>/<name>_call.json."""
     async def llm_call(messages, name):
-        call = {'requested_model': model, 'messages': messages}
+        options = {'max_tokens': 8192}
+        call = {'requested_model': model, 'messages': messages, 'generation_options': options}
         response = await client.chat.completions.create(
             model=model, messages=messages, response_format={'type': 'json_object'},
-            temperature=0.2, max_tokens=8192, timeout=600,
+            temperature=0.2, timeout=600, **options,
         )
         call.update(model=response.model, response=response.choices[0].message.model_dump(exclude_none=True),
                     finish_reason=response.choices[0].finish_reason,
@@ -212,12 +213,13 @@ async def run_single_round(
     trace.section(f'round{round_num}', 'Workspace initial', candidates_table(workspace) + '\n\n' + gaps_list(workspace))
 
     async def llm_call(messages, name='workspace_assessment'):
-        call = {'requested_model': model, 'messages': messages}
+        options = {'max_tokens': 8192}
+        call = {'requested_model': model, 'messages': messages, 'generation_options': options}
         save(name + '_call.json', call)
         response = await client.chat.completions.create(
             model=model, messages=messages,
             response_format={'type': 'json_object'},
-            temperature=0.2, max_tokens=8192, timeout=600,
+            temperature=0.2, timeout=600, **options,
         )
         call.update(
             model=response.model,
@@ -305,7 +307,7 @@ async def main(provider='qwen', memory_path=None, max_rounds=2):
     folder = RESULTS_DIR / 'two_rounds_test' / stamp
     folder.mkdir(parents=True, exist_ok=True)
     memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory')
-    # The expert pool persists across incidents so targeted roles created by Stop/Adjust can be reused.
+    # Load existing pool roles; legacy targeted roles are excluded from selection.
     pool_path = memory.path / 'expert_pool.yaml'
     pool = load_expert_pool(pool_path if pool_path.exists() else None)
     trace = Trace(folder)
@@ -313,7 +315,7 @@ async def main(provider='qwen', memory_path=None, max_rounds=2):
     def save(name, value):
         (folder / name).write_text(json.dumps(value, ensure_ascii=False, indent=2))
 
-    save('model_config.json', {'provider': provider, 'base_url': base_url, 'model': model})
+    save('model_config.json', {'provider': provider, 'base_url': base_url, 'model': model, 'reasoning_policy': {'mode': 'provider_default'}})
 
     orch = Orchestrator()
     orch.register_agent(None, name='multi-round-team')
@@ -403,9 +405,6 @@ async def main(provider='qwen', memory_path=None, max_rounds=2):
             if decision.action == 'stop':
                 print(f'Stopped after round 1: {decision.provenance}')
                 return
-            if decision.next_pool is not None and len(decision.next_pool.roles) > len(pool.roles):
-                pool = decision.next_pool
-                pool.dump(pool_path)
             team2 = decision.next_team
 
             # ── Round 2 ───────────────────────────────────────────────── #

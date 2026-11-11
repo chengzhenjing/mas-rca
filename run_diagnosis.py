@@ -80,7 +80,8 @@ def make_llm_call(client, model, folder: Path):
     """JSON-mode call that also saves request/response to <folder>/<name>_call.json."""
     async def llm_call(messages, name, json_mode=True, max_tokens=8192):
         import asyncio
-        kwargs = {'model': model, 'messages': messages, 'temperature': 0.2, 'max_tokens': max_tokens, 'timeout': 600}
+        kwargs = {'model': model, 'messages': messages, 'temperature': 0.2,
+                  'max_tokens': max_tokens, 'timeout': 600}
         if json_mode:
             kwargs['response_format'] = {'type': 'json_object'}
 
@@ -90,6 +91,8 @@ def make_llm_call(client, model, folder: Path):
                 response = await client.chat.completions.create(**kwargs)
                 _dump(folder / f'{name}_call.json', {
                     'requested_model': model, 'messages': messages, 'json_mode': json_mode, 'model': response.model,
+                    'generation_options': {k: kwargs[k] for k in
+                                           ('max_tokens', 'max_completion_tokens', 'extra_body') if k in kwargs},
                     'response': response.choices[0].message.model_dump(exclude_none=True),
                     'finish_reason': response.choices[0].finish_reason,
                     'usage': response.usage.model_dump() if response.usage else {}})
@@ -219,7 +222,7 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
 
 async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, folder,
                       team_mode='dynamic', calibrate=True, stop_rule='delta', tau=TAU,
-                      recruit_targeted=False, share_evidence=True, classification=None):
+                      share_evidence=True, classification=None):
     folder.mkdir(parents=True, exist_ok=True)
     trace = Trace(folder)
     original_create = trace.wrap_client(client, provider)
@@ -247,6 +250,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
         _dump(folder / 'model_config.json', {'provider': provider, 'model': model, 'max_rounds': max_rounds,
                                                  'team_mode': team_mode, 'calibration': calibrate,
                                                  'stop_rule': stop_rule, 'tau': tau if stop_rule == 'threshold' else None,
+                                                 'reasoning_policy': {'mode': 'provider_default'},
                                                  'shared_memory': memory is not None,
                                                  'classification': classification,
                                                  'delta_policy': ({'version': 'current_gap_stable_low_gain_v1',
@@ -293,7 +297,6 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                 StopAdjustInput(workspace=result.workspace, team=team, round_num=n, max_rounds=max_rounds,
                                 pool=pool, experiences=experiences, errors=result.errors,
                                 adjust_team=team_mode == 'dynamic', stop_rule=stop_rule, tau=tau,
-                                recruit_targeted=recruit_targeted,
                                 previous_top1=prev.top1 if prev and prev.scored else None,
                                 low_gain_streak_prev=(decisions[-1].delta_detail.get('low_gain_streak', 0)
                                                       if decisions else 0)),
@@ -317,10 +320,6 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
             print(f'Stop/Adjust after round {n}: {decision.reasoning}', flush=True)
             if decision.action != 'adjust':
                 break
-            if decision.next_pool is not None and len(decision.next_pool.roles) > len(pool.roles):
-                pool = decision.next_pool
-                if pool_path:
-                    pool.dump(pool_path)
             team = decision.next_team
 
         # Native scoring of the frozen top-1 of the last scored round.
@@ -334,8 +333,8 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                                           usage=trace.usage, provider=provider, model=model,
                                           max_rounds=max_rounds)
         results = {**native, **extras, 'team_mode': team_mode, 'calibration': calibrate, 'stop_rule': stop_rule,
-                   'shared_memory': memory is not None, 'recruit_targeted': recruit_targeted,
-                   'share_evidence': share_evidence}
+                   'shared_memory': memory is not None, 'recruit_targeted': False,
+                   'share_evidence': share_evidence, 'reasoning_policy': {'mode': 'provider_default'}}
 
         # External confirmation → shared memory, once per incident.
         memory_record = None
@@ -373,7 +372,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
 
 async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynamic', calibrate=True,
-               stop_rule='delta', tau=TAU, use_memory=True, recruit_targeted=False, share_evidence=True,
+               stop_rule='delta', tau=TAU, use_memory=True, share_evidence=True,
                classification=None, output_root=None, condition=None, repeats=1, memory_snapshot=None):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
@@ -391,8 +390,6 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
             parts.append('no_memory')
         if not share_evidence:
             parts.append('no_share_evidence')
-        if recruit_targeted:
-            parts.append('recruit_targeted')
         condition = '_'.join(parts)
     if output_root is None:
         output_root = RESULTS_DIR / 'diagnosis_runs' / classification
@@ -441,7 +438,7 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                 max_rounds=max_rounds, memory=memory, pool_path=pool_path,
                                                 folder=folder, team_mode=team_mode,
                                                 calibrate=calibrate, stop_rule=stop_rule, tau=tau,
-                                                recruit_targeted=recruit_targeted, share_evidence=share_evidence,
+                                                share_evidence=share_evidence,
                                                 classification=classification)
                     rows.append(run_result.batch_row(pid, results, repeat=rep, condition=condition))
                 except Exception as exc:  # one broken problem must not stop the batch
@@ -450,13 +447,14 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                      repeat=rep, condition=condition))
     summary_root = output_root / condition
     summary = run_result.write_batch_summary(summary_root, rows, {'provider': provider, 'model': model,
+                                                                  'reasoning_policy': {'mode': 'provider_default'},
                                                                   'max_rounds': max_rounds,
                                                                   'team_mode': team_mode,
                                                                   'calibration': calibrate,
                                                                   'stop_rule': stop_rule,
                                                                   'tau': tau if stop_rule == 'threshold' else None,
                                                                   'shared_memory': use_memory,
-                                                                  'recruit_targeted': recruit_targeted,
+                                                                  'recruit_targeted': False,
                                                                   'share_evidence': share_evidence,
                                                                   'classification': classification,
                                                                   'condition': condition,
@@ -489,9 +487,6 @@ if __name__ == '__main__':
                              'threshold: stop when top-1 confidence ≥ --tau')
     parser.add_argument('--tau', type=float, default=TAU,
                         help=f'top-1 confidence threshold for --stop threshold (default {TAU})')
-    parser.add_argument('--recruit-targeted', action='store_true',
-                        help='enable targeted expert generation for G1/G3 gaps; without this flag, only '
-                             'existing pool roles are recruited (default: disabled)')
     parser.add_argument('--share-evidence', dest='share_evidence', action='store_true', default=True,
                         help='share the previous round\'s evidence workspace with experts in the next round '
                              'to avoid redundant kubectl queries (default: enabled)')
@@ -527,6 +522,6 @@ if __name__ == '__main__':
         parser.error(f'not an analysis problem with ground truth: {unknown}')
     output_root = Path(args.output_root) if args.output_root else None
     asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path, args.team, args.calibration,
-                     args.stop_rule, args.tau, args.memory, args.recruit_targeted, args.share_evidence,
+                     args.stop_rule, args.tau, args.memory, args.share_evidence,
                      args.classification, output_root=output_root, condition=args.condition,
                      repeats=args.repeats, memory_snapshot=args.memory_snapshot))
