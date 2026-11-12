@@ -206,4 +206,6 @@ scripts/ansible/inventory.yml
 running_on_wsl.txt
 validation_summary.txt
 cleanup.txt
-SESSION_SUMMARY.md
+SESSION_SUMMARY.
+
+paper_experiments/**

@@ -296,6 +296,18 @@ def write_result_md(folder: Path, results: dict) -> None:
         ('提交标签', f"{submission['system_level']} + {submission['fault_type']}" if submission else None),
         ('提交来源轮次', data['final_round']),
     )))
+    if adapter := results.get('label_adapter'):
+        lines.extend(['', '### 最终标签适配', ''])
+        lines.extend(_table(('项目', '结果'), (
+            ('适配前提交', _label(results.get('submitted_before_adapter'))),
+            ('适配前命中', results.get('success_before_adapter')),
+            ('适配后提交', _label(submission)),
+            ('适配策略', adapter.get('profile')),
+            ('适配状态', adapter.get('status')),
+            ('触发机制', ', '.join(sorted({m['mechanism'] for m in adapter.get('matches', [])})) or None),
+        )))
+        lines.extend(['', '仅适配最终提交标签；下方候选、置信度与逐轮正确性均为适配前记录。',
+                      '[适配证据与规则](label_adapter.json)'])
     lines.extend(['', '### Top-3 候选', ''])
     lines.extend(_table(('排名', '候选', '置信度'),
                         ((i, _label(c), c['confidence']) for i, c in enumerate(data['top3_candidates'], 1))))
@@ -367,7 +379,8 @@ def write_result_md(folder: Path, results: dict) -> None:
 
 _ROW_KEYS = ('success', 'system_level_correct', 'fault_type_correct', 'rca_succ_stratus', 'component_correct',
              'TTA', 'steps', 'rounds', 'in_tokens', 'out_tokens', 'reasoning_tokens', 'llm_calls',
-             'failed_llm_calls', 'expert_output_validation_failures')
+             'failed_llm_calls', 'expert_output_validation_failures', 'success_before_adapter',
+             'submitted_before_adapter', 'submitted')
 
 
 def batch_row(problem_id: str, results: dict | None = None, error: str | None = None,

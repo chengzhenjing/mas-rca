@@ -34,6 +34,8 @@ from pathlib import Path
 from dotenv import dotenv_values
 from openai import AsyncOpenAI
 
+from aiopslab.diagnosis_label_adapter import adapt_labels, observations_from_tool_results
+
 from aiopslab.multi_agent import run_result
 from aiopslab.multi_agent.diagnosis import DiagnosisOutputError, ExpertAgent, diagnose_team
 from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_workspace
@@ -231,7 +233,7 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
 
 async def run_problem(problem_id, *, client, provider, model, max_rounds, memory, pool_path, folder,
                       team_mode='dynamic', calibrate=True, stop_rule='delta', tau=TAU,
-                      share_evidence=True, classification=None, epsilon=EPSILON):
+                      share_evidence=True, classification=None, epsilon=EPSILON, label_adapter='off'):
     folder.mkdir(parents=True, exist_ok=True)
     trace = Trace(folder)
     original_create = trace.wrap_client(client, provider)
@@ -263,6 +265,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                                                  'reasoning_policy': {'mode': 'provider_default'},
                                                  'shared_memory': memory is not None,
                                                  'classification': classification,
+                                                 'label_adapter': label_adapter,
                                                  'delta_policy': ({'version': 'current_gap_stable_low_gain_v1',
                                                                    'epsilon': epsilon, 'lambda': LAMBDA,
                                                                    'low_gain_rounds': LOW_GAIN_ROUNDS}
@@ -336,6 +339,17 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
         final = next((r for r in reversed(rounds) if r.scored), None)
         top = final.top1 if final else None
         submission = {'system_level': top['system_level'], 'fault_type': top['fault_type']} if top else {}
+        original_submission = dict(submission)
+        adapter_audit = None
+        if label_adapter != 'off' and final:
+            tool_path = folder / f'round{final.round_num}_tool_results.json'
+            observations = observations_from_tool_results(json.loads(tool_path.read_text()), str(tool_path))
+            adapter_audit = adapt_labels(submission, observations, component=top['component'], profile=label_adapter)
+            submission = adapter_audit['adapted']
+            _dump(folder / 'label_adapter.json', adapter_audit)
+            trace.section('label_adapter', 'Final label adaptation', None, adapter_audit)
+            print(f'Label adapter ({label_adapter}): {original_submission} -> {submission}; '
+                  f'status={adapter_audit["status"]}', flush=True)
         orch.session.end()
         if submission:
             backend = getattr(orch, 'action_backend', None)
@@ -352,6 +366,17 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
                    'shared_memory': memory is not None, 'recruit_targeted': False,
                    'share_evidence': share_evidence, 'epsilon': epsilon,
                    'reasoning_policy': {'mode': 'provider_default'}}
+        if adapter_audit is not None:
+            raw_sl, raw_ft = run_result.labels_correct(top, truth)
+            results.update(submitted=submission, submitted_before_adapter=original_submission,
+                           success_before_adapter=raw_sl and raw_ft,
+                           system_level_correct_before_adapter=raw_sl,
+                           fault_type_correct_before_adapter=raw_ft,
+                           label_adapter=adapter_audit)
+            results['metric_definitions'] = {**results['metric_definitions'],
+                'success': 'AIOpsLab native eval of final labels after the explicitly enabled label adapter',
+                'success_before_adapter': 'Raw frozen candidate labels before final label adaptation',
+                'top_3_candidates': 'Unmodified diagnostic candidates before label adaptation'}
 
         # External confirmation → shared memory, once per incident.
         memory_record = None
@@ -390,7 +415,8 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
 async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynamic', calibrate=True,
                stop_rule='delta', tau=TAU, use_memory=True, share_evidence=True,
-               classification=None, output_root=None, condition=None, repeats=1, memory_snapshot=None, epsilon=EPSILON):
+               classification=None, output_root=None, condition=None, repeats=1, memory_snapshot=None, epsilon=EPSILON,
+               label_adapter='off'):
     settings = dotenv_values(BASE_PARENT_DIR / '.env')
     prefix = provider.upper()
     api_key, base_url, model = (settings[f'{prefix}_{k}'] for k in ('API_KEY', 'BASE_URL', 'MODEL'))
@@ -407,6 +433,8 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
             parts.append('no_memory')
         if not share_evidence:
             parts.append('no_share_evidence')
+        if label_adapter != 'off':
+            parts.append(f'label_adapter_{label_adapter}')
         condition = '_'.join(parts)
     if output_root is None:
         output_root = RESULTS_DIR / 'diagnosis_runs' / classification
@@ -462,7 +490,8 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                 folder=folder, team_mode=team_mode,
                                                 calibrate=calibrate, stop_rule=stop_rule, tau=tau,
                                                 share_evidence=share_evidence,
-                                                classification=classification, epsilon=epsilon)
+                                                classification=classification, epsilon=epsilon,
+                                                label_adapter=label_adapter)
                     rows.append(run_result.batch_row(pid, results, repeat=rep, condition=condition))
                 except Exception as exc:  # one broken problem must not stop the batch
                     print(f'{pid} rep{rep} FAILED: {type(exc).__name__}: {exc}', flush=True)
@@ -488,6 +517,7 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                                   'recruit_targeted': False,
                                                                   'share_evidence': share_evidence,
                                                                   'classification': classification,
+                                                                  'label_adapter': label_adapter,
                                                                   'condition': condition,
                                                                   'repeats': repeats,
                                                                   'memory_snapshot': str(memory_snapshot) if memory_snapshot else None})
@@ -534,6 +564,8 @@ if __name__ == '__main__':
     parser.add_argument('--condition',
                         help='condition label written into the output path as <output_root>/<condition>/<case_id>/repeat<N>/; '
                              'defaults to a string encoding the active ablation flags (e.g. dynamic_no_calibration)')
+    parser.add_argument('--label-adapter', choices=['off', 'core', 'compat'], default='off',
+                        help='optional evidence-based final label adapter; preserves raw candidate labels and scores')
     parser.add_argument('--repeats', type=int, default=1, metavar='N',
                         help='run each problem N times; outputs go to repeat1/, repeat2/, … under the case directory (default 1)')
     parser.add_argument('--output-root', help='base directory for all outputs; defaults to data/results/diagnosis_runs/<classification>')
@@ -559,4 +591,5 @@ if __name__ == '__main__':
     asyncio.run(main(args.provider, ids, args.max_rounds, args.memory_path, args.team, args.calibration,
                      args.stop_rule, args.tau, args.memory, args.share_evidence,
                      args.classification, output_root=output_root, condition=args.condition,
-                     repeats=args.repeats, memory_snapshot=args.memory_snapshot, epsilon=args.epsilon))
+                     repeats=args.repeats, memory_snapshot=args.memory_snapshot, epsilon=args.epsilon,
+                     label_adapter=args.label_adapter))

@@ -43,6 +43,19 @@ class Fact:
     excerpt: str
 
 
+def observations_from_tool_results(tool_results, source=''):
+    """Share the same successful-read loader between live Full and replay."""
+    result = []
+    for role, outputs in tool_results.items():
+        for ref, record in outputs.items():
+            if record.get('ok') is False: continue
+            args = record.get('source', {}).get('args', [])
+            if not isinstance(args, list) or not all(isinstance(a, str) for a in args): continue
+            result.append(Observation(ref, 'kubectl ' + shlex.join(args),
+                                      str(record.get('output', '')), f'{source}#/{role}/{ref}'))
+    return result
+
+
 def valid_labels(labels):
     return (isinstance(labels, dict) and labels.get('system_level') in LEVELS
             and labels.get('fault_type') in TYPES)

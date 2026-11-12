@@ -16,7 +16,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from aiopslab.diagnosis_label_adapter import (Observation, adapt_labels, load_policy,
-                                             valid_labels, POLICY_PATH)
+                                             valid_labels, POLICY_PATH, observations_from_tool_results)
 
 SESSION_RE = re.compile(r'[0-9a-f-]{36}_[0-9.]+\.json')
 
@@ -97,16 +97,7 @@ def multi_agent_inputs(folder, session, source):
     candidates = sorted(workspace.get('candidates', {}).values(),
                         key=lambda c: (-c['confidence'], c['id']))
     top = candidates[0] if candidates else None
-    observations = []
-    for role, outputs in json.loads(tools_path.read_text()).items():
-        for ref, output in outputs.items():
-            if output.get('ok') is False: continue
-            args = output.get('source', {}).get('args', [])
-            if not isinstance(args, list) or not all(isinstance(a, str) for a in args): continue
-            import shlex
-            command = 'kubectl ' + shlex.join(args)
-            observations.append(Observation(ref, command, str(output.get('output', '')),
-                                            f'{tools_path}#/{role}/{ref}'))
+    observations = observations_from_tool_results(json.loads(tools_path.read_text()), str(tools_path))
     original = result.get('submitted')
     return {'original': original, 'accepted': valid_labels(original),
             'observations': observations, 'component': top['component'] if top else None,
@@ -134,11 +125,12 @@ def summarize(rows, case_ids):
                for profile in ['core', 'compat']}}
 
 
-def replay(comparison_path, output):
+def replay(comparison_path, output, groups=('Full',)):
     comparison_path = Path(comparison_path).resolve(); output = Path(output).resolve()
     if output.exists(): raise FileExistsError(f'Refusing to overwrite replay output: {output}')
     comparison = json.loads(comparison_path.read_text()); policy = load_policy()
-    source_hashes = {str(comparison_path): digest(comparison_path), str(POLICY_PATH): digest(POLICY_PATH)}
+    source_hashes = {str(p): digest(p) for p in [comparison_path, POLICY_PATH,
+                     Path(__file__).resolve(), ROOT / 'aiopslab/diagnosis_label_adapter.py']}
     rows = []; truths = {}
     # Oracles are loaded only into the evaluator. They are never passed to the
     # fact extractor or adapter. They are not matched against case names.
@@ -167,8 +159,14 @@ def replay(comparison_path, output):
             if matches(inp['original'], truths[pid]) != row['native_success']:
                 raise ValueError(f'Original submission parse disagrees with native score: {group}/{pid}')
             for profile in ['core', 'compat']:
-                adapted = adapt_labels(inp['original'], inp['observations'],
-                                       component=inp['component'], profile=profile, policy=policy)
+                if group in groups:
+                    adapted = adapt_labels(inp['original'], inp['observations'],
+                                           component=inp['component'], profile=profile, policy=policy)
+                else:
+                    adapted = {'policy_version': policy['version'], 'profile': profile,
+                               'original': inp['original'], 'adapted': inp['original'], 'proposal': None,
+                               'changed': False, 'status': 'disabled_baseline_retained',
+                               'matches': [], 'fact_count': 0, 'facts': []}
                 adapted['strict_success'] = bool(inp['accepted'] and matches(adapted['adapted'], truths[pid]))
                 adapted['trace_proposal_matches_truth'] = bool(matches(adapted['proposal'], truths[pid]))
                 row['replay'][profile] = adapted
@@ -186,6 +184,7 @@ def replay(comparison_path, output):
     if not all(unchanged.values()): raise RuntimeError('Input files changed during replay')
     output.mkdir(parents=True)
     report = {'generated_at': datetime.now(timezone.utc).isoformat(), 'policy': policy,
+              'adapted_groups': list(groups),
               'scope': 'Development-set post-hoc evidence/label adapter replay, not a live rerun or held-out validation',
               'limitations': ['No model/cluster calls; only recorded observations are used.',
                  'Mechanisms are extracted post-hoc from existing tools, not newly emitted by frozen agents.',
@@ -194,6 +193,7 @@ def replay(comparison_path, output):
                  'Parsers may have different coverage across logging formats; no claim of causal accuracy improvement.',
                  'Submission failures remain failures; trace-only proposals are reported separately.',
                  'Compatibility rules were developed on these cases, including nonstandard benchmark labels.',
+                 'Only selected groups receive adaptation; frozen-baseline comparisons are asymmetric.',
                  'Invalid-case exclusion is a sensitivity analysis, not uniform prospective validation.',
                  'TTA and original token costs are not recomputed by offline label replay.'],
               'source_sha256': source_hashes, 'inputs_unchanged': unchanged,
@@ -201,6 +201,7 @@ def replay(comparison_path, output):
     (output / 'replay.json').write_text(json.dumps(report, ensure_ascii=False, indent=2))
     lines = ['# 标签适配离线回放', '', report['scope'], '',
              '未调用模型或集群。原始结果保留；严格适配分数要求原运行已成功提交标签。', '',
+             '本次应用适配的条件：' + ', '.join(groups) + '；其他条件保留原始结果。这是非对称开发集分析。', '',
              '| 条件 | 原始 | Core适配 | Compat适配 | Core修复/退化 | Compat修复/退化 |',
              '|---|---:|---:|---:|---:|---:|']
     for g, ss in summary.items():
@@ -228,8 +229,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('comparison', type=Path)
     p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--groups', nargs='+', choices=['Full', 'B0', 'B1', 'B4'], default=['Full'],
+                   help='groups receiving adaptation; defaults to Full only, other baselines stay frozen')
     args = p.parse_args()
-    report = replay(args.comparison, args.output)
+    report = replay(args.comparison, args.output, groups=args.groups)
     print(json.dumps({'output': str(args.output.resolve()), 'summary': report['summary']}, ensure_ascii=False, indent=2))
 
 
