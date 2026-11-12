@@ -1,0 +1,12 @@
+{
+  "version": "aiopslab-evidence-adapter-v1",
+  "status": "development-set policy; not held-out validation",
+  "rules": [
+    {"mechanism": "service_target_port_mismatch", "profile": "core", "system_level": "Virtualization", "fault_type": "Misconfiguration"},
+    {"mechanism": "deployment_scaled_to_zero", "profile": "core", "system_level": "Virtualization", "fault_type": "Operation Error"},
+    {"mechanism": "required_node_absent", "profile": "core", "system_level": "Virtualization", "fault_type": "Dependency Problem"},
+    {"mechanism": "application_database_endpoint_port_mismatch", "profile": "compat", "system_level": "Application", "fault_type": "Misconfiguration", "note": "Benchmark convention; endpoint evidence alone does not distinguish packaged configuration from code defect."},
+    {"mechanism": "database_user_missing", "profile": "compat", "system_level": "Application", "fault_type": "Network/Storage Issue", "note": "Benchmark-specific convention, not a general semantic definition."},
+    {"mechanism": "wrong_startup_binary", "profile": "compat", "system_level": "Application", "fault_type": "Network/Storage Issue", "note": "Requires an observed prior/declared command and runtime corroboration; benchmark-specific type."}
+  ]
+}
