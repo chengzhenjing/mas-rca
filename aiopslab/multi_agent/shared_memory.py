@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .evidence_workspace import _compact_payload, _id, _key, _short
+from .memory_retrieval import SemanticMemoryRetriever
 
 # v2 stores compact service snapshots and truncated change values. v1 records
 # remain readable as experience, but their versions/snapshots are not comparable.
@@ -77,31 +78,6 @@ def observed_evidence(workspace):
             for eid, node in workspace['evidence'].items() if node['kind'] == 'observed'}
 
 
-def _symptom_tokens(context, services, observations):
-    """Lexical recall from symptoms/observations only, never historical root-cause labels."""
-    text = str(context.get('symptom', '')) + ' ' + ' '.join(
-        json.dumps(n.get('value', ''), ensure_ascii=False) for n in observations.values())
-    # Resource identity is a secondary signal, not a proxy for the failure pattern.
-    for name in sorted({str(context.get(k, '')) for k in ('application', 'namespace')} | set(services),
-                       key=len, reverse=True):
-        if name:
-            text = re.sub(r'(?<!\w)' + re.escape(name) + r'(?!\w)', ' ', text, flags=re.I)
-    text = re.sub(r'([a-z])([A-Z])', r'\1 \2', text).lower()
-    tokens = set(re.findall(r'[a-z0-9]+', text)) - {'the', 'a', 'is', 'and', 'in', 'to', 'of'}
-    for phrase in re.findall(r'[\u4e00-\u9fff]+', text):
-        tokens.update(phrase[i:i + 2] for i in range(max(1, len(phrase) - 1)))
-    return tokens
-
-
-def _symptom_similarity(query, document, documents):
-    """IDF-weighted overlap; semantic applicability is checked separately by the reviewer."""
-    union = query | document
-    if not union:
-        return 0.0
-    weights = {t: 1 + math.log((len(documents) + 1) / (1 + sum(t in d for d in documents))) for t in union}
-    return sum(weights[t] for t in query & document) / sum(weights.values())
-
-
 def effective_roles(workspace, ground_truth):
     """Roles that reported evidence supporting the confirmed root cause candidate."""
     truth = _root(ground_truth)
@@ -143,9 +119,10 @@ def external_confirmation(workspace, ground_truth):
 class SharedMemory:
     """One inspectable Markdown file per confirmed diagnosis round."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, retriever=None):
         self.path = Path(path)
         self.path.mkdir(parents=True, exist_ok=True)
+        self.retriever = retriever
 
     def _write_record(self, record):
         rid = record['round_id']
@@ -219,7 +196,7 @@ class SharedMemory:
         return copy.deepcopy(record)
 
     def query(self, *, context, services, before, limit=5, observations=None):
-        """Rank failure manifestations first; application/resource identity only breaks ties."""
+        """RAG semantic recall; application/resource identity only breaks score ties."""
         _metadata(context, services)
         cutoff = _time(before)
         if type(limit) is not int or limit < 1:
@@ -241,11 +218,15 @@ class SharedMemory:
                                    'context_matches': sum(context.get(k) is not None and context[k] == record['context'].get(k)
                                                           for k in ('application', 'namespace'))}
             matches.append(record)
-        query = _symptom_tokens(context, services, observations or {})
-        documents = [_symptom_tokens(r['context'], r['services'], r.get('observed_evidence', {})) for r in matches]
-        for record, document in zip(matches, documents):
-            record['retrieval']['symptom_similarity'] = _symptom_similarity(query, document, documents)
-            record['retrieval']['method'] = 'symptom_lexical_v1'
+        if not matches:
+            return []
+        if self.retriever is None:
+            self.retriever = SemanticMemoryRetriever.from_settings()
+        scores = self.retriever.score(context=context, services=services, observations=observations or {}, records=matches)
+        if len(scores) != len(matches):
+            raise ValueError('RAG retrieval must score every eligible incident')
+        for record, score in zip(matches, scores):
+            record['retrieval'].update(score)
         matches.sort(key=lambda r: (r['retrieval']['symptom_similarity'], r['retrieval']['context_matches'],
                                    len(r['retrieval']['matching_versions']), r['retrieval']['matching_change_sets'],
                                    len(r['retrieval']['matched_services']), _time(r['recorded_at']), r['round_id']), reverse=True)
@@ -304,7 +285,8 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
             raise ValueError('Calibration can only use rounds confirmed before this diagnosis started')
         history.append({k: record[k] for k in ('round_id', 'context', 'selected_roles', 'ground_truth')} |
                        {'services': _services_summary(record['services']),
-                        'observed_evidence': record.get('observed_evidence', {})})
+                        'observed_evidence': record.get('observed_evidence', {}),
+                        'retrieval': record.get('retrieval', {})})
     result = copy.deepcopy(workspace)
     comparable = [r for r in history if r['observed_evidence']]
     skipped = [r['round_id'] for r in history if not r['observed_evidence']]
@@ -330,7 +312,10 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
     # History keeps a few observation summaries so the model compares evidence patterns, not just names.
     payload['history'] = [{
         'round_id': h['round_id'], 'context': h['context'], 'ground_truth': h['ground_truth'],
-        'observations': [_short(n.get('value'), 160) for n in list(h['observed_evidence'].values())[:_HISTORY_OBSERVATIONS]],
+        'observations': [_short(h['observed_evidence'][eid].get('value'), 160)
+                         for eid in list(dict.fromkeys(h['retrieval'].get('observation_ids', [])
+                                                       + list(h['observed_evidence'])))[:_HISTORY_OBSERVATIONS]
+                         if eid in h['observed_evidence']],
     } for h in history]
     messages = [{'role': 'system', 'content':
         '你是本轮诊断的独立复核者。依据本轮共享观测、候选解释和开放缺口重新评估置信度，历史经验仅作辅助参考。'

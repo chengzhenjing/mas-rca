@@ -8,6 +8,22 @@ import pytest
 
 from aiopslab.multi_agent.shared_memory import (SCHEMA_VERSION, SharedMemory, calibrate_workspace,
                                                 external_confirmation)
+from aiopslab.multi_agent.memory_retrieval import SemanticMemoryRetriever
+
+
+class TestEncoder:
+    __test__ = False
+    model, base_url, identity = 'test-embedding', 'http://test', 'test-embedding-v1'
+
+    def encode(self, texts):
+        return [[0, 1, 0] if 'UserNotFound' in t or 'authentication failed' in t else
+                [1, 0, 0] if 'replicas' in t else [0, 0, 1] for t in texts]
+
+
+@pytest.fixture(autouse=True)
+def semantic_retrieval_without_network(monkeypatch):
+    monkeypatch.setattr(SemanticMemoryRetriever, 'from_settings',
+                        lambda *a, **k: SemanticMemoryRetriever(TestEncoder()))
 
 
 CONTEXT = {'application': 'social-network', 'symptom': '连接拒绝'}
@@ -341,3 +357,17 @@ def test_retrieval_never_uses_confirmed_root_labels_as_symptoms(tmp_path):
     found = memory.query(context=CONTEXT, services=SERVICES, observations={'e': {'value': 'UserNotFound'}},
                          before=(datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat())
     assert found[0]['retrieval']['symptom_similarity'] == found[1]['retrieval']['symptom_similarity']
+
+
+def test_calibration_receives_retrieved_relevant_observations_before_older_neutral_logs(tmp_path):
+    old = save(SharedMemory(tmp_path / 'memory'))
+    old['observed_evidence'] = {f'e{i}': {'value': f'neutral log {i}'} for i in range(6)}
+    old['observed_evidence']['critical'] = {'value': 'UserNotFound'}
+    old['retrieval'] = {'observation_ids': ['critical', 'e5']}
+    current = workspace(datetime.now(timezone.utc) + timedelta(seconds=1))
+    call = AsyncMock(return_value=calibration_reply())
+    asyncio.run(calibrate_workspace(current, round_id='current', started_at=current['scope']['started_at'],
+                                   context=CONTEXT, services=SERVICES, experiences=[old], llm_call=call))
+    payload = json.loads(call.await_args.args[0][1]['content'])
+    assert payload['history'][0]['observations'][0] == 'UserNotFound'
+    assert len(payload['history'][0]['observations']) == 5

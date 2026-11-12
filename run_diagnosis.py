@@ -27,6 +27,7 @@ import atexit
 import json
 import re
 import time
+from contextlib import AsyncExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,6 +40,7 @@ from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_work
 from aiopslab.multi_agent.experts import TeamConfig, load_expert_pool
 from aiopslab.multi_agent.run_result import RoundResult
 from aiopslab.multi_agent.service_metadata import collect_service_metadata
+from aiopslab.multi_agent.memory_retrieval import SemanticMemoryRetriever
 from aiopslab.multi_agent.shared_memory import SharedMemory, calibrate_workspace, external_confirmation, observed_evidence
 from aiopslab.multi_agent.stop_adjust import (STOP_RULES, TAU, EPSILON, LAMBDA, LOW_GAIN_ROUNDS,
                                               StopAdjustInput, assess_stop_adjust)
@@ -419,7 +421,12 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
             raise ValueError(f'Memory snapshot does not exist or is not a directory: {snapshot_src}')
 
     rows = []
-    async with AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=1) as client:
+    async with AsyncExitStack() as resources:
+        retriever = SemanticMemoryRetriever.from_settings(
+            settings, cache_dir=output_root / '_memory_rag_cache') if use_memory else None
+        if retriever:
+            resources.callback(retriever.close)
+        client = await resources.enter_async_context(AsyncOpenAI(api_key=api_key, base_url=base_url, max_retries=1))
         for pid in problem_ids:
             for rep in range(1, repeats + 1):
                 folder = output_root / condition / pid / f'repeat{rep}'
@@ -438,16 +445,17 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                 shutil.copytree(item, dest, dirs_exist_ok=True)
                             else:
                                 shutil.copy2(item, dest)
-                        memory = SharedMemory(temp_memory_path)
+                        memory = SharedMemory(temp_memory_path, retriever=retriever)
                         pool_path = temp_memory_path / 'expert_pool.yaml'
                     else:
                         # No snapshot: use the shared memory path (backward-compatible single run).
-                        memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory')
+                        memory = SharedMemory(memory_path or RESULTS_DIR / 'shared_memory', retriever=retriever)
                         pool_path = memory.path / 'expert_pool.yaml'
                 else:
                     memory = None
                     pool_path = None
 
+                rag_before = retriever.metadata() if retriever else {}
                 try:
                     results = await run_problem(pid, client=client, provider=provider, model=model,
                                                 max_rounds=max_rounds, memory=memory, pool_path=pool_path,
@@ -460,6 +468,12 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                     print(f'{pid} rep{rep} FAILED: {type(exc).__name__}: {exc}', flush=True)
                     rows.append(run_result.batch_row(pid, error=f'{type(exc).__name__}: {exc}',
                                                      repeat=rep, condition=condition))
+                finally:
+                    if retriever:
+                        metadata = retriever.metadata()
+                        _dump(folder / 'memory_rag_usage.json', {
+                            **metadata, **{key: metadata[key] - rag_before[key]
+                                          for key in ('embedding_calls', 'embedding_texts', 'embedding_tokens')}})
     summary_root = output_root / condition
     summary = run_result.write_batch_summary(summary_root, rows, {'provider': provider, 'model': model,
                                                                   'reasoning_policy': {'mode': 'provider_default'},
@@ -470,6 +484,7 @@ async def main(provider, problem_ids, max_rounds, memory_path, team_mode='dynami
                                                                   'epsilon': epsilon,
                                                                   'tau': tau if stop_rule == 'threshold' else None,
                                                                   'shared_memory': use_memory,
+                                                                  'memory_retrieval': retriever.metadata() if retriever else None,
                                                                   'recruit_targeted': False,
                                                                   'share_evidence': share_evidence,
                                                                   'classification': classification,
