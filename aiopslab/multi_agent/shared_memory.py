@@ -77,6 +77,31 @@ def observed_evidence(workspace):
             for eid, node in workspace['evidence'].items() if node['kind'] == 'observed'}
 
 
+def _symptom_tokens(context, services, observations):
+    """Lexical recall from symptoms/observations only, never historical root-cause labels."""
+    text = str(context.get('symptom', '')) + ' ' + ' '.join(
+        json.dumps(n.get('value', ''), ensure_ascii=False) for n in observations.values())
+    # Resource identity is a secondary signal, not a proxy for the failure pattern.
+    for name in sorted({str(context.get(k, '')) for k in ('application', 'namespace')} | set(services),
+                       key=len, reverse=True):
+        if name:
+            text = re.sub(r'(?<!\w)' + re.escape(name) + r'(?!\w)', ' ', text, flags=re.I)
+    text = re.sub(r'([a-z])([A-Z])', r'\1 \2', text).lower()
+    tokens = set(re.findall(r'[a-z0-9]+', text)) - {'the', 'a', 'is', 'and', 'in', 'to', 'of'}
+    for phrase in re.findall(r'[\u4e00-\u9fff]+', text):
+        tokens.update(phrase[i:i + 2] for i in range(max(1, len(phrase) - 1)))
+    return tokens
+
+
+def _symptom_similarity(query, document, documents):
+    """IDF-weighted overlap; semantic applicability is checked separately by the reviewer."""
+    union = query | document
+    if not union:
+        return 0.0
+    weights = {t: 1 + math.log((len(documents) + 1) / (1 + sum(t in d for d in documents))) for t in union}
+    return sum(weights[t] for t in query & document) / sum(weights.values())
+
+
 def effective_roles(workspace, ground_truth):
     """Roles that reported evidence supporting the confirmed root cause candidate."""
     truth = _root(ground_truth)
@@ -193,8 +218,8 @@ class SharedMemory:
         self._write_record(record)
         return copy.deepcopy(record)
 
-    def query(self, *, context, services, before, limit=5):
-        """Coarse retrieval only; semantic symptom/evidence similarity is decided by an LLM."""
+    def query(self, *, context, services, before, limit=5, observations=None):
+        """Rank failure manifestations first; application/resource identity only breaks ties."""
         _metadata(context, services)
         cutoff = _time(before)
         if type(limit) is not int or limit < 1:
@@ -203,12 +228,7 @@ class SharedMemory:
         for record in self._records():
             if _time(record['recorded_at']) >= cutoff:
                 continue
-            if any(key in context and record['context'].get(key) != context[key]
-                   for key in ('application', 'namespace')):
-                continue
             same_services = sorted(services.keys() & record['services'].keys())
-            if not same_services:
-                continue
             comparable = record.get('schema_version') == SCHEMA_VERSION
             same_versions = [name for name in same_services if comparable
                              and services[name]['version'] is not None
@@ -217,9 +237,17 @@ class SharedMemory:
                                and services[name]['change_set'] == record['services'][name]['change_set']
                                for name in same_services)
             record['retrieval'] = {'matched_services': same_services, 'matching_versions': same_versions,
-                                   'matching_change_sets': same_changes}
+                                   'matching_change_sets': same_changes,
+                                   'context_matches': sum(context.get(k) is not None and context[k] == record['context'].get(k)
+                                                          for k in ('application', 'namespace'))}
             matches.append(record)
-        matches.sort(key=lambda r: (len(r['retrieval']['matching_versions']), r['retrieval']['matching_change_sets'],
+        query = _symptom_tokens(context, services, observations or {})
+        documents = [_symptom_tokens(r['context'], r['services'], r.get('observed_evidence', {})) for r in matches]
+        for record, document in zip(matches, documents):
+            record['retrieval']['symptom_similarity'] = _symptom_similarity(query, document, documents)
+            record['retrieval']['method'] = 'symptom_lexical_v1'
+        matches.sort(key=lambda r: (r['retrieval']['symptom_similarity'], r['retrieval']['context_matches'],
+                                   len(r['retrieval']['matching_versions']), r['retrieval']['matching_change_sets'],
                                    len(r['retrieval']['matched_services']), _time(r['recorded_at']), r['round_id']), reverse=True)
         return matches[:limit]
 
@@ -259,11 +287,10 @@ def _validate_similarities(current_evidence, history, items):
 
 
 async def calibrate_workspace(workspace, *, round_id, started_at, context, services, experiences, llm_call):
-    """Compare history and calibrate in one LLM call; only applicable history may alter scores.
+    """Independently review current evidence, optionally assisted by applicable history.
 
-    Applicable history may also propose a candidate missing from this round. It is accepted only
-    if it cites this round's supporting observations; its contradicting evidence and remaining
-    gaps are recorded like expert ones and the stated confidence must account for them.
+    Review may propose missing candidates without history. Every new candidate and score change
+    must cite current observations; historical references, when used, must be applicable.
     """
     _metadata(context, services)
     cutoff = _time(started_at)
@@ -279,15 +306,12 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
                        {'services': _services_summary(record['services']),
                         'observed_evidence': record.get('observed_evidence', {})})
     result = copy.deepcopy(workspace)
-    if not history:
-        result['memory_calibration'] = {'method': 'none', 'round_ids': [], 'reason': 'No matching prior rounds'}
-        return result
     comparable = [r for r in history if r['observed_evidence']]
     skipped = [r['round_id'] for r in history if not r['observed_evidence']]
     current_observations = observed_evidence(workspace)
-    if not comparable or not current_observations:
+    if not current_observations:
         result['memory_calibration'] = {'method': 'none', 'round_ids': [], 'history_without_evidence': skipped,
-                                        'reason': 'No comparable observed evidence'}
+                                        'reason': 'No current observed evidence'}
         return result
     history = comparable
     payload, back = _compact_payload(workspace)
@@ -296,6 +320,12 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
         node = workspace['candidates'][back[item['id']]]
         item['confidence'] = node['confidence']
         item['open_gaps'] = [alias[g] for g in node['gap_ids'] if g in alias]
+        assessment = node.get('assessment', {})
+        item['previous_assessment'] = {
+            'reason': assessment.get('reason', ''),
+            **{key: [alias[eid] for eid in assessment.get(key, []) if eid in alias]
+               for key in ('supporting_evidence_ids', 'contradicting_evidence_ids')},
+        }
     payload['round_id'], payload['context'] = round_id, context
     # History keeps a few observation summaries so the model compares evidence patterns, not just names.
     payload['history'] = [{
@@ -303,20 +333,23 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
         'observations': [_short(n.get('value'), 160) for n in list(h['observed_evidence'].values())[:_HISTORY_OBSERVATIONS]],
     } for h in history]
     messages = [{'role': 'system', 'content':
-        '你是跨轮共享记忆的置信度校准器。依据本轮候选、共享观测、开放缺口和此前已确认的诊断经验校准置信度。'
+        '你是本轮诊断的独立复核者。依据本轮共享观测、候选解释和开放缺口重新评估置信度，历史经验仅作辅助参考。'
         '当前轮真实根因尚未公布；history 中的真实根因仅属于过去，不能当成本轮事实。'
         '第一步：判断每条历史经验与本轮的相似度（症状、异常范围和观测模式），只有足够相似的历史才 applicable。'
         '相同服务名不等于相同故障。'
-        '第二步：如果 applicable 历史的确认根因不在现有候选中，而本轮共享观测确有支持，可以在 new_candidates 中新增该候选；'
-        '新增候选必须引用 applicable 历史，且必须至少引用一条本轮支持它的观测 E；没有本轮观测支持就不要新增。'
+        '第二步：独立检查本轮推理中的证据遗漏、矛盾与不成立的推断；无历史或无适用历史时仍要复核，不必维持原分数，也不必强行改分。'
+        'previous_assessment 是待复核的先前判断，不是新增事实；不得仅因先前判断或历史标签而提高置信度。'
+        '本轮共享观测支持而现有候选遗漏的根因，可以在 new_candidates 中新增；'
+        '新增候选必须至少引用一条本轮支持它的观测 E；没有本轮观测支持就不要新增。'
         '组件必须是本轮观测中出现的真实资源（Kind 用规范 API Kind，如 Deployment），不要照抄历史中本轮不存在的对象。'
         '第三步：对每个新增候选，列出本轮观测中支持和反驳它的证据，以及区分它与现有候选仍缺少的观测（gaps，可附只读 kubectl 参数）。'
         '第四步：综合支持证据、反驳证据、仍未关闭的缺口和相似历史，给新增候选和每个现有候选 confidence（0到1）。'
         '缺口越关键、支持越弱，置信度越低；历史相似只能作为辅助，不能替代本轮证据。'
-        '现有候选无相似经验时保持原值；改变现有候选置信度必须引用 applicable 历史。'
+        '改变现有候选置信度必须通过 evidence_ids 引用本轮观测，并解释哪一步推理需要修正；可同时引用开放缺口说明不确定性。'
+        'memory_round_ids 仅在实际使用适用历史时填写，无适用历史可为空；不得引用不适用历史。'
         'ID 使用输入中的短 ID（C1、E1、GAP1），逐字复用；每个现有候选恰好输出一次。不强制置信度相加等于1。'
         '只返回 JSON：{"experiences":[{"round_id":"历史轮次ID","context_similarity":0.0,"applicable":false,"reason":"简短理由"}],'
-        '"candidates":[{"candidate_id":"C1","confidence":0.0,"reason":"简短依据","memory_round_ids":["历史轮次ID"]}],'
+        '"candidates":[{"candidate_id":"C1","confidence":0.0,"reason":"简短依据","evidence_ids":["E1"],"memory_round_ids":[]}],'
         '"new_candidates":[{"component":{"namespace":"命名空间或null","kind":"Deployment","name":"资源名"},'
         '"system_level":"层级","fault_type":"故障类型","confidence":0.0,"memory_round_ids":["历史轮次ID"],'
         '"supporting_evidence_ids":["E1"],"contradicting_evidence_ids":[],'
@@ -333,12 +366,10 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
     applicable = {s['round_id'] for s in similarities if s['applicable']}
     audit = {'similarity_assessments': similarities, 'history_without_evidence': skipped,
              'round_ids': [r['round_id'] for r in history if r['round_id'] in applicable]}
-    if not applicable:
-        result['memory_calibration'] = {**audit, 'method': 'none', 'reason': 'No sufficiently similar history'}
-        return result
     seen = set()
     for item in data['candidates']:
-        if not isinstance(item, dict) or set(item) != {'candidate_id', 'confidence', 'reason', 'memory_round_ids'}:
+        if not isinstance(item, dict) or not {'candidate_id', 'confidence', 'reason', 'memory_round_ids'} <= set(item) \
+                or set(item) - {'candidate_id', 'confidence', 'reason', 'memory_round_ids', 'evidence_ids'}:
             raise ValueError('Malformed calibration candidate')
         cid = real(item['candidate_id'])
         if not isinstance(cid, str) or cid not in result['candidates'] or cid in seen:
@@ -349,14 +380,23 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
         if not isinstance(item['reason'], str) or not item['reason'].strip():
             raise ValueError('Calibration requires an explanation')
         node = result['candidates'][cid]
-        if item['confidence'] != node['confidence'] and not refs:
-            raise ValueError('Changed confidence must cite applicable similar history')
-        node['calibration'] = {'confidence_before': node['confidence'], 'reason': item['reason'], 'memory_round_ids': refs}
+        evidence_ids = item.get('evidence_ids', [])
+        if not isinstance(evidence_ids, list) or any(not isinstance(v, str) for v in evidence_ids):
+            raise ValueError('Calibration evidence_ids must be an array of IDs')
+        evidence_ids = [real(v) for v in evidence_ids]
+        if len(evidence_ids) != len(set(evidence_ids)) or not set(evidence_ids) <= set(current_observations):
+            raise ValueError('Calibration must cite unique current observed evidence IDs')
+        if item['confidence'] != node['confidence'] and not evidence_ids:
+            raise ValueError('Changed confidence must cite current observed evidence')
+        node['calibration'] = {'confidence_before': node['confidence'], 'reason': item['reason'],
+                               'memory_round_ids': refs, 'evidence_ids': evidence_ids,
+                               'basis': 'memory_assisted' if refs else 'current_evidence'}
         node['confidence'] = item['confidence']
     if seen != set(workspace['candidates']):
         raise ValueError('Calibration must include every candidate exactly once')
     added = [_add_memory_candidate(result, item, applicable, real) for item in data.get('new_candidates', [])]
-    result['memory_calibration'] = {**audit, 'method': 'llm', 'added_candidate_ids': added, 'aliases': back}
+    result['memory_calibration'] = {**audit, 'method': 'llm', 'review_mode': 'independent_evidence_review',
+                                    'added_candidate_ids': added, 'aliases': back}
     return result
 
 
@@ -368,7 +408,7 @@ def _round_refs(refs, applicable):
 
 
 def _add_memory_candidate(result, item, applicable, real):
-    """Add a candidate suggested by similar history; it must rest on this round's own observations."""
+    """Add a candidate backed by this round's observations, with optional historical support."""
     keys = {'component', 'system_level', 'fault_type', 'confidence', 'memory_round_ids',
             'supporting_evidence_ids', 'contradicting_evidence_ids', 'gaps', 'reason'}
     if not isinstance(item, dict) or set(item) != keys:
@@ -382,8 +422,6 @@ def _add_memory_candidate(result, item, applicable, real):
         raise ValueError('New candidate duplicates an existing candidate; calibrate it instead')
     _score(item['confidence'])
     refs = _round_refs(item['memory_round_ids'], applicable)
-    if not refs:
-        raise ValueError('New candidate must cite applicable similar history')
     observed = {eid for eid, n in result['evidence'].items() if n['kind'] == 'observed'}
     ids = {}
     for name in ('supporting_evidence_ids', 'contradicting_evidence_ids'):
@@ -428,7 +466,9 @@ def _add_memory_candidate(result, item, applicable, real):
                                  'confidence': item['confidence'], 'origin': 'memory_calibration',
                                  'assessment': {**ids, 'reason': item['reason']},
                                  'calibration': {'confidence_before': None, 'reason': item['reason'],
-                                                 'memory_round_ids': refs}}
+                                                 'memory_round_ids': refs,
+                                                 'evidence_ids': ids['supporting_evidence_ids'] + ids['contradicting_evidence_ids'],
+                                                 'basis': 'memory_assisted' if refs else 'current_evidence'}}
     result['gaps'].extend(gaps)
     for name, relation in (('supporting_evidence_ids', 'SUPPORTS'), ('contradicting_evidence_ids', 'CONTRADICTS')):
         result['relations'].extend({'source': cid, 'target': eid, 'type': relation, 'asserted_by': [origin]}

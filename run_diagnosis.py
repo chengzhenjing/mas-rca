@@ -39,7 +39,7 @@ from aiopslab.multi_agent.evidence_workspace import build_workspace, assess_work
 from aiopslab.multi_agent.experts import TeamConfig, load_expert_pool
 from aiopslab.multi_agent.run_result import RoundResult
 from aiopslab.multi_agent.service_metadata import collect_service_metadata
-from aiopslab.multi_agent.shared_memory import SharedMemory, calibrate_workspace, external_confirmation
+from aiopslab.multi_agent.shared_memory import SharedMemory, calibrate_workspace, external_confirmation, observed_evidence
 from aiopslab.multi_agent.stop_adjust import (STOP_RULES, TAU, EPSILON, LAMBDA, LOW_GAIN_ROUNDS,
                                               StopAdjustInput, assess_stop_adjust)
 from aiopslab.multi_agent.team_selection import select_initial_team
@@ -191,8 +191,13 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
         # Ablation: confidence stays as assessed from this round's evidence alone.
         workspace = {**workspace, 'memory_calibration': {'method': 'disabled', 'round_ids': []}}
         print(f'Round {n}: memory calibration disabled', flush=True)
-    elif not workspace.get('assessment_error') and workspace['candidates'] and experiences:
-        print(f'Round {n}: memory calibration with {len(experiences)} experiences...', flush=True)
+    elif not workspace.get('assessment_error') and workspace['candidates']:
+        # Refresh recall after observations exist; initial recall only assists team selection.
+        if memory is not None:
+            experiences[:] = memory.query(context=context, services=services, before=round_started,
+                                           observations=observed_evidence(workspace))
+            save('memory_retrieval.json', experiences)
+        print(f'Round {n}: independent review with {len(experiences)} historical experiences...', flush=True)
         current_stage.set(f'round{n}_memory_calibration')
         before = workspace
         try:
@@ -261,7 +266,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
 
         now = datetime.now(timezone.utc).isoformat()
         services = collect_services(orch, namespace, memory, context, now)
-        # Retrieved once: rounds of this incident are not in memory until it ends.
+        # Initial recall for team selection; each scored round refreshes recall from observed symptoms.
         experiences = memory.query(context=context, services=services, before=now) if memory else []
         _dump(folder / 'memory_retrieval.json', experiences)
         current_stage.set('team_selection')
@@ -482,7 +487,7 @@ if __name__ == '__main__':
                         help='dynamic: LLM picks the team and Stop/Adjust recruits/prunes (default); '
                              'static: all catalog experts every round, no adjustment')
     parser.add_argument('--no-calibration', dest='calibration', action='store_false',
-                        help='skip shared-memory confidence calibration; the assessed confidence is final '
+                        help='skip independent evidence review and history-assisted calibration; the assessed confidence is final '
                              '(memory is still used for team selection, Stop/Adjust and recording)')
     parser.add_argument('--stop', dest='stop_rule', choices=STOP_RULES, default='delta',
                         help='delta: stop after two low-gain rounds with the same top-1 (default); '

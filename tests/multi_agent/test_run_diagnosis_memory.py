@@ -50,7 +50,7 @@ def test_run_problem_selects_catalog_even_with_saved_pool(tmp_path, monkeypatch,
     with pytest.raises(RuntimeError, match='skip deployment'):
         asyncio.run(run_diagnosis.run_problem(
             'incident', client=MagicMock(), provider='qwen', model='test', max_rounds=1,
-            memory=MagicMock(), pool_path=pool_path, output_root=tmp_path, **options,
+            memory=MagicMock(), pool_path=pool_path, folder=tmp_path, **options,
         ))
 
     loader.assert_called_once_with(classification=expected)

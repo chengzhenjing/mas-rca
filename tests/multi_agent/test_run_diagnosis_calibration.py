@@ -13,10 +13,11 @@ ASSESSED = {'scope': {'namespace': 'ns', 'started_at': '2026-01-01T00:00:00+00:0
                                  'system_level': 'Virtualization', 'fault_type': 'Operation Error',
                                  'confidence': 0.6, 'gap_ids': [], 'assessment': {
                                      'supporting_evidence_ids': [], 'contradicting_evidence_ids': [], 'reason': 'x'}}},
-            'evidence': {}, 'relations': [], 'votes': [], 'gaps': [], 'closed_gaps': []}
+            'evidence': {'e1': {'kind': 'observed', 'value': 'replicas: 0'}},
+            'relations': [], 'votes': [], 'gaps': [], 'closed_gaps': []}
 
 
-def run(monkeypatch, tmp_path, calibrate, team_result=None):
+def run(monkeypatch, tmp_path, calibrate, team_result=None, experiences=None, memory=None):
     calibrator = AsyncMock(return_value={**ASSESSED, 'memory_calibration': {'method': 'llm'}})
     monkeypatch.setattr(run_diagnosis, 'calibrate_workspace', calibrator)
     monkeypatch.setattr(run_diagnosis, 'assess_workspace', AsyncMock(return_value=ASSESSED))
@@ -26,9 +27,9 @@ def run(monkeypatch, tmp_path, calibrate, team_result=None):
     team = SimpleNamespace(ids=[], roles=[])
     trace = SimpleNamespace(section=lambda *a, **k: None)
     result = asyncio.run(run_diagnosis.run_round(
-        1, team, client=None, model='m', orch=None, namespace='ns', memory=None,
+        1, team, client=None, model='m', orch=None, namespace='ns', memory=memory,
         started=datetime(2026, 1, 1, tzinfo=timezone.utc),
-        context={'application_name': 'app'}, experiences=[{'round_id': 'old'}], incident_id='i',
+        context={'application_name': 'app'}, experiences=([{'round_id': 'old'}] if experiences is None else experiences), incident_id='i',
         folder=tmp_path, trace=trace, llm_call=None, calibrate=calibrate))
     return result, calibrator
 
@@ -141,3 +142,23 @@ def test_problem_loop_carries_low_gain_streak_and_gap_to_next_round(monkeypatch,
         f'gap_gain_round{n}' for n in range(1, expected_rounds + 1)]
     config = json.loads((folder / 'model_config.json').read_text())
     assert config['delta_policy']['epsilon'] == epsilon
+
+
+def test_review_runs_without_any_retrieved_history(monkeypatch, tmp_path):
+    _, calibrator = run(monkeypatch, tmp_path, True, experiences=[])
+    calibrator.assert_awaited_once()
+    assert calibrator.await_args.kwargs['experiences'] == []
+
+
+def test_retrieval_refresh_uses_shared_observations_before_review(monkeypatch, tmp_path):
+    import json
+    from unittest.mock import MagicMock
+    memory = MagicMock()
+    memory.query.return_value = [{'round_id': 'cross-app'}]
+    history = []
+    _, calibrator = run(monkeypatch, tmp_path, True, experiences=history, memory=memory)
+    memory.query.assert_called_once()
+    assert memory.query.call_args.kwargs['observations'] == {'e1': {'value': 'replicas: 0'}}
+    assert history == [{'round_id': 'cross-app'}]
+    assert calibrator.await_args.kwargs['experiences'] == history
+    assert json.loads((tmp_path / 'round1_memory_retrieval.json').read_text()) == history

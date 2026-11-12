@@ -115,11 +115,11 @@ def test_retrieval_checks_context_version_change_set_and_completion_cutoff(tmp_p
     save(memory, 'different-app', context={**CONTEXT, 'application': 'hotel'})
     after = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
     found = memory.query(context=CONTEXT, services=SERVICES, before=after)
-    assert [r['round_id'] for r in found] == ['r1', 'different-change', 'different-version']
+    assert [r['round_id'] for r in found] == ['r1', 'different-change', 'different-version', 'different-app']
     assert found[0]['retrieval']['matched_services'] == ['user-service']
     assert len(memory.query(context=CONTEXT, services=SERVICES, before=after, limit=1)) == 1
     assert not memory.query(context=CONTEXT, services=SERVICES, before=matching['recorded_at'])
-    assert not memory.query(context=CONTEXT, services={'other': SERVICES['user-service']}, before=after)
+    assert memory.query(context=CONTEXT, services={'other': SERVICES['user-service']}, before=after)
     assert memory.query(context=CONTEXT, services={'user-service': {'version': None, 'change_set': None}}, before=after)
 
 
@@ -170,11 +170,20 @@ def test_memory_keeps_only_actual_observations_and_not_missing_evidence_nodes(tm
     assert 'workspace' not in r and 'top1' not in r
 
 
-def test_no_matching_experience_keeps_scores_and_does_not_call_model():
-    w = workspace(); call = AsyncMock()
-    result = asyncio.run(calibrate_workspace(w, round_id='r2', started_at=datetime.now(timezone.utc).isoformat(), context=CONTEXT, services=SERVICES, experiences=[], llm_call=call))
-    assert result['candidates'] == w['candidates'] and result['memory_calibration']['method'] == 'none'
-    call.assert_not_called()
+def test_no_history_still_reviews_and_changes_scores_using_current_evidence():
+    w = workspace()
+    reply = json.loads(calibration_reply(change_existing=0.3))
+    reply['experiences'] = []
+    reply['candidates'][0]['memory_round_ids'] = []
+    call = AsyncMock(return_value=json.dumps(reply))
+    result = asyncio.run(calibrate_workspace(w, round_id='r2', started_at=datetime.now(timezone.utc).isoformat(),
+                                            context=CONTEXT, services=SERVICES, experiences=[], llm_call=call))
+    call.assert_awaited_once()
+    assert result['candidates']['a']['confidence'] == 0.3
+    assert result['candidates']['a']['calibration']['evidence_ids'] == ['e1']
+    assert result['candidates']['a']['calibration']['basis'] == 'current_evidence'
+    assert w['candidates']['a']['confidence'] == 0.55
+    assert result['memory_calibration']['method'] == 'llm'
 
 
 def test_current_round_confirmation_cannot_be_used_to_calibrate_itself(tmp_path):
@@ -188,11 +197,12 @@ def test_current_round_confirmation_cannot_be_used_to_calibrate_itself(tmp_path)
 
 def test_legacy_experience_without_evidence_is_not_assumed_similar(tmp_path):
     record = save(SharedMemory(tmp_path / 'memory')); record.pop('observed_evidence')
-    w = workspace(); call = AsyncMock()
+    w = workspace(); reply = json.loads(calibration_reply()); reply['experiences'] = []
+    call = AsyncMock(return_value=json.dumps(reply))
     result = asyncio.run(calibrate_workspace(w, round_id='r2', started_at=datetime.now(timezone.utc).isoformat(),
                                             context=CONTEXT, services=SERVICES, experiences=[record], llm_call=call))
-    call.assert_not_called()
-    assert result['candidates'] == w['candidates']
+    call.assert_awaited_once()
+    assert result['candidates']['a']['confidence'] == w['candidates']['a']['confidence']
     assert result['memory_calibration']['history_without_evidence'] == ['r1']
 
 
@@ -211,7 +221,7 @@ NEW_ROOT = {'component': {'namespace': 'test-social-network', 'kind': 'Deploymen
 
 
 def calibration_reply(new=None, applicable=True, change_existing=None):
-    existing = [{'candidate_id': 'C1', 'confidence': change_existing or 0.55, 'reason': '保持', 'memory_round_ids': ['r1'] if change_existing else []},
+    existing = [{'candidate_id': 'C1', 'confidence': 0.55 if change_existing is None else change_existing, 'reason': '本轮观测支持重新判断', 'evidence_ids': ['E1'], 'memory_round_ids': ['r1'] if change_existing is not None else []},
                 {'candidate_id': 'C2', 'confidence': 0.1, 'reason': '保持', 'memory_round_ids': []}]
     reply = {'experiences': [{'round_id': 'r1', 'context_similarity': 0.8, 'applicable': applicable, 'reason': '症状相同'}],
              'candidates': existing}
@@ -244,6 +254,8 @@ def test_calibration_can_add_a_candidate_backed_by_current_evidence_with_its_gap
     result, call = run_calibration(tmp_path, calibration_reply([new_candidate()]))
     payload = json.loads(call.await_args.args[0][1]['content'])
     assert payload['evidence'][0]['id'] == 'E1' and payload['history'][0]['observations'] == ['replicas: 0']
+    assert payload['candidates'][0]['previous_assessment'] == {
+        'reason': '副本为零', 'supporting_evidence_ids': ['E1'], 'contradicting_evidence_ids': []}
     [cid] = result['memory_calibration']['added_candidate_ids']
     node = result['candidates'][cid]
     assert node['confidence'] == 0.4 and node['origin'] == 'memory_calibration'
@@ -260,7 +272,6 @@ def test_calibration_can_add_a_candidate_backed_by_current_evidence_with_its_gap
 @pytest.mark.parametrize('overrides,match', [
     ({'supporting_evidence_ids': []}, 'supporting evidence'),
     ({'supporting_evidence_ids': ['E9']}, 'observed evidence'),
-    ({'memory_round_ids': []}, 'applicable similar history'),
     ({'system_level': 'Application', 'fault_type': 'Operation Error'}, 'duplicates'),
     ({'component': {**NEW_ROOT['component'], 'namespace': 'other'}}, 'namespace'),
     ({'gaps': [{'missing_observation': '注入目标', 'decision_impact': 'x'}]}, 'Forbidden'),
@@ -270,9 +281,18 @@ def test_new_candidate_without_current_support_or_valid_history_is_rejected(tmp_
         run_calibration(tmp_path, calibration_reply([new_candidate(**overrides)]))
 
 
-def test_new_candidate_needs_applicable_history(tmp_path):
-    result, _ = run_calibration(tmp_path, calibration_reply([new_candidate()], applicable=False))
-    assert set(result['candidates']) == {'a', 'b'} and result['memory_calibration']['method'] == 'none'
+def test_inapplicable_history_does_not_prevent_evidence_review_or_new_candidates(tmp_path):
+    reply = json.loads(calibration_reply([new_candidate(memory_round_ids=[])], applicable=False))
+    reply['candidates'][0]['confidence'] = 0.3
+    result, _ = run_calibration(tmp_path, json.dumps(reply))
+    assert result['candidates']['a']['confidence'] == 0.3
+    assert len(result['candidates']) == 3
+    assert result['memory_calibration']['round_ids'] == []
+
+
+def test_review_cannot_cite_inapplicable_history(tmp_path):
+    with pytest.raises(ValueError, match='applicable memory'):
+        run_calibration(tmp_path, calibration_reply([new_candidate()], applicable=False))
 
 
 def test_existing_candidates_still_calibrate_with_short_ids_and_no_new_candidates(tmp_path):
@@ -280,3 +300,44 @@ def test_existing_candidates_still_calibrate_with_short_ids_and_no_new_candidate
     assert result['candidates']['a']['confidence'] == 0.3
     assert result['candidates']['a']['calibration']['confidence_before'] == 0.55
     assert result['memory_calibration']['added_candidate_ids'] == []
+
+
+@pytest.mark.parametrize('evidence_ids', [[], ['E99'], ['E1', 'E1']])
+def test_score_changes_require_valid_current_observations(tmp_path, evidence_ids):
+    reply = json.loads(calibration_reply(change_existing=0.3))
+    reply['candidates'][0]['evidence_ids'] = evidence_ids
+    with pytest.raises(ValueError, match='observed evidence'):
+        run_calibration(tmp_path, json.dumps(reply))
+
+
+def test_no_observations_cannot_trigger_ungrounded_review():
+    w = workspace(); w['evidence'] = {}
+    call = AsyncMock()
+    result = asyncio.run(calibrate_workspace(w, round_id='r2', started_at=datetime.now(timezone.utc).isoformat(),
+                                            context=CONTEXT, services=SERVICES, experiences=[], llm_call=call))
+    call.assert_not_called()
+    assert result['memory_calibration']['reason'] == 'No current observed evidence'
+
+
+def test_symptoms_outrank_application_namespace_and_service_identity(tmp_path):
+    memory = SharedMemory(tmp_path / 'memory')
+    save(memory, 'same-app-unrelated')  # replicas: 0
+    other = workspace()
+    other['evidence']['e1']['value'] = 'UserNotFound SASL authentication failed'
+    save(memory, 'cross-app-match', context={'application': 'other-app', 'namespace': 'other-ns', 'symptom': 'Mongo authentication failed'},
+         services={'other-mongo': {'version': 'v2', 'change_set': []}}, workspace=other)
+    observations = {'e': {'value': 'UserNotFound SASL authentication failed'}}
+    found = memory.query(context=CONTEXT, services=SERVICES, observations=observations,
+                         before=(datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat(), limit=1)
+    assert [r['round_id'] for r in found] == ['cross-app-match']
+    assert found[0]['retrieval']['matched_services'] == []
+    assert found[0]['retrieval']['context_matches'] == 0
+
+
+def test_retrieval_never_uses_confirmed_root_labels_as_symptoms(tmp_path):
+    memory = SharedMemory(tmp_path / 'memory')
+    save(memory, 'r1')
+    save(memory, 'r2', ground_truth={**TRUTH, 'fault_type': 'UserNotFound'})
+    found = memory.query(context=CONTEXT, services=SERVICES, observations={'e': {'value': 'UserNotFound'}},
+                         before=(datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat())
+    assert found[0]['retrieval']['symptom_similarity'] == found[1]['retrieval']['symptom_similarity']
