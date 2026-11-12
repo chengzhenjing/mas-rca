@@ -227,7 +227,7 @@ def gaps_list(workspace: dict) -> str:
         cmp = g.get('compare_with')
         ben = g.get('beneficiary') or {}
         lines.append(f"- [{names.get(g['candidate_id'], g['candidate_id'])}] {g['missing_observation']}\n"
-                     f"  - 查询：`kubectl {' '.join(g.get('args', []))}`"
+                     f"  - 查询：`{g.get('tool', 'kubectl_read')} {' '.join(g.get('args', []))}`"
                      + (f"；对比 {cmp['system_level']}+{cmp['fault_type']}" if cmp else '')
                      + (f"；受益 {ben.get('candidate')}/{ben.get('direction')}" if ben else ''))
     closed = workspace.get('closed_gaps', [])
@@ -248,7 +248,7 @@ def expert_output_summary(output: dict) -> str:
             parts.append(f"- {e['relation']} `{e['source_id']}`：{e['observation'][:200]}")
         for g in c.get('evidence_gaps', []):
             status = (g.get('execution') or {}).get('status')
-            parts.append(f"- 缺口（{status}）：{g['missing_observation']} → `kubectl {' '.join(g['args'])}`")
+            parts.append(f"- 缺口（{status}）：{g['missing_observation']} → `{g.get('tool', 'kubectl_read')} {' '.join(g['args'])}`")
         parts.append('')
     return '\n'.join(parts) + '\n'
 
@@ -256,6 +256,6 @@ def expert_output_summary(output: dict) -> str:
 def tool_results_summary(tool_results: dict) -> str:
     rows = ['| source_id | ok | 查询 | 输出长度 |', '|---|---|---|---|']
     for sid, r in tool_results.items():
-        rows.append(f"| {sid} | {'✓' if r['ok'] else '✗'} | `kubectl {' '.join(r['source']['args'])}`"
+        rows.append(f"| {sid} | {'✓' if r['ok'] else '✗'} | `{r['source']['tool']} {' '.join(r['source']['args'])}`"
                     f" | {len(r['output'])} |")
     return '\n'.join(rows) + '\n'

@@ -275,6 +275,8 @@ def _source_label(ref):
     kind = ref.get('kind')
     if kind == 'query_excerpt' and isinstance(ref.get('query'), dict):
         q = ref['query']
+        if 'parameters' in q:
+            return q['verb'] + ' ' + _short(q['parameters'], 240)
         names = q.get('name') if isinstance(q.get('name'), list) else [q.get('name')] if q.get('name') else []
         target = q.get('resource', '') + ('/' + ','.join(names) if names else '')
         options = ' '.join(f'{k}={_short(v, 80)}' for k, v in (q.get('options') or {}).items())

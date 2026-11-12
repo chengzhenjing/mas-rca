@@ -286,7 +286,7 @@ def _validate_similarities(current_evidence, history, items):
     return items
 
 
-async def calibrate_workspace(workspace, *, round_id, started_at, context, services, experiences, llm_call):
+async def calibrate_workspace(workspace, *, round_id, started_at, context, services, experiences, llm_call, tools=None):
     """Independently review current evidence, optionally assisted by applicable history.
 
     Review may propose missing candidates without history. Every new candidate and score change
@@ -356,6 +356,10 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
         '"gaps":[{"missing_observation":"仍缺少的观测","decision_impact":"补齐后如何影响判断","args":["get","deploy","x","-n","ns","-o","yaml"]}],'
         '"reason":"一句话依据"}]}'},
         {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}]
+    if tools is not None:
+        messages[0]['content'] += ('\n本轮注册的原生工具：' + json.dumps(tools, ensure_ascii=False) +
+            '\n新增候选的 gaps 必须包含 tool，填注册工具名；args 按参数签名顺序填字符串数组。'
+            '例如 {"tool":"exec_shell","args":["kubectl get pods"]}。禁止提出 kubectl_read。')
     data = json.loads(await llm_call(messages))
     if not isinstance(data, dict) or not {'experiences', 'candidates'} <= set(data) <= {'experiences', 'candidates', 'new_candidates'}:
         raise ValueError('Calibration requires experiences and candidates')
@@ -394,7 +398,7 @@ async def calibrate_workspace(workspace, *, round_id, started_at, context, servi
         node['confidence'] = item['confidence']
     if seen != set(workspace['candidates']):
         raise ValueError('Calibration must include every candidate exactly once')
-    added = [_add_memory_candidate(result, item, applicable, real) for item in data.get('new_candidates', [])]
+    added = [_add_memory_candidate(result, item, applicable, real, tools) for item in data.get('new_candidates', [])]
     result['memory_calibration'] = {**audit, 'method': 'llm', 'review_mode': 'independent_evidence_review',
                                     'added_candidate_ids': added, 'aliases': back}
     return result
@@ -407,7 +411,7 @@ def _round_refs(refs, applicable):
     return refs
 
 
-def _add_memory_candidate(result, item, applicable, real):
+def _add_memory_candidate(result, item, applicable, real, tools):
     """Add a candidate backed by this round's observations, with optional historical support."""
     keys = {'component', 'system_level', 'fault_type', 'confidence', 'memory_round_ids',
             'supporting_evidence_ids', 'contradicting_evidence_ids', 'gaps', 'reason'}
@@ -442,7 +446,7 @@ def _add_memory_candidate(result, item, applicable, real):
     cid = _id('candidate', [scope, key])
     gaps = []
     for gap in item['gaps']:
-        if not isinstance(gap, dict) or set(gap) - {'missing_observation', 'decision_impact', 'args'} \
+        if not isinstance(gap, dict) or set(gap) - {'missing_observation', 'decision_impact', 'args', 'tool'} \
                 or any(not isinstance(gap.get(k), str) or not gap[k].strip() for k in ('missing_observation', 'decision_impact')):
             raise ValueError('New candidate gap needs missing_observation and decision_impact')
         args = gap.get('args', [])
@@ -450,7 +454,10 @@ def _add_memory_candidate(result, item, applicable, real):
             raise ValueError('Gap args must be an array of strings')
         if _FORBIDDEN.search(gap['missing_observation'] + ' ' + ' '.join(args)):
             raise ValueError('Forbidden experiment control information')
-        request = {'tool': 'kubectl_read', 'args': args, 'request_key': None}
+        tool = gap.get('tool', 'kubectl_read')
+        if tools is not None and tool not in {t['function']['name'] for t in tools}:
+            raise ValueError('Gap must name a registered native tool')
+        request = {'tool': tool, 'args': args, 'request_key': None}
         gid = _id('gap', [cid, request, re.sub(r'\s+', ' ', gap['missing_observation']).strip(), None])
         rid = _id('required', [scope, request, re.sub(r'\s+', ' ', gap['missing_observation']).strip()])
         if gid in {g['id'] for g in gaps}:

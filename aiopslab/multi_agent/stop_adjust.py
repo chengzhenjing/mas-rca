@@ -24,6 +24,7 @@ ADJUST steps:
 from __future__ import annotations
 
 import json
+import shlex
 import math
 from dataclasses import dataclass, field
 from typing import Literal
@@ -367,6 +368,18 @@ def _query_role_ids(gap: dict) -> tuple[str, ...]:
     args = gap.get('args') or []
     if not args:
         return ()
+    if gap.get('tool') == 'get_logs':
+        return ('app_service', 'dependency_exception', 'logs_expert')
+    if gap.get('tool') in {'get_metrics', 'read_metrics'}:
+        return ('infra_host', 'metrics_expert', 'resource_expert')
+    if gap.get('tool') == 'exec_shell':
+        try:
+            command = shlex.split(args[0])
+        except ValueError:
+            return ()
+        if not command or command[0] != 'kubectl' or len(command) < 2:
+            return ()
+        args = command[1:]
     query = query_spec(args)
     verb, resource = query['verb'], query['resource']
     if verb == 'top':

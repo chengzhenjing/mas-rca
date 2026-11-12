@@ -3,6 +3,7 @@
 
 """Orchestrator class that interfaces with the agent and the environment."""
 
+from aiopslab.orchestrator.action_backend import NativeActionBackend
 from aiopslab.paths import config
 from aiopslab.service.helm import Helm
 from aiopslab.service.kubectl import KubeCtl
@@ -21,6 +22,7 @@ import os
 
 class Orchestrator:
     def __init__(self, results_dir=None):
+        self.action_backend = None
         self.agent = None
         self.session = None
         self.parser = ResponseParser()
@@ -92,6 +94,7 @@ class Orchestrator:
         instructions = prob.get_instructions()
         actions = prob.get_available_actions()
 
+        self.action_backend = NativeActionBackend(prob)
         return task_desc, instructions, actions
 
     def register_agent(self, agent, name="agent"):
@@ -131,7 +134,8 @@ class Orchestrator:
             self.session.set_solution(args[0] if len(args) == 1 else args)
 
         try:
-            env_response = self.session.problem.perform_action(api, *args, **kwargs)
+            backend = self.action_backend or NativeActionBackend(self.session.problem)
+            env_response = backend.perform(api, *args, **kwargs)
 
             if hasattr(env_response, "error"):
                 env_response = str(env_response)

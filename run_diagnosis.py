@@ -144,6 +144,7 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
                    'focus_owner': focus_owner, 'focus_gap': focus_gap})
 
     agents = [ExpertAgent(role, client, model, namespace, started,
+                          action_backend=getattr(orch, 'action_backend', None),
                           previous_workspace=previous_workspace if share_evidence else None,
                           focus_gap=focus_gap if role.id == focus_owner else None)
               for role in team.roles]
@@ -203,7 +204,8 @@ async def run_round(n, team, *, client, model, orch, namespace, started, memory,
         try:
             workspace = await calibrate_workspace(
                 workspace, round_id=round_id, started_at=round_started, context=context, services=services,
-                experiences=experiences, llm_call=lambda m: llm_call(m, f'round{n}_memory_calibration'))
+                experiences=experiences, llm_call=lambda m: llm_call(m, f'round{n}_memory_calibration'),
+                tools=(orch.action_backend.tools if getattr(orch, 'action_backend', None) is not None else None))
         except Exception as exc:
             workspace = {**before, 'calibration_error': {'type': type(exc).__name__, 'message': str(exc)}}
         trace.section(f'round{n}', 'Memory calibration', candidates_table(workspace, before),
@@ -253,6 +255,7 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
         _dump(folder / 'deployment_scope.json', {'namespace': namespace, 'started_at': started.isoformat(),
                                                  'incident_id': incident_id})
         _dump(folder / 'model_config.json', {'provider': provider, 'model': model, 'max_rounds': max_rounds,
+                                                 'action_backend': 'aiopslab_native',
                                                  'team_mode': team_mode, 'calibration': calibrate,
                                                  'stop_rule': stop_rule, 'tau': tau if stop_rule == 'threshold' else None,
                                                  'reasoning_policy': {'mode': 'provider_default'},
@@ -332,6 +335,12 @@ async def run_problem(problem_id, *, client, provider, model, max_rounds, memory
         top = final.top1 if final else None
         submission = {'system_level': top['system_level'], 'fault_type': top['fault_type']} if top else {}
         orch.session.end()
+        if submission:
+            backend = getattr(orch, 'action_backend', None)
+            if backend is not None:
+                backend.perform('submit', submission)
+            else:
+                problem.perform_action('submit', submission)
         orch.session.set_solution(submission)
         native = dict(problem.eval(submission, [], orch.session.get_duration()))
         extras = run_result.extra_results(native, truth=truth, rounds=rounds, decisions=decisions,

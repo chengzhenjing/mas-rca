@@ -198,6 +198,7 @@ class ExpertAgent:
     model: str
     namespace: str
     deployment_started_at: datetime
+    action_backend: object | None = None
     previous_workspace: dict | None = None  # previous round's workspace for evidence sharing
     focus_gap: dict | None = None  # one expert owns the gap, queries remain autonomous
     tool_results: dict[str, dict] = field(default_factory=dict, init=False)
@@ -278,6 +279,16 @@ decision_impact 要写出不同观测结果下，该候选与哪个替代候选�
 字符串中的双引号、反斜杠和换行必须正确 JSON 转义。原文不好转义时选择另一个完整、简短的真实片段，不修改片段的含义。
 以下仅示范层级；中文说明、来源序号和示例概率必须替换成实际结果，数组无条目时用 []，不需要 compare_with 时删除该键或填 null：
 {OUTPUT_FORMAT}"""
+        output_format = OUTPUT_FORMAT
+        if self.action_backend is not None:
+            system = system.replace('独立选择 kubectl_read 取证', '独立选择 AIOpsLab 原生动作取证')
+            system = system.replace('只能使用本次部署之后的事件/日志；工具自动过滤，describe 不附带历史 Events。当前状态可查，但更早的历史字段不能作为本次故障依据。',
+                                    '原生动作不自动过滤历史日志；必须自行根据日志/事件时间区分本次故障与启动瞬态。')
+            system = system.replace('tool 只能为 kubectl_read，args 只能使用 get/describe/logs/top，限定当前范围；不能重复已尝试的相同查询或提出不可用的审计/调试/Helm 请求。',
+                                    'tool 填本轮注册的原生动作名（submit 除外）；args 按动作参数签名顺序填写字符串数组，例如 exec_shell 对应 ["kubectl get pods"]、get_logs 对应 ["命名空间", "服务名"]。不得重复已尝试的查询。')
+            output_format = OUTPUT_FORMAT.replace('kubectl_read', 'exec_shell').replace('实际的只读查询参数', '完整 shell 命令')
+            system = system.replace(OUTPUT_FORMAT, output_format)
+            system += '\n使用原生动作进行诊断取证；目标是提交根因标签，无需修复服务。专家不得调用 submit，由协调器统一提交。'
         messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': task}]
 
         async def complete(choice):
@@ -287,7 +298,7 @@ decision_impact 要写出不同观测结果下，该候选与哪个替代候选�
                 max_tokens=8192, timeout=180,
             )
             if choice != 'none':
-                request.update(tools=[TOOL], tool_choice=choice)
+                request.update(tools=self.action_backend.tools if self.action_backend is not None else [TOOL], tool_choice=choice)
             return await self.client.chat.completions.create(**request)
 
         async def validate_output(content):
@@ -297,8 +308,15 @@ decision_impact 要写出不同观测结果下，该候选与哪个替代候选�
                 raise DiagnosisOutputError(str(exc)) from exc
             for candidate in result:
                 for gap in candidate.evidence_gaps:
-                    execution = await check_gap(gap, self.namespace, self.deployment_started_at,
-                                                reader=_read_kubectl, previous_results=self.tool_results)
+                    if self.action_backend is not None:
+                        try:
+                            execution = self.action_backend.check_gap(gap, self.tool_results)
+                        except (ValueError, TypeError) as exc:
+                            execution = {'status': 'unavailable', 'reason': str(exc), 'output': ''}
+                        execution['checked_at'] = datetime.now(timezone.utc).isoformat()
+                    else:
+                        execution = await check_gap(gap, self.namespace, self.deployment_started_at,
+                                                    reader=_read_kubectl, previous_results=self.tool_results)
                     # Export access checks, not newly fetched probe data, into the expert's decision snapshot.
                     gap['execution'] = {key: value for key, value in execution.items() if key != 'output'}
                     self.gap_checks.append({'candidate': candidate.root_cause, 'query': gap,
@@ -320,7 +338,7 @@ decision_impact 要写出不同观测结果下，该候选与哪个替代候选�
                     '每条缺口必须包含 missing_observation、tool、args、decision_impact、beneficiary 五个必需键及可选 compare_with，放在同一个对象中；'
                     'beneficiary 必须包含 candidate（"本候选"或"替代候选"）、direction（"SUPPORT"或"REFUTE"）、reason 三个字段；'
                     '比较对象属于同一组件，不能重复已尝试的查询；字符串正确 JSON 转义。'
-                    '只输出一个 JSON 对象，按以下层级填写，不能照抄模板说明：\n' + OUTPUT_FORMAT +
+                    '只输出一个 JSON 对象，按以下层级填写，不能照抄模板说明：\n' + output_format +
                     '\n本角色可引用的成功且非空来源只有：' + json.dumps(usable_sources) +
                     '。evidence 只从这些来源选；其他来源不列入证据。'})
             response = await complete('none' if step == max_steps - 1 else ('required' if not self.tool_results else 'auto'))
@@ -331,23 +349,32 @@ decision_impact 要写出不同观测结果下，该候选与哪个替代候选�
             for call in message.tool_calls:
                 source_id = f'{self.role.id}:q{len(self.tool_results) + 1}'
                 query_start = datetime.now(timezone.utc)
-                args = []
+                args, parameters = [], {}
                 try:
-                    if call.function.name != 'kubectl_read':
+                    if self.action_backend is not None:
+                        parameters = json.loads(call.function.arguments)
+                        output = await self.action_backend.execute(call.function.name, parameters)
+                        actual_args = [str(parameters[k]) for k in self.action_backend.signature(call.function.name).parameters if k in parameters]
+                        ok = not output.lstrip().lower().startswith(('[error]', 'error:', 'failed to'))
+                    elif call.function.name != 'kubectl_read':
                         raise ValueError('Unknown tool')
-                    args = json.loads(call.function.arguments)['args']
-                    raw = await _read_kubectl(args, self.namespace, self.deployment_started_at)
-                    command, output = raw.split('\n', 1)
-                    actual_args = shlex.split(command[2:])[1:]
-                    ok = not output.startswith('[ERROR]')
+                    else:
+                        args = json.loads(call.function.arguments)['args']
+                        raw = await _read_kubectl(args, self.namespace, self.deployment_started_at)
+                        command, output = raw.split('\n', 1)
+                        actual_args = shlex.split(command[2:])[1:]
+                        ok = not output.startswith('[ERROR]')
                 except (ValueError, KeyError, TypeError, RuntimeError) as exc:
                     actual_args, output, ok = args, '[ERROR] ' + str(exc), False
                 end = datetime.now(timezone.utc)
-                historical = ok and (actual_args[0] == 'logs' or output.startswith('{"events_since":'))
+                historical = ok and bool(actual_args) and self.action_backend is None and (actual_args[0] == 'logs' or output.startswith('{"events_since":'))
                 record = {'source': {'tool': call.function.name, 'args': actual_args},
                           'scope': {'namespace': self.namespace, 'started_at': self.deployment_started_at.isoformat()},
                           'time_range': {'start': (self.deployment_started_at if historical else query_start).isoformat(),
                                          'end': end.isoformat()}, 'output': output, 'ok': ok}
+                if self.action_backend is not None:
+                    record['source']['parameters'] = parameters
+                    record['backend'] = self.action_backend.name
                 self.tool_results[source_id] = record
                 messages.append({'role': 'tool', 'tool_call_id': call.id,
                                  'content': json.dumps({'source_id': source_id, **record}, ensure_ascii=False)})

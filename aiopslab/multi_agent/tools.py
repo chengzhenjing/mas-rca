@@ -180,7 +180,9 @@ def enrich_observation(record, excerpt):
     normalized = _text(excerpt)
     if not record['ok'] or not normalized or normalized not in _text(record['output']):
         raise ValueError('Observation is not a nonempty excerpt of a successful tool result')
-    spec = query_spec(record['source']['args'])
+    source = record['source']
+    spec = (query_spec(source['args']) if source['tool'] == 'kubectl_read' else
+            {'verb': source['tool'], 'resource': '', 'parameters': source.get('parameters', {}), 'options': {}})
     scope = record.get('scope')
     source_ref = {'kind': 'query_excerpt', 'query': spec, 'excerpt': normalized}
     time_range = record['time_range']
