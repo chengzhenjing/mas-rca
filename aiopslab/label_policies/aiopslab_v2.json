@@ -1,0 +1,10 @@
+{
+  "version": "evidence-label-adapter-v2-core-only",
+  "status": "development-set policy; benchmark-specific compatibility mappings removed",
+  "compatibility_alias": "compat accepts exactly the same three rules as core; it no longer enables additional rules",
+  "rules": [
+    {"mechanism": "service_target_port_mismatch", "profile": "core", "system_level": "Virtualization", "fault_type": "Misconfiguration"},
+    {"mechanism": "deployment_scaled_to_zero", "profile": "core", "system_level": "Virtualization", "fault_type": "Operation Error"},
+    {"mechanism": "required_node_absent", "profile": "core", "system_level": "Virtualization", "fault_type": "Dependency Problem"}
+  ]
+}

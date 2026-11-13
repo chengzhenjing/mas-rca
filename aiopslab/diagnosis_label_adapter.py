@@ -12,7 +12,7 @@ import shlex
 
 import yaml
 
-POLICY_PATH = Path(__file__).with_name('label_policies') / 'aiopslab_v1.json'
+POLICY_PATH = Path(__file__).with_name('label_policies') / 'aiopslab_v2.json'
 LEVELS = {'Hardware', 'Operating System', 'Virtualization', 'Application'}
 TYPES = {'Misconfiguration', 'Code Defect', 'Authentication Issue',
          'Network/Storage Issue', 'Operation Error', 'Dependency Problem'}
@@ -49,9 +49,27 @@ def observations_from_tool_results(tool_results, source=''):
     for role, outputs in tool_results.items():
         for ref, record in outputs.items():
             if record.get('ok') is False: continue
-            args = record.get('source', {}).get('args', [])
-            if not isinstance(args, list) or not all(isinstance(a, str) for a in args): continue
-            result.append(Observation(ref, 'kubectl ' + shlex.join(args),
+            origin = record.get('source', {})
+            args = origin.get('args', [])
+            params = origin.get('parameters') or {}
+            tool = origin.get('tool', 'kubectl_read')
+            if tool == 'exec_shell':
+                command = params.get('command')
+                if not isinstance(command, str):
+                    command = args[0] if isinstance(args, list) and len(args) == 1 and isinstance(args[0], str) else None
+                if not command: continue
+            elif tool == 'get_logs':
+                namespace, service = params.get('namespace'), params.get('service')
+                if not (isinstance(namespace, str) and isinstance(service, str)):
+                    if not isinstance(args, list) or len(args) < 2 or not all(isinstance(a, str) for a in args[:2]): continue
+                    namespace, service = args[:2]
+                command = shlex.join(['kubectl', 'logs', 'deployment/' + service, '-n', namespace])
+            elif tool == 'kubectl_read':
+                if not isinstance(args, list) or not all(isinstance(a, str) for a in args): continue
+                command = 'kubectl ' + shlex.join(args)
+            else:
+                continue
+            result.append(Observation(ref, command,
                                       str(record.get('output', '')), f'{source}#/{role}/{ref}'))
     return result
 
@@ -83,8 +101,8 @@ def command_context(command):
         tokens = list(lexer)
     except ValueError:
         return None
-    # Compound outputs are usable only for self-describing API objects; never
-    # bind a scalar/jsonpath result or a log to the first shell command.
+    # Keep every read context so typed JSON fields can be bound to their actual
+    # queried resource instead of the first command in a compound shell call.
     if any(t in {';', '&&', '||'} for t in tokens):
         pieces = [[]]
         for token in tokens:
@@ -96,11 +114,28 @@ def command_context(command):
             return None
         reads = [command_context(shlex.join(p)) for p in pieces if p and p[0] != 'echo']
         if reads and all(r and r['verb'] in {'get', 'describe', 'logs'} for r in reads):
-            return {'verb': 'get', 'kind': 'Compound', 'names': [], 'namespace': '',
-                    'query': command, 'tokens': tokens}
+            namespaces = {r['namespace'] for r in reads}
+            return {'verb': 'get', 'kind': 'Compound', 'names': [],
+                    'namespace': next(iter(namespaces)) if len(namespaces) == 1 else '',
+                    'query': command, 'tokens': tokens, 'reads': reads}
         return None
     if '|' in tokens:
-        return None
+        pieces = [[]]
+        for token in tokens:
+            if token == '|': pieces.append([])
+            else: pieces[-1].append(token)
+        for part in pieces[1:]:
+            if not part: return None
+            if part[0] == 'head':
+                if not (len(part) == 1 or (len(part) == 2 and re.fullmatch(r'-\d+', part[1]))
+                        or (len(part) == 3 and part[1] in {'-n', '-c'} and part[2].isdigit())):
+                    return None
+            elif part[0] == 'sed':
+                if not (len(part) == 3 and part[1] == '-n' and re.fullmatch(r'\d+(?:,(?:\d+|\$))?p', part[2])):
+                    return None
+            else:
+                return None
+        tokens = pieces[0]
     if tokens and tokens[0] == 'kubectl':
         tokens = tokens[1:]
     namespace = 'default'
@@ -188,6 +223,8 @@ def extract_facts(observations):
         text = ANSI.sub('', obs.text)
         if not ctx or ctx['kind'] == 'ConfigMap' or 'failure-admin' in obs.command:
             continue
+        if any(r['kind'] == 'ConfigMap' for r in ctx.get('reads', [])):
+            continue
         if text.lstrip().startswith(('[ERROR]', 'Error:', 'Error parsing', 'error:')):
             continue
         ns = ctx['namespace']; name = ctx['names'][0] if len(ctx['names']) == 1 else ''
@@ -203,7 +240,7 @@ def extract_facts(observations):
             for c in cs:
                 if not isinstance(c, dict):
                     continue
-                for p in c.get('ports', []):
+                for p in c.get('ports') or []:
                     if isinstance(p, dict) and isinstance(p.get('containerPort'), int):
                         add('container_port', entity, p['containerPort'], p, namespace)
                 cmd = c.get('command')
@@ -214,24 +251,31 @@ def extract_facts(observations):
         def object_facts(obj, kind, entity, declared=False):
             if not isinstance(obj, dict):
                 return
-            entity = obj.get('metadata', {}).get('name') or entity
+            metadata = obj.get('metadata') or {}
+            if not isinstance(metadata, dict): return
+            entity = metadata.get('name') or entity
             kind = obj.get('kind') or kind
-            obj_ns = obj.get('metadata', {}).get('namespace') or ns
+            obj_ns = metadata.get('namespace') or ns
             if ctx['kind'] != 'Compound' and obj_ns != ns:
                 return
-            if ctx['kind'] == 'Compound' and not (obj.get('kind') and obj.get('metadata', {}).get('name') and obj_ns):
+            if ctx['kind'] == 'Compound' and not (obj.get('kind') and metadata.get('name') and obj_ns):
                 return
-            spec = obj.get('spec', obj)
+            spec = obj.get('spec', obj) or {}
+            if not isinstance(spec, dict): return
             if kind == 'Service':
-                for p in spec.get('ports', []):
+                for p in spec.get('ports') or []:
                     if not isinstance(p, dict): continue
                     if isinstance(p.get('port'), int): add('service_port', entity, p['port'], p, obj_ns)
                     if isinstance(p.get('targetPort'), int): add('service_target', entity, p['targetPort'], p, obj_ns)
                 if spec.get('selector'): add('service_selector', entity, spec['selector'], spec['selector'], obj_ns)
             if kind in {'Deployment', 'Pod', 'ReplicaSet'}:
-                pod = spec.get('template', {}).get('spec', spec)
+                template = spec.get('template') or {}
+                if not isinstance(template, dict): return
+                pod = template.get('spec', spec) or {}
+                if not isinstance(pod, dict): return
                 containers(pod.get('containers', []), entity, declared, obj_ns)
-                labels = (spec.get('template', {}).get('metadata', {}) if kind != 'Pod' else obj.get('metadata', {})).get('labels')
+                labels_metadata = (template.get('metadata') or {}) if kind != 'Pod' else metadata
+                labels = labels_metadata.get('labels') if isinstance(labels_metadata, dict) else None
                 if labels: add('workload_labels', entity, labels, labels, obj_ns)
                 selector = pod.get('nodeSelector', {})
                 if isinstance(selector, dict) and selector.get('kubernetes.io/hostname'):
@@ -240,8 +284,8 @@ def extract_facts(observations):
                     add('replicas', entity, 0, 'spec.replicas=0', obj_ns)
                 # A real last-applied command can corroborate expected binary;
                 # it is never used as a current Service/Deployment specification.
-                prior = obj.get('metadata', {}).get('annotations', {}).get(
-                    'kubectl.kubernetes.io/last-applied-configuration')
+                annotations = metadata.get('annotations') or {}
+                prior = annotations.get('kubectl.kubernetes.io/last-applied-configuration') if isinstance(annotations, dict) else None
                 if prior and not declared:
                     try:
                         old = json.loads(prior)
@@ -267,6 +311,34 @@ def extract_facts(observations):
                         add('declared_command' if declared else 'command', name, Path(obj[0]).name, text)
                     if '.ports' in obs.command:
                         containers([{'ports': obj}], name)
+        # Native agents often print several JSON fields separated by echo.
+        # Accept only complete typed arrays with an unambiguous queried object,
+        # or name-prefixed arrays explicitly emitted by a metadata.name range.
+        reads = ctx.get('reads', [ctx])
+        if ns:
+            for line in text.splitlines():
+                prefix = re.match(r'^([\w.-]+)\s+(ports|containers)=', line)
+                value_text = line[prefix.end():] if prefix else line.lstrip()
+                if not value_text.startswith('['): continue
+                try:
+                    values, _ = json.JSONDecoder().raw_decode(value_text)
+                except ValueError:
+                    continue
+                if not values or not all(isinstance(v, dict) for v in values): continue
+                service_reads = [r for r in reads if r['kind'] == 'Service' and '.spec.ports' in r['query']]
+                workload_reads = [r for r in reads if r['kind'] in {'Deployment', 'Pod', 'ReplicaSet'}
+                                  and '.ports' in r['query'] and 'containers' in r['query']]
+                if all('targetPort' in v and 'port' in v for v in values):
+                    choices = {r['names'][0] for r in service_reads if len(r['names']) == 1}
+                    entity = prefix[1] if prefix and prefix[2] == 'ports' and service_reads else (
+                        next(iter(choices)) if len(choices) == 1 else '')
+                    if entity:
+                        object_facts({'kind': 'Service', 'metadata': {'name': entity, 'namespace': ns},
+                                      'spec': {'ports': values}}, 'Service', entity)
+                if all('containerPort' in v for v in values):
+                    choices = {r['names'][0] for r in workload_reads if len(r['names']) == 1}
+                    entity = prefix[1] if prefix and workload_reads else (next(iter(choices)) if len(choices) == 1 else '')
+                    if entity: containers([{'ports': values}], entity)
         if ctx['kind'] == 'Deployment' and name and '.spec.replicas' in obs.command and text.strip() == '0':
             add('replicas', name, 0, text)
 
@@ -375,20 +447,6 @@ def infer_mechanisms(facts, component=None):
             absent = [p for p in facts if (p.property == 'hostname_absent' and p.value == f.value)
                       or (p.property == 'node_names' and f.value not in p.value)]
             if absent: emit('required_node_absent', f, [f, *absent])
-        if f.property == 'db_endpoint':
-            host, port = f.value
-            services = [p for p in facts if p.property == 'service_port' and p.namespace == f.namespace
-                        and p.entity == host.split('.')[0]]
-            errors = [p for p in facts if p.property == 'connection_failure' and same(f, p)]
-            if services and errors and not any(p.value == port for p in services):
-                emit('application_database_endpoint_port_mismatch', f, [f, *services, *errors])
-        if f.property == 'user_missing':
-            errors = [p for p in facts if p.property == 'authentication_failure' and same(f, p)]
-            if errors: emit('database_user_missing', f, [f, *errors])
-        if f.property == 'command':
-            prior = [p for p in facts if p.property == 'declared_command' and same(f, p) and p.value != f.value]
-            runtime = [p for p in facts if p.property == 'runtime_binary' and same(f, p) and p.value == f.value]
-            if prior and runtime: emit('wrong_startup_binary', f, [f, *prior, *runtime])
     unique = {}
     for p in proofs:
         key = (p['mechanism'], p['component']['namespace'], p['component']['name'])
@@ -401,6 +459,8 @@ def adapt_labels(original, observations, *, component=None, profile='core', poli
 
     An unrecognized/missing original label is not silently repaired here. Evidence
     coverage is still returned for separate submission-failure analysis.
+    The legacy 'compat' option is an alias under v2: no benchmark-specific
+    application, missing-user, or wrong-binary label mappings are enabled.
     """
     if profile not in {'core', 'compat'}: raise ValueError('Unknown profile')
     policy = policy or load_policy()

@@ -1,6 +1,7 @@
 import json
 
-from aiopslab.diagnosis_label_adapter import Observation, adapt_labels, command_context
+from aiopslab.diagnosis_label_adapter import (Observation, adapt_labels, command_context,
+                                             observations_from_tool_results, load_policy)
 from scripts.replay_label_adapter import native_inputs, parse_action
 
 
@@ -44,18 +45,19 @@ def test_config_script_and_hypothesis_are_not_execution_evidence():
     assert adapt_labels(ORIGINAL, data, profile='compat')['proposal'] is None
 
 
-def test_actual_user_not_found_is_compatibility_only():
+def test_user_not_found_does_not_force_a_benchmark_storage_label():
     data = [obs('log', 'kubectl logs database-1234567890-abcde -n ns',
                 'UserNotFound: Could not find user operator; Authentication failed')]
     assert not adapt_labels(ORIGINAL, data)['changed']
     r = adapt_labels(ORIGINAL, data, profile='compat')
-    assert r['adapted']['fault_type'] == 'Network/Storage Issue'
-    assert r['matches'][0]['rule_profile'] == 'compat'
+    assert r['adapted'] == ORIGINAL and r['proposal'] is None
 
 
 def test_multiple_incompatible_mechanisms_abstain_without_score_oracle():
-    data = port_observations() + [obs('log', 'kubectl logs database -n ns',
-                                    'UserNotFound; Authentication failed')]
+    data = port_observations() + [
+        obs('d2', 'kubectl get deploy worker -n ns -o json', {
+            'kind': 'Deployment', 'metadata': {'name': 'worker'}, 'spec': {'replicas': 0}}),
+        obs('e', 'kubectl get events -n ns', 'Scaled down replica set worker-1234567890 from 3 to 0')]
     r = adapt_labels(ORIGINAL, data, profile='compat')
     assert r['status'] == 'conflict' and r['adapted'] == ORIGINAL
 
@@ -158,7 +160,7 @@ def test_wrong_binary_needs_independent_expected_command_and_runtime():
     prior = {'spec': {'template': {'spec': {'containers': [{'command': ['handler']}]}}}}
     current['metadata']['annotations'] = {'kubectl.kubernetes.io/last-applied-configuration': json.dumps(prior)}
     data = [obs('d', 'kubectl get deploy handler -n ns -o json', current), log]
-    assert adapt_labels(ORIGINAL, data, profile='compat')['proposal']['fault_type'] == 'Network/Storage Issue'
+    assert adapt_labels(ORIGINAL, data, profile='compat')['proposal'] is None
 
 
 def test_expected_label_strings_in_observation_metadata_have_no_effect():
@@ -167,3 +169,102 @@ def test_expected_label_strings_in_observation_metadata_have_no_effect():
     obj['ground_truth'] = {'system_level': 'Hardware', 'fault_type': 'Code Defect'}
     changed = [obs('s', data[0].command, obj), data[1]]
     assert adapt_labels(ORIGINAL, changed)['adapted'] == adapt_labels(ORIGINAL, data)['adapted']
+
+
+def test_native_exec_shell_records_and_legacy_kubectl_records_are_equivalent():
+    direct = port_observations()
+    records = {'role': {o.id: {'source': {'tool': 'exec_shell', 'args': [o.command],
+                         'parameters': {'command': o.command}}, 'output': o.text, 'ok': True}
+                        for o in direct}}
+    decoded = observations_from_tool_results(records)
+    assert [o.command for o in decoded] == [o.command for o in direct]
+    assert adapt_labels(ORIGINAL, decoded)['adapted'] == adapt_labels(ORIGINAL, direct)['adapted']
+    assert adapt_labels(ORIGINAL, decoded)['changed']
+
+
+def test_native_log_api_and_unknown_tools_are_not_misread_as_kubectl_args():
+    records = {'db': {
+        'db:q1': {'source': {'tool': 'get_logs', 'args': ['ns', 'database'],
+                            'parameters': {'namespace': 'ns', 'service': 'database'}},
+                  'output': 'UserNotFound Authentication failed', 'ok': True},
+        'db:q2': {'source': {'tool': 'get_metrics', 'args': ['ns', 'database']},
+                  'output': 'UserNotFound Authentication failed', 'ok': True}}}
+    decoded = observations_from_tool_results(records)
+    assert len(decoded) == 1 and decoded[0].command == 'kubectl logs deployment/database -n ns'
+    result = adapt_labels(ORIGINAL, decoded, profile='compat')
+    assert result['proposal'] is None and result['adapted'] == ORIGINAL
+    assert {'user_missing', 'authentication_failure'} <= {f['property'] for f in result['facts']}
+
+
+def test_active_v2_policy_has_exactly_three_generic_rules_and_compat_is_an_alias():
+    policy = load_policy()
+    assert policy['version'] == 'evidence-label-adapter-v2-core-only'
+    assert {r['mechanism'] for r in policy['rules']} == {
+        'service_target_port_mismatch', 'deployment_scaled_to_zero', 'required_node_absent'}
+    a = adapt_labels(ORIGINAL, port_observations(), profile='core')
+    b = adapt_labels(ORIGINAL, port_observations(), profile='compat')
+    assert a['adapted'] == b['adapted'] and a['matches'] == b['matches']
+
+
+def test_application_database_port_evidence_no_longer_forces_misconfiguration():
+    original = {'system_level': 'Application', 'fault_type': 'Code Defect'}
+    data = [obs('log', 'kubectl logs app -n ns', 'Read database URL: backend:12345\npanic: no reachable servers'),
+            obs('svc', 'kubectl get svc backend -n ns -o json', {
+                'kind': 'Service', 'metadata': {'name': 'backend'}, 'spec': {'ports': [{'port': 23456}]}})]
+    for profile in ['core', 'compat']:
+        result = adapt_labels(original, data, profile=profile)
+        assert result['adapted'] == original and not result['changed'] and result['proposal'] is None
+
+
+def test_native_shell_arguments_fallback_keeps_command_intact():
+    records = {'role': {'q1': {'source': {'tool': 'exec_shell', 'args': ['kubectl get nodes -o wide']},
+                                'ok': True, 'output': 'NAME STATUS\nworker Ready'}}}
+    assert observations_from_tool_results(records)[0].command == 'kubectl get nodes -o wide'
+
+
+def test_read_only_head_and_sed_preserve_structural_evidence_but_substitution_is_rejected():
+    data = port_observations()
+    data[0] = obs('s', data[0].command + ' | head -60', data[0].text)
+    data[1] = obs('d', data[1].command + " | sed -n '1,100p'", data[1].text)
+    assert adapt_labels(ORIGINAL, data)['proposal']['system_level'] == 'Virtualization'
+    assert command_context("kubectl get svc api -o yaml | sed 's/5678/4321/g'") is None
+    assert command_context('kubectl get svc api -o yaml | python -c something') is None
+
+
+def test_compound_typed_json_fields_keep_resource_and_namespace_binding():
+    command = ("kubectl get svc api -n ns -o jsonpath='{.spec.ports}'; echo; echo ---; "
+               "kubectl get deploy api -n ns -o jsonpath='{.spec.template.spec.containers[0].ports}'; echo")
+    text = '[{"port":80,"targetPort":4321}]\n\n---\n[{"containerPort":5678}]\n'
+    r = adapt_labels(ORIGINAL, [obs('q', command, text)])
+    assert r['proposal']['system_level'] == 'Virtualization'
+    assert all(f['entity'] == 'api' and f['namespace'] == 'ns' for f in r['facts'])
+    assert adapt_labels(ORIGINAL, [obs('q', command.replace('deploy api -n ns', 'deploy api -n other'), text)])['proposal'] is None
+
+
+def test_name_prefixed_jsonpath_ranges_do_not_mix_other_workload_ports():
+    command = ("kubectl get svc api other -n ns -o 'jsonpath={range .items[*]}{.metadata.name} ports={.spec.ports}{end}'; echo ---; "
+               "kubectl get deploy api other -n ns -o 'jsonpath={range .items[*]}{.metadata.name} containers={.spec.template.spec.containers[0].ports}{end}'")
+    text = ('api ports=[{"port":80,"targetPort":4321}]\nother ports=[{"port":80,"targetPort":5678}]\n---\n'
+            'api containers=[{"containerPort":5678}]\nother containers=[{"containerPort":5678}]\n')
+    r = adapt_labels(ORIGINAL, [obs('q', command, text)])
+    assert [p['component']['name'] for p in r['matches']] == ['api']
+
+
+def test_ambiguous_anonymous_fields_and_configmap_scripts_abstain():
+    command = ("kubectl get svc api other -n ns -o jsonpath='{.spec.ports}'; "
+               "kubectl get deploy api other -n ns -o jsonpath='{.spec.template.spec.containers[0].ports}'")
+    text = '[{"port":80,"targetPort":4321}]\n[{"containerPort":5678}]'
+    assert adapt_labels(ORIGINAL, [obs('q', command, text)])['proposal'] is None
+    assert adapt_labels(ORIGINAL, [obs('q', command + '; kubectl get cm fixture -n ns', text)])['proposal'] is None
+
+
+def test_null_optional_kubernetes_fields_do_not_abort_replay():
+    data = port_observations()
+    obj = json.loads(data[1].text)
+    obj['metadata']['annotations'] = None
+    obj['spec']['template']['metadata'] = None
+    obj['spec']['template']['spec']['containers'].append({'name': 'sidecar', 'ports': None})
+    assert adapt_labels(ORIGINAL, [data[0], obs('d', data[1].command, obj)])['proposal'] is not None
+    for field in ['spec', 'metadata']:
+        malformed = {'kind': 'Deployment', field: None}
+        assert adapt_labels(ORIGINAL, [data[0], obs('d', data[1].command, malformed)])['proposal'] is None

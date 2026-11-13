@@ -207,7 +207,7 @@ def replay(comparison_path, output, groups=('Full',)):
     for g, ss in summary.items():
         s = ss['all_13']; a = s['core']; b = s['compat']; n = s['n']
         lines.append(f"| {g} | {s['native_successes']}/{n} | {a['adapted_successes']}/{n} | {b['adapted_successes']}/{n} | {a['fixed']}/{a['regressed']} | {b['fixed']}/{b['regressed']} |")
-    lines += ['', 'Core只含端口错配、缩容至零、节点依赖不存在；Compat另含应用数据库端口、用户缺失和错误二进制的基准类型约定。', '',
+    lines += ['', '当前v2规则仅含端口错配、缩容至零和节点依赖不存在；Compat为兼容旧命令的别名，不再增加特殊评分映射。', '',
               '| 条件/案例 | 原始标签 | Core标签 | Compat标签 | 命中机制 / 状态 |', '|---|---|---|---|---|']
     def pair(x): return (x['system_level'] + ' / ' + x['fault_type']) if valid_labels(x) else '未成功提交'
     for r in rows:

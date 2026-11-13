@@ -565,7 +565,7 @@ if __name__ == '__main__':
                         help='condition label written into the output path as <output_root>/<condition>/<case_id>/repeat<N>/; '
                              'defaults to a string encoding the active ablation flags (e.g. dynamic_no_calibration)')
     parser.add_argument('--label-adapter', choices=['off', 'core', 'compat'], default='off',
-                        help='optional evidence-based final label adapter; preserves raw candidate labels and scores')
+                        help='optional final label adapter; v2 core/compat use the same three evidence rules; preserves raw labels')
     parser.add_argument('--repeats', type=int, default=1, metavar='N',
                         help='run each problem N times; outputs go to repeat1/, repeat2/, … under the case directory (default 1)')
     parser.add_argument('--output-root', help='base directory for all outputs; defaults to data/results/diagnosis_runs/<classification>')
