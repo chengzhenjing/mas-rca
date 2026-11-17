@@ -13,8 +13,8 @@ from zoneinfo import ZoneInfo
 
 from dotenv import dotenv_values
 
-from aiopslab.multi_agent.memory_retrieval import SemanticMemoryRetriever
-from aiopslab.multi_agent.service_metadata import collect_service_metadata
+from .memory_retrieval import SemanticMemoryRetriever
+from .service_metadata import collect_service_metadata
 from aiopslab.orchestrator import Orchestrator
 from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
 from aiopslab.paths import RESULTS_DIR

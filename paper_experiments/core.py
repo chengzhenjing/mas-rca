@@ -156,7 +156,7 @@ class MemoryStore:
         self, *, context: dict, services: dict, before: str,
         observations: dict | None = None, limit: int = 5,
     ) -> list[dict]:
-        from aiopslab.multi_agent.memory_retrieval import SemanticMemoryRetriever
+        from .memory_retrieval import SemanticMemoryRetriever
 
         cutoff = _time(before)
         matches = []

@@ -16,7 +16,7 @@ from openai import AsyncOpenAI
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUND_TRUTH = json.loads(
-    (ROOT / "aiopslab/multi_agent/analysis_ground_truth.json").read_text(encoding="utf-8")
+    (Path(__file__).parent / "analysis_ground_truth.json").read_text(encoding="utf-8")
 )
 SYSTEM_LEVELS = ("Hardware", "Operating System", "Virtualization", "Application")
 FAULT_TYPES = (
@@ -97,7 +97,7 @@ def load_roles(classification: str = "system_layer") -> list[Role]:
     }
     if classification not in filenames:
         raise ValueError(f"Unknown classification: {classification}")
-    path = ROOT / "aiopslab/multi_agent/experts/catalogs" / filenames[classification]
+    path = Path(__file__).parent / "catalogs" / filenames[classification]
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return [Role(item["id"], item["description"]) for item in data["roles"] if item.get("kind", "domain") == "domain"]
 
