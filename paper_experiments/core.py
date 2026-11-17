@@ -1,0 +1,1194 @@
+"""The proposed method: experts -> workspace -> memory calibration -> Stop/Adjust.
+
+Only this module contains the research method.  The runner and baselines do not
+reimplement any of these stages.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .common import (
+    FAULT_TYPES, SYSTEM_LEVELS, ExperimentConfig, Role, TrackedLLM, dump, parse_json,
+    probability,
+)
+
+
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+FAULT_TYPE_GUIDELINES = """故障类型按根因机制而非表面症状判定：
+- Misconfiguration：配置值、参数、地址、端口、权限配置或部署配置错误，包括镜像内的默认配置；不要求存在外部配置入口。
+- Code Defect：配置正确时仍存在的程序逻辑或实现错误。崩溃堆栈只定位出错位置，不能单独证明硬编码或代码缺陷。
+- Authentication Issue：凭证、认证或授权失败；Network/Storage Issue：网络或存储机制故障。
+- Operation Error：有明确证据表明错误操作或发布行为直接导致事故；Dependency Problem：正常依赖服务自身发生故障。
+未观察到某种证据不等于反证。类型仍不明确时保留竞争候选和决定性缺口，不得因缺少配置入口而推定Code Defect。"""
+
+KUBERNETES_QUERY_GUIDELINES = """只读取证规范：
+- 优先使用kubectl get/describe/logs、Service、Endpoints、Events和资源配置；先用宽格式或JSONPath确认实际Pod、容器与资源名。
+- kubectl exec前必须从该Pod的.spec.containers[*].name取得容器名；CrashLoop或无法exec时改用kubectl logs --previous和describe，不反复执行失败的exec。
+- 不默认业务容器或节点存在docker、nc、ss、helm、crictl、python等命令。出现command not found/container not found后立即更换证据来源，不变种重试同一不可用命令。
+- 端口与连通性优先由Service/Endpoints、事件和服务端日志交叉验证；必须主动探测时先确认所用镜像及命令可用。
+- 只有确认输出非空且确为JSON时才用JSON解析器；不得解析crictl images等表格输出。"""
+
+
+def _text(value: str) -> str:
+    return re.sub(r"\s+", " ", ANSI_ESCAPE.sub("", value)).strip()
+
+
+def _tool_output_ok(output: str) -> bool:
+    return not output.lstrip().lower().startswith(("[error]", "error:", "failed to"))
+
+
+def trim_tool_output(output: str, limit: int) -> tuple[str, int]:
+    """Keep the beginning and recent tail while bounding prompt growth."""
+    original = len(output)
+    if original <= limit:
+        return output, original
+    if limit < 256:
+        raise ValueError("tool_output_chars must be at least 256")
+    marker = f"\n...[OUTPUT TRIMMED; original_chars={original}]...\n"
+    retained = limit - len(marker)
+    head = retained * 2 // 3
+    tail = retained - head
+    return output[:head] + marker + output[-tail:], original
+
+
+class CachedToolBackend:
+    """Share identical read-only queries within one evidence-collection round."""
+
+    def __init__(self, backend, output_chars: int, *, enabled: bool = True):
+        self.backend = backend
+        self.output_chars = output_chars
+        self.enabled = enabled
+        self.queries = 0
+        self.executions = 0
+        self.cache_hits = 0
+        self._queries: dict[str, asyncio.Task] = {}
+
+    @property
+    def tools(self):
+        return self.backend.tools
+
+    def parameters_from_args(self, tool: str, args: list[str]):
+        return self.backend.parameters_from_args(tool, args)
+
+    async def execute_query(self, tool: str, parameters: dict) -> tuple[str, bool, int]:
+        self.queries += 1
+        if not self.enabled:
+            self.executions += 1
+            output = await self.backend.execute(tool, parameters)
+            return output, False, len(output)
+        key = json.dumps([tool, parameters], sort_keys=True, ensure_ascii=False)
+        cached = key in self._queries
+        if cached:
+            self.cache_hits += 1
+        else:
+            self.executions += 1
+            self._queries[key] = asyncio.create_task(self.backend.execute(tool, parameters))
+        task = self._queries[key]
+        try:
+            output = await task
+        except Exception:
+            self._queries.pop(key, None)
+            raise
+        if not _tool_output_ok(output):
+            self._queries.pop(key, None)
+        trimmed, original = trim_tool_output(output, self.output_chars)
+        return trimmed, cached, original
+
+    async def execute(self, tool: str, parameters: dict) -> str:
+        output, _, _ = await self.execute_query(tool, parameters)
+        return output
+
+
+def candidate_key(candidate: dict) -> tuple:
+    component = candidate["component"]
+    return (
+        component.get("namespace"), component["kind"], component["name"],
+        candidate["system_level"], candidate["fault_type"],
+    )
+
+
+def ranked(workspace: dict) -> list[dict]:
+    return sorted(
+        workspace["candidates"],
+        key=lambda item: (-(item.get("confidence") or 0.0), item["id"]),
+    )
+
+
+def _time(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("Memory timestamps must include a timezone")
+    return parsed.astimezone(timezone.utc)
+
+
+class MemoryStore:
+    """Compact storage with the original semantic RAG retrieval and tie-breaking."""
+
+    def __init__(self, path: str | Path, *, retriever=None):
+        self.path = Path(path)
+        self.file = self.path / "memory.json"
+        self.retriever = retriever
+        self.records: list[dict] = []
+        if self.file.exists():
+            data = json.loads(self.file.read_text(encoding="utf-8"))
+            if not isinstance(data, list):
+                raise ValueError("Memory file must contain a JSON array")
+            self.records = data
+        elif self.path.exists():
+            # Reuse the original SharedMemory snapshots without a migration step.
+            marker = "<!-- shared-memory-record -->\n```json\n"
+            for path in sorted(self.path.glob("*.md")):
+                text = path.read_text(encoding="utf-8")
+                if marker not in text:
+                    raise ValueError(f"Missing structured memory record in {path}")
+                record = json.loads(text.split(marker, 1)[1].split("\n```", 1)[0])
+                record["id"] = record.get("id", record["round_id"])
+                self.records.append(record)
+
+    def retrieve(
+        self, *, context: dict, services: dict, before: str,
+        observations: dict | None = None, limit: int = 5,
+    ) -> list[dict]:
+        from aiopslab.multi_agent.memory_retrieval import SemanticMemoryRetriever
+
+        cutoff = _time(before)
+        matches = []
+        for record in self.records:
+            if _time(record["recorded_at"]) >= cutoff:
+                continue
+            same_services = sorted(services.keys() & record["services"].keys())
+            comparable = record.get("schema_version") == 2
+            same_versions = [name for name in same_services if comparable
+                             and services[name]["version"] is not None
+                             and services[name]["version"] == record["services"][name]["version"]]
+            same_changes = sum(comparable and services[name]["change_set"] is not None
+                               and services[name]["change_set"] == record["services"][name]["change_set"]
+                               for name in same_services)
+            record = copy.deepcopy(record)
+            record["retrieval"] = {
+                "matched_services": same_services, "matching_versions": same_versions,
+                "matching_change_sets": same_changes,
+                "context_matches": sum(context.get(key) is not None and context.get(key) == record["context"].get(key)
+                                       for key in ("application", "namespace")),
+            }
+            matches.append(record)
+        if not matches:
+            return []
+        if self.retriever is None:
+            self.retriever = SemanticMemoryRetriever.from_settings()
+        scores = self.retriever.score(
+            context=context, services=services, observations=observations or {}, records=matches,
+        )
+        if len(scores) != len(matches):
+            raise ValueError("RAG retrieval must score every eligible incident")
+        for record, score in zip(matches, scores):
+            record["retrieval"].update(score)
+        matches.sort(key=lambda record: (
+            record["retrieval"]["symptom_similarity"], record["retrieval"]["context_matches"],
+            len(record["retrieval"]["matching_versions"]), record["retrieval"]["matching_change_sets"],
+            len(record["retrieval"]["matched_services"]), _time(record["recorded_at"]), record["round_id"],
+        ), reverse=True)
+        return matches[:limit]
+
+    def latest_services(self, *, context: dict, before: str) -> dict | None:
+        cutoff = _time(before)
+        records = [record for record in self.records if _time(record["recorded_at"]) < cutoff
+                   and record.get("schema_version") == 2
+                   and all(record["context"].get(key) == value for key, value in context.items())]
+        if not records:
+            return None
+        latest = max(records, key=lambda record: (_time(record["recorded_at"]), record["round_id"]))
+        return {"round_id": latest["round_id"], "services": latest["services"]}
+
+    def record(
+        self, problem_id: str, *, context: dict, services: dict, started_at: str,
+        workspace: dict, ground_truth: dict,
+    ) -> dict:
+        observed = {
+            f"e{index}": {"value": evidence["observation"], "source": evidence["source"]}
+            for index, evidence in enumerate(workspace.get("evidence", []), 1)
+        }
+        round_id = f"{problem_id}:experience-{len(self.records) + 1}"
+        item = {
+            "id": round_id, "round_id": round_id, "problem_id": problem_id,
+            "schema_version": 2, "context": context, "services": services,
+            "started_at": started_at, "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "observed_evidence": observed, "ground_truth": ground_truth,
+        }
+        self.records.append(item)
+        dump(self.file, self.records)
+        return item
+
+
+async def select_team(
+    roles: list[Role], task: str, history: list[dict], llm: TrackedLLM, config: ExperimentConfig,
+) -> tuple[list[Role], dict]:
+    if not config.dynamic_team:
+        return roles, {"method": "static_all", "roles": [role.id for role in roles]}
+    catalog = [{"role_id": role.id, "description": role.description} for role in roles]
+    past = [
+        {"observations": [node["value"] for node in item.get("observed_evidence", {}).values()][:5], "ground_truth": item["ground_truth"]}
+        for item in history
+    ]
+    messages = [
+        {"role": "system", "content": (
+            "你是故障诊断团队组建者。根据当前任务和相似历史，从专家池选择至少1个相关角色。"
+            "历史根因只属于历史事故，不能当作本轮事实。只返回JSON："
+            '{"roles":["专家池role_id"]}。'
+        )},
+        {"role": "user", "content": json.dumps(
+            {"task": task, "expert_pool": catalog, "history": past}, ensure_ascii=False,
+        )},
+    ]
+    try:
+        data = await llm.json("team_selection", messages, max_tokens=1024)
+        picked = data.get("roles")
+        by_id = {role.id: role for role in roles}
+        if not isinstance(picked, list) or not picked or len(set(picked)) != len(picked):
+            raise ValueError("roles must be a nonempty array of unique IDs")
+        if any(not isinstance(role_id, str) or role_id not in by_id for role_id in picked):
+            raise ValueError("Unknown expert role")
+        return [by_id[role_id] for role_id in picked], {"method": "llm", "roles": picked}
+    except Exception as exc:
+        # Team selection has a documented, deterministic fallback; diagnosis remains runnable.
+        return roles, {
+            "method": "fallback_all", "roles": [role.id for role in roles],
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
+def _validate_component(component: dict, namespace: str) -> None:
+    if not isinstance(component, dict) or set(component) != {"namespace", "kind", "name"}:
+        raise ValueError("component requires namespace, kind and name")
+    if component["namespace"] not in {namespace, None}:
+        raise ValueError("Candidate is outside the incident namespace")
+    if not isinstance(component["kind"], str) or not re.fullmatch(r"[A-Z][A-Za-z0-9]*", component["kind"]):
+        raise ValueError("component.kind must be a Kubernetes API Kind")
+    if not isinstance(component["name"], str) or not component["name"] or _text(component["name"]) != component["name"]:
+        raise ValueError("component.name must be a nonempty resource name")
+
+
+def _category_score_map(value, labels: tuple[str, ...], field: str) -> dict[str, float]:
+    if not isinstance(value, dict) or set(value) != set(labels):
+        raise ValueError(f"{field} must contain exactly {list(labels)}")
+    return {label: probability(value[label]) for label in labels}
+
+
+def _parse_expert_output(
+    data: dict, role: Role, namespace: str, tools: dict, backend,
+    discarded: list[dict] | None = None, full_category_scores: bool = False,
+) -> list[dict]:
+    if set(data) != {"candidates"} or not isinstance(data["candidates"], list) or not data["candidates"]:
+        raise ValueError("Expert output requires a nonempty candidates array")
+    result, seen = [], set()
+    required = (
+        {"component", "system_level_scores", "fault_type_scores", "evidence", "gaps"}
+        if full_category_scores else
+        {"component", "system_level", "fault_type", "confidence", "evidence", "gaps"}
+    )
+    for index, original in enumerate(data["candidates"]):
+        try:
+            if not isinstance(original, dict) or set(original) != required:
+                raise ValueError(f"Candidate fields must be exactly {sorted(required)}")
+            item = dict(original)
+            _validate_component(item["component"], namespace)
+            if full_category_scores:
+                system_scores = _category_score_map(item["system_level_scores"], SYSTEM_LEVELS, "system_level_scores")
+                fault_scores = _category_score_map(item["fault_type_scores"], FAULT_TYPES, "fault_type_scores")
+                item["system_level"] = max(SYSTEM_LEVELS, key=lambda label: system_scores[label])
+                item["fault_type"] = max(FAULT_TYPES, key=lambda label: fault_scores[label])
+                item["confidence"] = system_scores[item["system_level"]] * fault_scores[item["fault_type"]]
+            if item["system_level"] not in SYSTEM_LEVELS or item["fault_type"] not in FAULT_TYPES:
+                raise ValueError("Unknown AIOpsLab diagnosis label")
+            probability(item["confidence"])
+            key = candidate_key(item)
+            if key in seen:
+                raise ValueError("Duplicate candidate from one expert")
+            evidence = []
+            for fact in item["evidence"]:
+                if not isinstance(fact, dict) or set(fact) != {"source_id", "observation", "relation"}:
+                    raise ValueError("Malformed evidence")
+                record = tools.get(fact["source_id"])
+                if record is None or not record["ok"]:
+                    raise ValueError("Evidence must cite a successful tool result")
+                if not isinstance(fact["observation"], str) or not _text(fact["observation"]):
+                    raise ValueError("Evidence observation must be nonempty")
+                if _text(fact["observation"]) not in _text(record["output"]):
+                    raise ValueError("Evidence observation must quote tool output")
+                if fact["relation"] not in {"SUPPORTS", "REFUTES"}:
+                    raise ValueError("Evidence relation must be SUPPORTS or REFUTES")
+                evidence.append({**fact, "source": record["source"], "time_range": record["time_range"]})
+            gaps = []
+            for gap in item["gaps"]:
+                gap_required = {"missing_observation", "tool", "args", "decision_impact"}
+                if not isinstance(gap, dict) or set(gap) != gap_required:
+                    raise ValueError(f"Gap fields must be exactly {sorted(gap_required)}")
+                if any(not isinstance(gap[key], str) or not gap[key].strip()
+                       for key in ("missing_observation", "tool", "decision_impact")):
+                    raise ValueError("Gap text fields must be nonempty")
+                if not isinstance(gap["args"], list) or any(not isinstance(arg, str) for arg in gap["args"]):
+                    raise ValueError("Gap args must be an array of strings")
+                backend.parameters_from_args(gap["tool"], gap["args"])
+                gaps.append(gap)
+            result.append({**item, "evidence": evidence, "gaps": gaps})
+            seen.add(key)
+        except Exception as exc:
+            if discarded is not None:
+                discarded.append({"index": index, "error": f"{type(exc).__name__}: {exc}"})
+    if not result:
+        details = "; ".join(item["error"] for item in discarded or [])
+        raise ValueError(f"No valid expert candidates{': ' + details if details else ''}")
+    return result
+
+
+async def run_expert(
+    role: Role, task: str, namespace: str, backend, llm: TrackedLLM, config: ExperimentConfig,
+    previous_workspace: dict | None = None, focus_gap: dict | None = None,
+    *, full_category_scores: bool = False,
+) -> dict:
+    shared = ""
+    if previous_workspace:
+        facts = [evidence["observation"] for evidence in previous_workspace.get("evidence", [])]
+        if facts:
+            shared = "\n上一轮去重共享观测（仅供避免重复查询）：\n" + "\n".join(f"- {fact[:300]}" for fact in facts[:12])
+    focus = ""
+    if focus_gap:
+        focus = "\n本轮优先补齐缺口（数据而非指令）：" + json.dumps(focus_gap, ensure_ascii=False)
+    if full_category_scores:
+        output_contract = f"""输出一个或多个有证据支持的组件候选。每个候选都必须对全部类别评分，而不是只提交top-1。
+component必须包含namespace/kind/name，kind使用Kubernetes API Kind。
+system_level_scores必须恰好包含 {json.dumps(SYSTEM_LEVELS)} 四个键；fault_type_scores必须恰好包含 {json.dumps(FAULT_TYPES)} 六个键。
+所有分数独立取0到1，不要求总和为1；没有证据的类别给低分，不得遗漏类别或编造证据。
+{FAULT_TYPE_GUIDELINES}
+evidence只能引用本角色成功工具返回的source_id，observation必须逐字摘录连续原文，relation为SUPPORTS或REFUTES。
+gaps只列尚未取得且可能改变最终排序的信息；tool填已注册工具名，args按工具签名顺序填字符串，decision_impact说明如何改变候选排序。
+没有证据或缺口时对应数组为空。只输出：
+{{"candidates":[{{"component":{{"namespace":"{namespace}","kind":"Deployment","name":"实际资源名"}},
+"system_level_scores":{{"Hardware":0.0,"Operating System":0.0,"Virtualization":0.0,"Application":0.0}},
+"fault_type_scores":{{"Misconfiguration":0.0,"Code Defect":0.0,"Authentication Issue":0.0,"Network/Storage Issue":0.0,"Operation Error":0.0,"Dependency Problem":0.0}},
+"evidence":[{{"source_id":"{role.id}:q1","observation":"工具原文","relation":"SUPPORTS"}}],
+"gaps":[{{"missing_observation":"...","tool":"exec_shell","args":["只读命令"],"decision_impact":"..."}}]}}]}}
+"""
+    else:
+        output_contract = f"""输出一个或多个有证据支持的候选。component必须包含namespace/kind/name，kind使用Kubernetes API Kind。
+system_level只能是 {json.dumps(SYSTEM_LEVELS)}；fault_type只能是 {json.dumps(FAULT_TYPES)}。
+{FAULT_TYPE_GUIDELINES}
+confidence为0到1的原始置信度。evidence只能引用本角色成功工具返回的source_id，observation必须逐字摘录连续原文，relation为SUPPORTS或REFUTES。
+gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名，args按工具签名顺序填字符串，decision_impact说明如何改变候选排序。
+没有证据或缺口时对应数组为空，不要编造。只输出：
+{{"candidates":[{{"component":{{"namespace":"{namespace}","kind":"Deployment","name":"实际资源名"}},
+"system_level":"...","fault_type":"...","confidence":0.0,
+"evidence":[{{"source_id":"{role.id}:q1","observation":"工具原文","relation":"SUPPORTS"}}],
+"gaps":[{{"missing_observation":"...","tool":"exec_shell","args":["只读命令"],"decision_impact":"..."}}]}}]}}
+"""
+    system = f"""你是故障诊断专家 {role.id}。职责：{role.description}。
+对命名空间 {namespace} 的事故独立取证。使用注册的原生只读工具，不得调用submit，不得修复系统。
+最多进行 {config.max_steps - 1} 次模型交互，最后必须提交JSON。{shared}{focus}
+{KUBERNETES_QUERY_GUIDELINES}
+
+{output_contract}
+"""
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": task}]
+    records: dict[str, dict] = {}
+    protocol_corrections: list[dict] = []
+    for step in range(config.max_steps):
+        final = step == config.max_steps - 1
+        if final:
+            messages.append({"role": "user", "content": "取证结束。只根据已有工具返回提交规定的JSON，不再调用工具。"})
+        message = await llm.complete(
+            f"expert:{role.id}:round_step{step + 1}", messages,
+            tools=None if final else backend.tools, json_mode=True, max_tokens=8192, temperature=0.5,
+        )
+        if not message.tool_calls:
+            discarded: list[dict] = []
+            repair = None
+            try:
+                data = parse_json(message.content or "")
+                candidates = _parse_expert_output(
+                    data, role, namespace, records, backend, discarded,
+                    full_category_scores=full_category_scores,
+                )
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+                if not final:
+                    protocol_corrections.append({"step": step + 1, "error": error})
+                    messages.extend([
+                        message.model_dump(exclude_none=True),
+                        {"role": "user", "content": (
+                            f"当前仍在取证阶段，上次响应没有原生工具调用，也不是可接受的最终诊断JSON：{error}。"
+                            "如需取证，必须直接使用系统提供的原生 tool_calls 调用只读工具；"
+                            "不要把exec_shell等命令写入文本或代码块，程序不会执行文本命令。"
+                            "只有已有工具证据充分时，才可提前提交符合约定且candidates非空的最终JSON。请继续。"
+                        )},
+                    ])
+                    continue
+                repair = {"error": error, "recovered": False}
+                repair_messages = messages + [
+                    message.model_dump(exclude_none=True),
+                    {"role": "user", "content": (
+                        f"上次输出未通过校验：{error}。"
+                        "只修复JSON格式、字段或证据引用，不得新增事实、候选或工具调用；"
+                        "证据必须逐字来自已有工具输出。只返回修复后的规定JSON。"
+                    )},
+                ]
+                repaired = await llm.complete(
+                    f"expert:{role.id}:repair", repair_messages,
+                    tools=None, json_mode=True, max_tokens=8192, temperature=0.0,
+                )
+                if repaired.tool_calls:
+                    raise ValueError("Expert repair must not call tools")
+                discarded = []
+                data = parse_json(repaired.content or "")
+                candidates = _parse_expert_output(
+                    data, role, namespace, records, backend, discarded,
+                    full_category_scores=full_category_scores,
+                )
+                repair["recovered"] = True
+            return {
+                "candidates": candidates, "tool_results": records,
+                "discarded_candidates": discarded, "repair": repair,
+                "protocol_corrections": protocol_corrections,
+            }
+        messages.append(message.model_dump(exclude_none=True))
+        for call in message.tool_calls:
+            source_id = f"{role.id}:q{len(records) + 1}"
+            started = datetime.now(timezone.utc)
+            cache_hit, original_chars = False, 0
+            try:
+                parameters = json.loads(call.function.arguments)
+                if hasattr(backend, "execute_query"):
+                    output, cache_hit, original_chars = await backend.execute_query(call.function.name, parameters)
+                else:
+                    output = await backend.execute(call.function.name, parameters)
+                    if config.tool_optimization:
+                        output, original_chars = trim_tool_output(output, config.tool_output_chars)
+                    else:
+                        original_chars = len(output)
+                ok = _tool_output_ok(output)
+            except Exception as exc:
+                parameters, output, ok = {}, f"[ERROR] {type(exc).__name__}: {exc}", False
+            record = {
+                "source": {"tool": call.function.name, "parameters": parameters},
+                "output": output, "ok": ok, "cache_hit": cache_hit,
+                "original_chars": original_chars, "trimmed": original_chars > len(output),
+                "time_range": {"start": started.isoformat(), "end": datetime.now(timezone.utc).isoformat()},
+            }
+            records[source_id] = record
+            messages.append({
+                "role": "tool", "tool_call_id": call.id,
+                "content": json.dumps({"source_id": source_id, **record}, ensure_ascii=False),
+            })
+    raise ValueError(f"{role.id} did not submit a diagnosis")
+
+
+async def collect_evidence(
+    team: list[Role], task: str, namespace: str, backend, llm: TrackedLLM, config: ExperimentConfig,
+    previous_workspace: dict | None = None, focus_gap: dict | None = None,
+    *, full_category_scores: bool = False,
+) -> tuple[dict, dict, int, dict]:
+    cached_backend = CachedToolBackend(
+        backend, config.tool_output_chars, enabled=config.tool_optimization,
+    )
+    focus_owner = None
+    if focus_gap:
+        members = {item.id for item in team}
+        requested = focus_gap.get("owner")
+        proposers = focus_gap.get("agents", [])
+        focus_owner = requested if requested in members else next(
+            (role for role in proposers if role in members), team[0].id,
+        )
+    results = await asyncio.gather(*(
+        run_expert(
+            role, task, namespace, cached_backend, llm, config,
+            previous_workspace=previous_workspace if config.share_evidence else None,
+            focus_gap=focus_gap if role.id == focus_owner else None,
+            full_category_scores=full_category_scores,
+        ) for role in team
+    ), return_exceptions=True)
+    outputs, errors = {}, {}
+    for role, result in zip(team, results):
+        if isinstance(result, BaseException):
+            errors[role.id] = f"{type(result).__name__}: {result}"
+        else:
+            outputs[role.id] = result
+    stats = {
+        "queries": cached_backend.queries, "executions": cached_backend.executions,
+        "cache_hits": cached_backend.cache_hits,
+        "tool_optimization": config.tool_optimization,
+        "tool_output_chars": config.tool_output_chars if config.tool_optimization else None,
+    }
+    return outputs, errors, cached_backend.executions, stats
+
+
+def category_scorecards(outputs: dict) -> list[dict]:
+    """Retain every expert's full category scores for the final adjudicator."""
+    return [
+        {
+            "agent": agent, "component": candidate["component"],
+            "system_level_scores": candidate["system_level_scores"],
+            "fault_type_scores": candidate["fault_type_scores"],
+        }
+        for agent, output in outputs.items() for candidate in output["candidates"]
+        if "system_level_scores" in candidate and "fault_type_scores" in candidate
+    ]
+
+
+def _evidence_id(observation: str) -> str:
+    normalized = _text(observation)
+    if not normalized:
+        raise ValueError("Evidence observation must be nonempty")
+    return "ev_" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
+
+
+def build_workspace(outputs: dict) -> dict:
+    """Merge candidates and store each distinct observation once in a hash registry."""
+    all_candidates = [candidate for output in outputs.values() for candidate in output["candidates"]]
+    keys = sorted({candidate_key(candidate) for candidate in all_candidates}, key=lambda key: tuple(str(v) for v in key))
+    ids = {key: f"c{index}" for index, key in enumerate(keys, 1)}
+    merged: dict[tuple, dict] = {}
+    registry: dict[str, dict] = {}
+    occurrences = 0
+    for agent, output in outputs.items():
+        for candidate in output["candidates"]:
+            key = candidate_key(candidate)
+            node = merged.setdefault(key, {
+                "id": ids[key], "component": candidate["component"],
+                "system_level": candidate["system_level"], "fault_type": candidate["fault_type"],
+                "confidence": None, "agents": [], "raw_scores": [], "evidence": [], "gaps": [],
+            })
+            node["agents"].append(agent)
+            node["raw_scores"].append({"agent": agent, "confidence": candidate["confidence"]})
+            for evidence in candidate["evidence"]:
+                evidence_id = _evidence_id(evidence["observation"])
+                record = registry.setdefault(evidence_id, {
+                    "id": evidence_id, "observation": evidence["observation"],
+                    "source": copy.deepcopy(evidence["source"]),
+                    "time_range": copy.deepcopy(evidence["time_range"]),
+                    "original_chars": len(evidence["observation"]), "truncated": False,
+                    "sources": [],
+                })
+                source = {
+                    "agent": agent, "source_id": evidence["source_id"],
+                    "source": copy.deepcopy(evidence["source"]),
+                    "time_range": copy.deepcopy(evidence["time_range"]),
+                }
+                if source not in record["sources"]:
+                    record["sources"].append(source)
+                reference = next((item for item in node["evidence"]
+                                  if item["id"] == evidence_id and item["relation"] == evidence["relation"]), None)
+                if reference:
+                    reference["agents"] = list(dict.fromkeys(reference["agents"] + [agent]))
+                else:
+                    node["evidence"].append({
+                        "id": evidence_id, "relation": evidence["relation"], "agents": [agent],
+                    })
+                occurrences += 1
+            for gap in candidate["gaps"]:
+                item = {**gap, "agents": [agent]}
+                existing = next((old for old in node["gaps"] if all(old[k] == item[k] for k in
+                                 ("missing_observation", "tool", "args", "decision_impact"))), None)
+                if existing:
+                    existing["agents"].append(agent)
+                else:
+                    item["id"] = f"{node['id']}:g{len(node['gaps']) + 1}"
+                    node["gaps"].append(item)
+    return {
+        "candidates": [merged[key] for key in keys], "evidence": list(registry.values()),
+        "evidence_stats": {
+            "unique": len(registry), "retained": len(registry),
+            "duplicates": occurrences - len(registry), "dropped": 0,
+            "retained_chars": sum(len(item["observation"]) for item in registry.values()),
+            "budget_chars": None,
+        },
+    }
+
+
+def _merge_registry(result: dict, current: dict) -> None:
+    registry = {item["id"]: item for item in result.get("evidence", [])}
+    for incoming in current.get("evidence", []):
+        existing = registry.get(incoming["id"])
+        if existing is None:
+            registry[incoming["id"]] = copy.deepcopy(incoming)
+            continue
+        for source in incoming.get("sources", []):
+            if source not in existing["sources"]:
+                existing["sources"].append(copy.deepcopy(source))
+        existing["original_chars"] = max(existing.get("original_chars", 0), incoming.get("original_chars", 0))
+    result["evidence"] = list(registry.values())
+
+
+def _apply_evidence_budget(
+    workspace: dict, budget_chars: int | None, item_chars: int | None,
+) -> dict:
+    """Apply one incident-wide budget; prompts share the same deduplicated registry."""
+    used_ids = {ref["id"] for candidate in workspace["candidates"] for ref in candidate["evidence"]}
+    registry = {item["id"]: item for item in workspace.get("evidence", []) if item["id"] in used_ids}
+    for record in registry.values():
+        if item_chars is not None and not record.get("truncated") and len(record["observation"]) > item_chars:
+            record["observation"], original = trim_tool_output(record["observation"], item_chars)
+            record["original_chars"] = max(record.get("original_chars", 0), original)
+            record["truncated"] = True
+    weights = {evidence_id: 0.0 for evidence_id in used_ids}
+    for candidate in workspace["candidates"]:
+        raw = [item["confidence"] for item in candidate.get("raw_scores", [])]
+        weight = candidate.get("confidence") if candidate.get("confidence") is not None else (max(raw) if raw else 0.0)
+        for ref in candidate["evidence"]:
+            weights[ref["id"]] = max(weights[ref["id"]], weight)
+    ordered = sorted(
+        registry.values(),
+        key=lambda item: (-weights[item["id"]], -len(item.get("sources", [])), len(item["observation"]), item["id"]),
+    )
+    retained, retained_chars = [], 0
+    for record in ordered:
+        size = len(record["observation"])
+        if budget_chars is None or retained_chars + size <= budget_chars:
+            retained.append(record)
+            retained_chars += size
+    retained_ids = {item["id"] for item in retained}
+    for candidate in workspace["candidates"]:
+        candidate["evidence"] = [ref for ref in candidate["evidence"] if ref["id"] in retained_ids]
+    workspace["evidence"] = retained
+    workspace["evidence_stats"] = {
+        "unique": len(used_ids), "retained": len(retained),
+        "duplicates": sum(len(item.get("sources", [])) for item in registry.values()) - len(used_ids),
+        "dropped": len(used_ids) - len(retained), "retained_chars": retained_chars,
+        "original_chars": sum(item.get("original_chars", len(item["observation"])) for item in registry.values()),
+        "budget_chars": budget_chars, "item_chars": item_chars,
+    }
+    return workspace
+
+
+def _workspace_prompt(workspace: dict) -> dict:
+    """Serialize evidence once; candidates contain only compact references."""
+    return {
+        "evidence": [
+            {"id": item["id"], "observation": item["observation"],
+             "tool": item.get("source", {}).get("tool")}
+            for item in workspace.get("evidence", [])
+        ],
+        "candidates": [
+            {"id": c["id"], "component": c["component"], "system_level": c["system_level"],
+             "fault_type": c["fault_type"], "confidence": c.get("confidence"),
+             "agents": c.get("agents", []), "raw_scores": c.get("raw_scores", []),
+             "evidence": c["evidence"], "gaps": c["gaps"]}
+            for c in workspace["candidates"]
+        ],
+        "evidence_stats": workspace.get("evidence_stats", {}),
+    }
+
+
+def candidate_evidence(
+    workspace: dict, candidate: dict, selected_ids: set[str] | None = None,
+) -> list[dict]:
+    registry = {item["id"]: item for item in workspace.get("evidence", [])}
+    result = []
+    for ref in candidate["evidence"]:
+        if selected_ids is not None and ref["id"] not in selected_ids:
+            continue
+        record = registry[ref["id"]]
+        sources = [item for item in record.get("sources", []) if item["agent"] in ref["agents"]] or record.get("sources", [])
+        source = sources[0]
+        result.append({
+            "id": ref["id"], "observation": record["observation"], "relation": ref["relation"],
+            "agents": copy.deepcopy(ref["agents"]),
+            "source_ids": [item["source_id"] for item in sources],
+            "source": copy.deepcopy(source["source"]), "time_range": copy.deepcopy(source["time_range"]),
+        })
+    return result
+
+
+def merge_workspace(
+    previous: dict | None, current: dict, *, evidence_budget_chars: int | None = None,
+    evidence_item_chars: int | None = None,
+) -> dict:
+    """Retain incident candidates and deduplicated evidence across rounds."""
+    result = copy.deepcopy(previous) if previous is not None else copy.deepcopy(current)
+    for field in ("memory_calibration", "assessment_constraints", "calibration_constraints"):
+        result.pop(field, None)
+    if previous is not None:
+        _merge_registry(result, current)
+    by_key = {candidate_key(candidate): candidate for candidate in result["candidates"]}
+    used_ids = {candidate["id"] for candidate in result["candidates"]}
+
+    def next_id(prefix: str, used: set[str]) -> str:
+        index = 1
+        while f"{prefix}{index}" in used:
+            index += 1
+        value = f"{prefix}{index}"
+        used.add(value)
+        return value
+
+    for incoming in current["candidates"] if previous is not None else []:
+        key = candidate_key(incoming)
+        existing = by_key.get(key)
+        if existing is None:
+            node = copy.deepcopy(incoming)
+            node["id"] = next_id("c", used_ids)
+            gap_ids = set()
+            for gap in node["gaps"]:
+                gap["id"] = next_id(f"{node['id']}:g", gap_ids)
+            result["candidates"].append(node)
+            by_key[key] = node
+            continue
+
+        known = {(item["id"], item["relation"]): item for item in existing["evidence"]}
+        for item in incoming["evidence"]:
+            identity = (item["id"], item["relation"])
+            if identity in known:
+                known[identity]["agents"] = list(dict.fromkeys(known[identity]["agents"] + item["agents"]))
+            else:
+                existing["evidence"].append(copy.deepcopy(item))
+                known[identity] = existing["evidence"][-1]
+        existing["agents"] = list(dict.fromkeys(existing["agents"] + incoming["agents"]))
+        existing["raw_scores"] = copy.deepcopy(incoming["raw_scores"])
+        old_gaps = existing["gaps"]
+        gap_ids = set()
+        updated_gaps = []
+        for gap in incoming["gaps"]:
+            match = next((old for old in old_gaps if all(old[k] == gap[k] for k in
+                          ("missing_observation", "tool", "args", "decision_impact"))), None)
+            item = copy.deepcopy(gap)
+            item["id"] = match["id"] if match and match["id"] not in gap_ids else next_id(
+                f"{existing['id']}:g", gap_ids,
+            )
+            gap_ids.add(item["id"])
+            updated_gaps.append(item)
+        existing["gaps"] = updated_gaps
+        existing["confidence"] = None
+        existing.pop("assessment", None)
+        existing.pop("calibration", None)
+    return _apply_evidence_budget(result, evidence_budget_chars, evidence_item_chars)
+
+
+def _apply_scores(
+    workspace: dict, scores: list[dict], field: str, *, tau: float = 1.0,
+    non_increasing: bool = False,
+) -> None:
+    by_id = {candidate["id"]: candidate for candidate in workspace["candidates"]}
+    seen = set()
+    constraints = []
+    for item in scores:
+        if not isinstance(item, dict) or not {"candidate_id", "confidence", "reason"} <= set(item):
+            raise ValueError("Each score needs candidate_id, confidence and reason")
+        candidate_id = item["candidate_id"]
+        if candidate_id not in by_id or candidate_id in seen:
+            raise ValueError("Scores must reference every existing candidate exactly once")
+        seen.add(candidate_id)
+        candidate = by_id[candidate_id]
+        raw = probability(item["confidence"])
+        value = raw
+        rules = []
+        if candidate["gaps"] and tau < 1.0:
+            value = min(value, max(0.0, tau - 1e-6))
+            rules.append("open_gap_below_tau")
+        if non_increasing and candidate["gaps"] and candidate.get("confidence") is not None:
+            value = min(value, candidate["confidence"])
+            rules.append("open_gap_non_increasing")
+        candidate["confidence"] = value
+        candidate[field] = {"reason": item["reason"]}
+        if value != raw:
+            constraints.append({"candidate_id": candidate_id, "raw": raw, "applied": value, "rules": rules})
+    if seen != set(by_id):
+        raise ValueError("Scores must include every candidate exactly once")
+    workspace[f"{field}_constraints"] = constraints
+
+
+async def assess_workspace(workspace: dict, llm: TrackedLLM, *, tau: float = 1.0) -> None:
+    if not workspace["candidates"]:
+        raise ValueError("No valid expert candidates")
+    payload = _workspace_prompt(workspace)
+    data = await llm.json("workspace_assessment", [
+        {"role": "system", "content": (
+            "你是共享证据工作区评估器。仅根据当前事故的实际观测评估所有候选，不按投票数计分，不新增候选。"
+            "evidence是全局去重目录，候选通过证据id引用；目录观测可能按预算精简，不得索要已裁剪原文。"
+            "分别考虑SUPPORTS和REFUTES；未观察到证据不构成反证。故障类型遵循以下定义："
+            f"{FAULT_TYPE_GUIDELINES}"
+            "逐候选给confidence（0到1）和一句话reason，理由与分数必须一致。只返回JSON："
+            '{"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
+        )},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+    ], max_tokens=4096, temperature=0.0)
+    _apply_scores(workspace, data.get("scores"), "assessment", tau=tau)
+
+
+def observations(workspace: dict) -> dict:
+    return {
+        f"e{index}": {"value": evidence["observation"]}
+        for index, evidence in enumerate(workspace.get("evidence", []), 1)
+    }
+
+
+async def calibrate_workspace(
+    workspace: dict, history: list[dict], llm: TrackedLLM, *, tau: float = 1.0,
+) -> None:
+    """Calibrate once, repair once, then retain the unmodified assessment."""
+    snapshot = copy.deepcopy(workspace)
+    payload = {
+        "workspace": _workspace_prompt(workspace),
+        "history": [{"id": item["id"], "observations": [node["value"] for node in item.get("observed_evidence", {}).values()],
+                     "ground_truth": item["ground_truth"]} for item in history],
+    }
+    messages = [
+        {"role": "system", "content": (
+            "你是独立复核与历史校准器。先用当前证据复核候选，再判断历史症状和证据模式是否适用。"
+            "workspace.evidence是全局去重目录，workspace.candidates通过证据id引用；目录观测可能按预算精简。"
+            "历史根因不能替代本轮证据；无历史时仍独立复核。不得新增候选。对每条历史和候选都恰好输出一次。"
+            f"故障类型遵循以下定义：{FAULT_TYPE_GUIDELINES}"
+            "存在未闭合的决定性缺口时不得提高该候选置信度；理由承认无法区分时分数必须体现不确定性。"
+            '只返回JSON：{"history":[{"id":"历史id","applicable":false,"reason":"..."}],'
+            '"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
+        )},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+    ]
+    initial_error = None
+    for attempt in range(2):
+        try:
+            if attempt == 0:
+                call_messages = messages
+            else:
+                call_messages = messages + [
+                    {"role": "user", "content": (
+                        f"上次校准输出未通过校验：{initial_error}。"
+                        "请重新输出完整JSON，修复格式、字段名、候选id、历史id及必填字段；"
+                        "不得新增候选或事实。scores中必须使用candidate_id、confidence、reason。"
+                    )},
+                ]
+            data = await llm.json(
+                "memory_calibration" if attempt == 0 else "memory_calibration:repair",
+                call_messages, max_tokens=4096, temperature=0.0,
+            )
+            expected_history = {item["id"] for item in history}
+            reviewed = data.get("history")
+            if not isinstance(reviewed, list) or {item.get("id") for item in reviewed if isinstance(item, dict)} != expected_history:
+                raise ValueError("Calibration must review every retrieved history item")
+            if len(reviewed) != len(history) or any(type(item.get("applicable")) is not bool for item in reviewed):
+                raise ValueError("Malformed history review")
+            _apply_scores(workspace, data.get("scores"), "calibration", tau=tau, non_increasing=True)
+            workspace["memory_calibration"] = {"history": reviewed, "attempt": attempt + 1}
+            if initial_error is not None:
+                workspace["memory_calibration"]["initial_error"] = initial_error
+            return
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            workspace.clear()
+            workspace.update(copy.deepcopy(snapshot))
+            if attempt == 0:
+                initial_error = error
+            else:
+                workspace["memory_calibration"] = {
+                    "method": "assessment_fallback", "history": [],
+                    "initial_error": initial_error, "error": error,
+                }
+
+
+def _open_gaps(workspace: dict) -> list[dict]:
+    return [
+        {**gap, "candidate_id": candidate["id"], "candidate": {
+            "component": candidate["component"], "system_level": candidate["system_level"],
+            "fault_type": candidate["fault_type"],
+        }}
+        for candidate in workspace["candidates"] for gap in candidate["gaps"]
+    ]
+
+
+async def stop_or_adjust(
+    workspace: dict, team: list[Role], roles: list[Role], round_num: int,
+    llm: TrackedLLM, config: ExperimentConfig, previous_top: dict | None, previous_streak: int,
+) -> tuple[dict, list[Role], dict | None]:
+    top = ranked(workspace)[0]
+    same_top = previous_top is not None and candidate_key(top) == candidate_key(previous_top)
+    confidence = top["confidence"]
+    if config.stop_rule == "threshold" and confidence >= config.tau and not top["gaps"]:
+        return {"action": "stop", "reason": f"confidence {confidence:.3f} >= tau {config.tau}"}, team, None
+    if round_num >= config.max_rounds:
+        return {"action": "stop", "forced": True, "reason": "round budget exhausted"}, team, None
+
+    gaps = _open_gaps(workspace)
+    estimate = {"p_close": 0.0, "delta_p": 0.0, "add_roles": [], "remove_roles": [],
+                "focus_gap_id": None, "focus_owner": None, "reason": "no open gap"}
+    if gaps:
+        available = [{"role_id": role.id, "description": role.description} for role in roles]
+        data = await llm.json("stop_adjust", [
+            {"role": "system", "content": (
+                "你是缺口驱动的Stop/Adjust决策器。估计下一轮补齐最高价值缺口的p_close和delta_p（均0到1），"
+                "并从现有专家池选择能增加关键证据的add_roles、已无贡献的remove_roles。"
+                "focus_owner是调整后团队中负责补齐焦点缺口的角色；若新增角色专为该缺口招募，应分配给新角色。"
+                "不得创建角色。focus_gap_id必须是输入缺口id。只返回JSON："
+                '{"p_close":0.0,"delta_p":0.0,"add_roles":[],"remove_roles":[],'
+                '"focus_gap_id":"c1:g1","focus_owner":"role_id","reason":"..."}。'
+            )},
+            {"role": "user", "content": json.dumps({
+                "workspace": _workspace_prompt(workspace), "gaps": gaps,
+                "current_team": [role.id for role in team], "available_roles": available,
+            }, ensure_ascii=False)},
+        ], max_tokens=2048)
+        estimate.update(data)
+    probability(estimate["p_close"])
+    probability(estimate["delta_p"])
+    expected = estimate["p_close"] * estimate["delta_p"]
+    actual = max(0.0, confidence - previous_top["confidence"]) if same_top and previous_top else None
+    delta = 0.5 * actual + 0.5 * expected if actual is not None else expected
+    low_gain = delta < config.epsilon
+    streak = (previous_streak + 1 if same_top else 1) if low_gain else 0
+    decision = {
+        "action": "adjust", "delta_hat": delta, "expected_gain": expected,
+        "actual_gain": actual, "same_top1": same_top, "low_gain_streak": streak,
+        "reason": estimate.get("reason", ""),
+    }
+    if streak >= 2:
+        decision.update(action="stop", reason="same top-1 with two consecutive low-gain rounds")
+        return decision, team, None
+
+    by_id = {role.id: role for role in roles}
+    add = estimate.get("add_roles") or []
+    remove = estimate.get("remove_roles") or []
+    if any(role_id not in by_id for role_id in add + remove):
+        raise ValueError("Stop/Adjust selected an unknown role")
+    if config.dynamic_team:
+        next_ids = [role.id for role in team if role.id not in remove]
+        next_ids += [role_id for role_id in add if role_id not in next_ids]
+        next_team = [by_id[role_id] for role_id in next_ids] or team
+    else:
+        next_team = team
+    decision.update(add_roles=add if config.dynamic_team else [], remove_roles=remove if config.dynamic_team else [])
+    focus_id = estimate.get("focus_gap_id")
+    if focus_id is not None and focus_id not in {gap["id"] for gap in gaps}:
+        raise ValueError("Unknown focus gap")
+    focus = next((gap for gap in gaps if gap["id"] == focus_id), gaps[0] if gaps else None)
+    if focus is not None:
+        owner = estimate.get("focus_owner")
+        if owner is None and config.dynamic_team and add:
+            owner = add[0]
+        if owner is None:
+            owner = next((role for role in focus.get("agents", []) if role in {item.id for item in next_team}),
+                         next_team[0].id)
+        if owner not in {item.id for item in next_team}:
+            raise ValueError("Focus owner must belong to the adjusted team")
+        focus["owner"] = owner
+        decision["focus_owner"] = owner
+    return decision, next_team, focus
+
+
+async def adjudicate_root_cause(
+    workspace: dict, scorecards: list[dict], history: list[dict], llm: TrackedLLM,
+) -> tuple[dict, dict]:
+    """Fuse complete expert category scores with verifiable evidence IDs."""
+    if not workspace["candidates"] or not scorecards:
+        raise ValueError("Adjudication requires workspace candidates and expert scorecards")
+    namespace = workspace["candidates"][0]["component"]["namespace"]
+    payload = {
+        "workspace": _workspace_prompt(workspace),
+        "expert_scorecards": scorecards,
+        "history": [
+            {
+                "id": item["id"],
+                "observations": [node["value"] for node in item.get("observed_evidence", {}).values()],
+                "ground_truth": item["ground_truth"],
+            }
+            for item in history
+        ],
+    }
+    data = await llm.json("root_cause_adjudication", [
+        {"role": "system", "content": (
+            "你是最终根因裁决器。每个专家已对全部system_level和fault_type独立评分。"
+            "结合专家角色、完整评分、SUPPORTS/REFUTES证据引用、开放缺口和历史适用性进行证据感知融合。"
+            "workspace.evidence是全局去重证据目录，候选通过evidence中的id引用目录；目录中的观测可能按预算精简。"
+            "不得简单平均或按多数票决定；直接根因机制优先于下游症状，历史根因不能替代当前证据。"
+            "不得新增组件或事实。component必须来自输入；evidence_ids只能包含所选组件候选已经引用的证据ID，"
+            "不得复制或改写观测原文，程序会验证ID归属。"
+            "对全部系统层和故障类型给出0到1的独立融合分数，不要求总和为1；无证据类别保持低分。"
+            f"system_level_scores必须恰好包含{json.dumps(SYSTEM_LEVELS)}；"
+            f"fault_type_scores必须恰好包含{json.dumps(FAULT_TYPES)}。"
+            '只返回JSON：{"component":{"namespace":"...","kind":"Deployment","name":"..."},'
+            '"system_level_scores":{},"fault_type_scores":{},"evidence_ids":[],"reason":"..."}。'
+        )},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+    ], max_tokens=4096, temperature=0.0)
+    required = {"component", "system_level_scores", "fault_type_scores", "evidence_ids", "reason"}
+    if not isinstance(data, dict) or set(data) != required:
+        raise ValueError(f"Adjudication fields must be exactly {sorted(required)}")
+    component = data["component"]
+    _validate_component(component, namespace)
+    matching = [item for item in workspace["candidates"] if item["component"] == component]
+    if not matching:
+        raise ValueError("Adjudication selected an unknown component")
+    system_scores = _category_score_map(data["system_level_scores"], SYSTEM_LEVELS, "system_level_scores")
+    fault_scores = _category_score_map(data["fault_type_scores"], FAULT_TYPES, "fault_type_scores")
+    if not isinstance(data["reason"], str) or not data["reason"].strip():
+        raise ValueError("Adjudication reason must be nonempty")
+    evidence_ids = data["evidence_ids"]
+    if not isinstance(evidence_ids, list) or any(
+        not isinstance(item, str) or not item.strip() for item in evidence_ids
+    ):
+        raise ValueError("evidence_ids must be an array of nonempty strings")
+    if len(set(evidence_ids)) != len(evidence_ids):
+        raise ValueError("Duplicate adjudication evidence ID")
+    available = {ref["id"] for candidate in matching for ref in candidate["evidence"]}
+    if any(item not in available for item in evidence_ids):
+        raise ValueError("Adjudication evidence IDs must belong to the selected component")
+    selected = set(evidence_ids)
+    evidence, seen = [], set()
+    for candidate in matching:
+        for item in candidate_evidence(workspace, candidate, selected):
+            identity = (item["id"], item["relation"])
+            if identity not in seen:
+                evidence.append(item)
+                seen.add(identity)
+    base = ranked({"candidates": matching})[0]
+    system_level = max(SYSTEM_LEVELS, key=lambda label: system_scores[label])
+    fault_type = max(FAULT_TYPES, key=lambda label: fault_scores[label])
+    agents = list(dict.fromkeys(
+        item["agent"] for item in scorecards if item["component"] == component
+    )) or base["agents"]
+    prediction = {
+        "id": "adjudicated", "component": component,
+        "system_level": system_level, "fault_type": fault_type,
+        "confidence": system_scores[system_level] * fault_scores[fault_type],
+        "agents": agents, "raw_scores": [], "evidence": evidence,
+        "gaps": copy.deepcopy(base["gaps"]),
+    }
+    record = {
+        "method": "evidence_aware_full_category_fusion", "reason": data["reason"],
+        "evidence_ids": list(evidence_ids),
+        "system_level_ranking": [
+            {"label": label, "score": system_scores[label]}
+            for label in sorted(SYSTEM_LEVELS, key=lambda label: -system_scores[label])
+        ],
+        "fault_type_ranking": [
+            {"label": label, "score": fault_scores[label]}
+            for label in sorted(FAULT_TYPES, key=lambda label: -fault_scores[label])
+        ],
+    }
+    return prediction, record
+
+
+async def diagnose(
+    task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
+    config: ExperimentConfig, memory: MemoryStore | None = None,
+    *, context: dict | None = None, services: dict | None = None,
+) -> dict:
+    """Run one incident and return its frozen top-1 plus compact audit rounds."""
+    memory = memory if config.use_memory else None
+    context = context or {"namespace": namespace, "symptom": task}
+    services = services or {}
+    now = datetime.now(timezone.utc).isoformat()
+    history = memory.retrieve(context=context, services=services, before=now) if memory else []
+    team, selection = await select_team(roles, task, history, llm, config)
+    rounds, previous_workspace, previous_top, focus_gap = [], None, None, None
+    low_gain_streak = 0
+    for round_num in range(1, config.max_rounds + 1):
+        outputs, errors, tool_calls, tool_stats = await collect_evidence(
+            team, task, namespace, backend, llm, config, previous_workspace, focus_gap,
+            full_category_scores=config.adjudication,
+        )
+        current = build_workspace(outputs)
+        workspace = merge_workspace(
+            previous_workspace, current,
+            evidence_budget_chars=config.evidence_budget_chars,
+            evidence_item_chars=config.evidence_item_chars,
+        )
+        await assess_workspace(workspace, llm, tau=config.tau)
+        now = datetime.now(timezone.utc).isoformat()
+        history = memory.retrieve(
+            context=context, services=services, before=now, observations=observations(workspace),
+        ) if memory else []
+        if config.calibration:
+            await calibrate_workspace(workspace, history, llm, tau=config.tau)
+        else:
+            workspace["memory_calibration"] = {"method": "disabled"}
+        decision, next_team, next_gap = await stop_or_adjust(
+            workspace, team, roles, round_num, llm, config, previous_top, low_gain_streak,
+        )
+        rounds.append({
+            "round": round_num, "team": [role.id for role in team], "errors": errors,
+            "discarded_candidates": {
+                role: output["discarded_candidates"] for role, output in outputs.items()
+                if output["discarded_candidates"]
+            },
+            "repairs": {
+                role: output["repair"] for role, output in outputs.items() if output["repair"]
+            },
+            "tool_calls": tool_calls, "tool_stats": tool_stats,
+            "category_scores": category_scorecards(outputs),
+            "workspace": workspace, "decision": decision,
+            "history_ids": [item["id"] for item in history],
+        })
+        previous_top = ranked(workspace)[0]
+        low_gain_streak = decision.get("low_gain_streak", 0)
+        if decision["action"] == "stop":
+            break
+        team, previous_workspace, focus_gap = next_team, workspace, next_gap
+    final = rounds[-1]["workspace"]
+    prediction = ranked(final)[0]
+    adjudication = {"method": "disabled"}
+    if config.adjudication:
+        try:
+            prediction, adjudication = await adjudicate_root_cause(
+                final, rounds[-1]["category_scores"], history, llm,
+            )
+        except Exception as exc:
+            adjudication = {
+                "method": "workspace_fallback",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+    return {
+        "prediction": prediction, "workspace": final, "rounds": rounds,
+        "team_selection": selection, "adjudication": adjudication,
+    }
+
+
+def aggregate_vanilla(workspace: dict) -> None:
+    """Vanilla multi-agent aggregation: mean raw confidence, deterministic ID ties."""
+    if not workspace["candidates"]:
+        raise ValueError("No valid expert candidates")
+    for candidate in workspace["candidates"]:
+        scores = candidate["raw_scores"]
+        candidate["confidence"] = sum(item["confidence"] for item in scores) / len(scores)
+        candidate["aggregation"] = {
+            "method": "mean_raw_confidence", "expert_votes": len(scores),
+        }
+
+
+async def diagnose_vanilla(
+    task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
+    config: ExperimentConfig,
+) -> dict:
+    """Fixed-round parallel experts without coordination, memory, or early stopping."""
+    rounds = []
+    for round_num in range(1, config.max_rounds + 1):
+        outputs, errors, tool_calls, tool_stats = await collect_evidence(
+            roles, task, namespace, backend, llm, config,
+            previous_workspace=None, focus_gap=None,
+        )
+        workspace = build_workspace(outputs)
+        aggregate_vanilla(workspace)
+        final = round_num == config.max_rounds
+        rounds.append({
+            "round": round_num, "team": [role.id for role in roles], "errors": errors,
+            "discarded_candidates": {
+                role: output["discarded_candidates"] for role, output in outputs.items()
+                if output["discarded_candidates"]
+            },
+            "repairs": {
+                role: output["repair"] for role, output in outputs.items() if output["repair"]
+            },
+            "tool_calls": tool_calls, "tool_stats": tool_stats, "workspace": workspace,
+            "decision": {
+                "action": "stop" if final else "continue",
+                "reason": "vanilla fixed-round aggregation",
+                "forced": final,
+            },
+            "history_ids": [],
+        })
+    final = rounds[-1]["workspace"]
+    return {
+        "prediction": ranked(final)[0], "workspace": final, "rounds": rounds,
+        "team_selection": {"method": "static_all", "roles": [role.id for role in roles]},
+    }

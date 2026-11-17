@@ -1,0 +1,81 @@
+"""Run paper experiments.
+
+Examples (from the AIOpsLab repository root):
+  python -m paper_experiments.run --method ours --problem scale_pod_zero_social_net-analysis-1
+  python -m paper_experiments.run --method ours --problems all --ablation no_memory --repeats 3
+  python -m paper_experiments.run --method react --problems all --max-steps 20
+  python -m paper_experiments.run --method flash --problems all --max-steps 20
+  python -m paper_experiments.run --method stratus --problems all --external-results /path/to/stratus
+  python -m paper_experiments.run --method aoi --problems all --external-results /path/to/aoi
+"""
+
+import argparse
+import asyncio
+from pathlib import Path
+
+from .common import ABLATIONS, GROUND_TRUTH, ExperimentConfig, config_for
+from .runner import run_batch
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--method", required=True, choices=["ours", "vanilla_ma", "react", "stratus", "aoi", "flash"])
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--problem", help="One AIOpsLab analysis problem ID")
+    target.add_argument("--problems", help="Comma-separated IDs, or 'all'")
+    parser.add_argument("--provider", choices=["qwen", "deepseek"], default="qwen")
+    parser.add_argument("--ablation", choices=list(ABLATIONS), default="full")
+    parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"], default="system_layer")
+    parser.add_argument("--max-rounds", type=int, default=3)
+    parser.add_argument("--max-steps", type=int, help="Our method: default 6; ReAct/FLASH: default 20")
+    parser.add_argument(
+        "--no-tool-optimization", action="store_false", dest="tool_optimization", default=True,
+        help="Disable tool-output trimming and per-round query caching for ours/vanilla_ma",
+    )
+    parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--memory-snapshot", type=Path, help="Initial memory copied independently into each repeat")
+    parser.add_argument("--external-results", type=Path, help="Existing STRATUS/AOI output directory")
+    parser.add_argument("--output-root", type=Path, help="Output base; a timestamped batch directory is added")
+    args = parser.parse_args()
+
+    if not args.problem and not args.problems:
+        parser.error("Use --problem or --problems")
+    if args.method in {"stratus", "aoi"} and not args.external_results:
+        parser.error("STRATUS/AOI require --external-results")
+    if args.method not in {"stratus", "aoi"} and args.external_results:
+        parser.error("--external-results is only valid for STRATUS/AOI")
+    if args.memory_snapshot and not args.memory_snapshot.is_dir():
+        parser.error("--memory-snapshot must be an existing directory")
+    ids = ([args.problem] if args.problem else
+           sorted(GROUND_TRUTH) if args.problems == "all" else args.problems.split(","))
+    config = None
+    max_steps = args.max_steps or 20
+    if args.method in {"ours", "vanilla_ma"}:
+        max_steps = args.max_steps or 6
+    if args.max_rounds < 1:
+        parser.error("--max-rounds must be >= 1")
+    if args.method == "ours":
+        config = config_for(
+            args.ablation, max_rounds=args.max_rounds, max_steps=max_steps,
+            tool_optimization=args.tool_optimization,
+        )
+    elif args.method == "vanilla_ma":
+        config = ExperimentConfig(
+            max_rounds=args.max_rounds, max_steps=max_steps, dynamic_team=False,
+            use_memory=False, calibration=False, share_evidence=False, adjudication=False,
+            tool_optimization=args.tool_optimization,
+        )
+    root, summary = await run_batch(
+        args.method, ids, provider=args.provider, ablation=args.ablation, config=config,
+        repeats=args.repeats, max_steps=max_steps, classification=args.classification,
+        memory_snapshot=args.memory_snapshot, external_results=args.external_results,
+        output_root=args.output_root,
+    )
+    print(
+        f"\nDone: {summary['completed']}/{summary['runs']} completed; "
+        f"success_rate={summary['success_rate']}; output={root}", flush=True,
+    )
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

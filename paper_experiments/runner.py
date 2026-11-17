@@ -1,0 +1,334 @@
+"""AIOpsLab lifecycle, native scoring, external adapters, and batch summaries."""
+
+from __future__ import annotations
+
+import atexit
+import csv
+import re
+import shutil
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from dotenv import dotenv_values
+
+from aiopslab.multi_agent.memory_retrieval import SemanticMemoryRetriever
+from aiopslab.multi_agent.service_metadata import collect_service_metadata
+from aiopslab.orchestrator import Orchestrator
+from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
+from aiopslab.paths import RESULTS_DIR
+
+from .baselines import FlashAgent, ReActAgent, external_metrics, external_prediction
+from .common import ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for, dump, ground_truth_for, load_roles
+from .core import MemoryStore, diagnose, diagnose_vanilla
+
+RESULT_FIELDS = [
+    "method", "condition", "problem_id", "repeat", "success", "system_level_correct",
+    "fault_type_correct", "component_correct", "pair_at_1", "rca_succ_stratus", "TTA",
+    "rounds", "tool_calls", "llm_calls", "in_tokens", "out_tokens", "reasoning_tokens", "error",
+]
+
+
+def _same(left, right) -> bool:
+    return str(left or "").strip().casefold() == str(right or "").strip().casefold()
+
+
+def make_result(
+    method: str, problem_id: str, repeat: int, condition: str, native: dict,
+    *, prediction: dict | None, config: ExperimentConfig | None, llm: TrackedLLM,
+    tool_calls: int, rounds: int | None,
+) -> dict:
+    truth = ground_truth_for(problem_id)
+    prediction = prediction or {}
+    level_correct = bool(native.get("system_level_correct", _same(prediction.get("system_level"), truth["system_level"])))
+    fault_correct = bool(native.get("fault_type_correct", _same(prediction.get("fault_type"), truth["fault_type"])))
+    predicted_component = prediction.get("component")
+    true_component = truth["component"]
+    if isinstance(predicted_component, dict):
+        component_correct = (
+            _same(predicted_component.get("namespace"), (true_component or {}).get("namespace"))
+            and _same(predicted_component.get("kind"), (true_component or {}).get("kind"))
+            and _same(predicted_component.get("name"), (true_component or {}).get("name"))
+        ) if true_component else None
+    elif isinstance(predicted_component, str) and predicted_component:
+        component_correct = _same(predicted_component, (true_component or {}).get("name")) if true_component else None
+    else:
+        component_correct = None
+    pair_at_1 = (
+        bool(level_correct and fault_correct and component_correct)
+        if component_correct is not None else None
+    )
+    return {
+        **native,
+        "method": method, "problem_id": problem_id, "repeat": repeat, "condition": condition,
+        "provider": llm.provider if llm else None, "model": llm.model if llm else None,
+        "config": config.to_dict() if config else None,
+        "prediction": prediction, "ground_truth": truth,
+        "success": bool(native.get("success", level_correct and fault_correct)),
+        "system_level_correct": level_correct, "fault_type_correct": fault_correct,
+        "component_correct": component_correct, "pair_at_1": pair_at_1,
+        "rca_succ_stratus": (level_correct + fault_correct) / 2 * 100,
+        "TTA": native.get("TTA"), "rounds": rounds, "tool_calls": tool_calls,
+        **(llm.totals() if llm else {}),
+        "error": None,
+    }
+
+
+def error_result(method: str, problem_id: str, repeat: int, condition: str, exc: Exception) -> dict:
+    return {
+        **{key: None for key in RESULT_FIELDS},
+        "method": method, "problem_id": problem_id, "repeat": repeat, "condition": condition,
+        "error": f"{type(exc).__name__}: {exc}",
+    }
+
+
+def _cleanup(orch: Orchestrator) -> None:
+    problem = orch.session.problem if orch.session else None
+    if problem is not None:
+        try:
+            problem.recover_fault()
+        finally:
+            try:
+                atexit.unregister(exit_cleanup_fault)
+            except Exception:
+                pass
+            problem.app.cleanup()
+    if hasattr(orch, "prometheus"):
+        orch.prometheus.teardown()
+
+
+def _collect_services(orch, namespace: str, memory: MemoryStore | None, context: dict, before: str) -> dict:
+    baseline = memory.latest_services(context=context, before=before) if memory else None
+    serialize = orch.kubectl.apps_v1_api.api_client.sanitize_for_serialization
+    return collect_service_metadata(
+        serialize(orch.kubectl.apps_v1_api.list_namespaced_deployment(namespace).items),
+        serialize(orch.kubectl.core_v1_api.list_namespaced_pod(namespace).items),
+        serialize(orch.kubectl.core_v1_api.list_namespaced_service(namespace).items),
+        previous=baseline["services"] if baseline else None,
+        baseline_round_id=baseline["round_id"] if baseline else None,
+    )
+
+
+async def run_ours_problem(
+    problem_id: str, folder: Path, llm: TrackedLLM, config: ExperimentConfig,
+    memory: MemoryStore | None, classification: str, repeat: int, condition: str,
+    method: str = "ours",
+) -> dict:
+    folder.mkdir(parents=True, exist_ok=True)
+    call_offset = len(llm.calls)
+    orch = Orchestrator(results_dir=folder)
+    orch.register_agent(None, name=f"paper-{method}")
+    try:
+        description, instructions, _ = orch.init_problem(problem_id)
+        task = f"{description}\n\n{instructions}"
+        problem = orch.session.problem
+        roles = load_roles(classification)
+        orch.session.start()
+        if method == "vanilla_ma":
+            outcome = await diagnose_vanilla(task, problem.namespace, orch.action_backend, roles, llm, config)
+        else:
+            app_name = getattr(problem.app, "name", problem.namespace)
+            context = {
+                "application": re.sub(r"[^a-z0-9]+", "-", app_name.lower()).strip("-"),
+                "namespace": problem.namespace, "symptom": f"{app_name} 服务异常",
+            }
+            started_at = datetime.now(timezone.utc).isoformat()
+            services = _collect_services(orch, problem.namespace, memory, context, started_at)
+            outcome = await diagnose(
+                task, problem.namespace, orch.action_backend, roles, llm, config, memory,
+                context=context, services=services,
+            )
+        top = outcome["prediction"]
+        submission = {"system_level": top["system_level"], "fault_type": top["fault_type"]}
+        orch.action_backend.perform("submit", submission)
+        orch.session.set_solution(submission)
+        orch.session.end()
+        native = dict(problem.eval(submission, [], orch.session.get_duration()))
+        result = make_result(
+            method, problem_id, repeat, condition, native, prediction=top, config=config,
+            llm=llm, tool_calls=sum(item["tool_calls"] for item in outcome["rounds"]),
+            rounds=len(outcome["rounds"]),
+        )
+        if method == "ours" and memory:
+            final_services = _collect_services(
+                orch, problem.namespace, memory, context, datetime.now(timezone.utc).isoformat(),
+            )
+            memory_record = memory.record(
+                problem_id, context=context, services=final_services, started_at=started_at,
+                workspace=outcome["workspace"], ground_truth=result["ground_truth"],
+            )
+            result["memory_record"] = memory_record["id"]
+        orch.session.set_results(result)
+        orch.session.to_json()
+        dump(folder / "result.json", result)
+        dump(folder / "trace.json", {
+            "team_selection": outcome["team_selection"], "rounds": outcome["rounds"],
+            "adjudication": outcome.get("adjudication"),
+            "llm_calls": llm.calls[call_offset:],
+        })
+        return result
+    except Exception as exc:
+        dump(folder / "trace.json", {"error": f"{type(exc).__name__}: {exc}", "llm_calls": llm.calls[call_offset:]})
+        raise
+    finally:
+        _cleanup(orch)
+
+
+async def run_text_problem(
+    method: str, problem_id: str, folder: Path, llm: TrackedLLM, max_steps: int,
+    repeat: int, condition: str,
+) -> dict:
+    folder.mkdir(parents=True, exist_ok=True)
+    call_offset = len(llm.calls)
+    agent = ReActAgent(llm) if method == "react" else FlashAgent(llm)
+    orch = Orchestrator(results_dir=folder)
+    orch.register_agent(agent, name=f"paper-{method}")
+    started = time.monotonic()
+    try:
+        description, instructions, apis = orch.init_problem(problem_id)
+        agent.init_context(description, instructions, apis)
+        await orch.start_problem(max_steps=max_steps)
+        native = dict(orch.session.results or {})
+        solution = orch.session.solution if isinstance(orch.session.solution, dict) else {}
+        if not native.get("TTA"):
+            native["TTA"] = time.monotonic() - started
+        tool_calls = sum(item.role == "assistant" for item in orch.session.history)
+        result = make_result(
+            method, problem_id, repeat, condition, native, prediction=solution, config=None,
+            llm=llm, tool_calls=tool_calls, rounds=None,
+        )
+        dump(folder / "result.json", result)
+        dump(folder / "trace.json", {"history": orch.session.to_dict()["trace"], "llm_calls": llm.calls[call_offset:]})
+        return result
+    except Exception as exc:
+        dump(folder / "trace.json", {"error": f"{type(exc).__name__}: {exc}", "llm_calls": llm.calls[call_offset:]})
+        raise
+    finally:
+        _cleanup(orch)
+
+
+def _external_file(root: Path, problem_id: str) -> Path | None:
+    return next((path for path in (
+        root / f"{problem_id}.json", root / problem_id / "result.json", root / problem_id / "output.json",
+    ) if path.exists()), None)
+
+
+def run_external_problem(
+    method: str, problem_id: str, folder: Path, source: Path, repeat: int, condition: str,
+) -> dict:
+    import json
+    path = _external_file(source, problem_id)
+    if path is None:
+        raise FileNotFoundError(f"No {method} result for {problem_id}")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    prediction = external_prediction(method, raw)
+    result = make_result(
+        method, problem_id, repeat, condition, {}, prediction=prediction, config=None,
+        llm=None, tool_calls=None, rounds=raw.get("rounds"),
+    )
+    result.update({key: value for key, value in external_metrics(raw).items() if value is not None})
+    result["external_raw"] = raw
+    dump(folder / "result.json", result)
+    return result
+
+
+def write_summary(root: Path, rows: list[dict], metadata: dict) -> dict:
+    done = [row for row in rows if not row.get("error")]
+
+    def mean(key):
+        values = [float(row[key]) for row in done if row.get(key) is not None]
+        return round(sum(values) / len(values), 4) if values else None
+
+    summary = {
+        **metadata, "runs": len(rows), "completed": len(done), "errors": len(rows) - len(done),
+        "success_rate": mean("success"), "rca_succ_stratus_mean": mean("rca_succ_stratus"),
+        "pair_at_1_mean": mean("pair_at_1"), "component_accuracy": mean("component_correct"),
+        "avg_TTA": mean("TTA"), "avg_rounds": mean("rounds"), "avg_tool_calls": mean("tool_calls"),
+        "total_in_tokens": sum(row.get("in_tokens") or 0 for row in done),
+        "total_out_tokens": sum(row.get("out_tokens") or 0 for row in done),
+        "rows": rows,
+    }
+    dump(root / "summary.json", summary)
+    with (root / "results.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=RESULT_FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+    return summary
+
+
+async def run_batch(
+    method: str, problem_ids: list[str], *, provider: str = "qwen", ablation: str = "full",
+    config: ExperimentConfig | None = None, repeats: int = 1, max_steps: int = 20,
+    classification: str = "system_layer", memory_snapshot: str | Path | None = None,
+    external_results: str | Path | None = None, output_root: str | Path | None = None,
+) -> tuple[Path, dict]:
+    unknown = [problem_id for problem_id in problem_ids if problem_id not in GROUND_TRUTH]
+    if unknown:
+        raise ValueError(f"Unknown analysis problems: {unknown}")
+    if repeats < 1:
+        raise ValueError("repeats must be >= 1")
+    if method == "ours" and config is None:
+        config = config_for(ablation, max_steps=max_steps)
+    if method == "vanilla_ma" and config is None:
+        config = ExperimentConfig(
+            max_rounds=3, max_steps=max_steps, dynamic_team=False, use_memory=False,
+            calibration=False, share_evidence=False, adjudication=False,
+        )
+    stamp = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d_%H%M%S")
+    base = Path(output_root) if output_root else RESULTS_DIR / "paper_experiments" / method / ablation
+    root = base / stamp
+    root.mkdir(parents=True, exist_ok=True)
+    llm = None if method in {"stratus", "aoi"} else TrackedLLM.from_env(provider)
+    retriever = None
+    if method == "ours" and config.use_memory:
+        retriever = SemanticMemoryRetriever.from_settings(
+            dotenv_values(ROOT / ".env"), cache_dir=root / "_rag_cache",
+        )
+    rows = []
+    try:
+        for problem_id in problem_ids:
+            for repeat in range(1, repeats + 1):
+                folder = root / problem_id / f"repeat{repeat}"
+                try:
+                    if method in {"stratus", "aoi"}:
+                        if not external_results:
+                            raise ValueError("external_results is required for STRATUS/AOI")
+                        row = run_external_problem(method, problem_id, folder, Path(external_results), repeat, ablation)
+                    elif method in {"react", "flash"}:
+                        row = await run_text_problem(method, problem_id, folder, llm, max_steps, repeat, ablation)
+                    elif method in {"ours", "vanilla_ma"}:
+                        memory = None
+                        if method == "ours" and config.use_memory:
+                            memory_path = root / "_memory" / f"repeat{repeat}"
+                            if memory_snapshot and not memory_path.exists():
+                                shutil.copytree(memory_snapshot, memory_path)
+                            memory = MemoryStore(memory_path, retriever=retriever)
+                        row = await run_ours_problem(
+                            problem_id, folder, llm, config, memory, classification, repeat, ablation,
+                            method=method,
+                        )
+                    else:
+                        raise ValueError(f"Unknown method: {method}")
+                except Exception as exc:
+                    print(f"{method} {problem_id} repeat{repeat} FAILED: {type(exc).__name__}: {exc}", flush=True)
+                    row = error_result(method, problem_id, repeat, ablation, exc)
+                rows.append(row)
+                dump(folder / "result.json", row)
+                print(
+                    f"{method} {problem_id} repeat{repeat}: success={row.get('success')} "
+                    f"RCA={row.get('rca_succ_stratus')} error={row.get('error')}", flush=True,
+                )
+    finally:
+        if llm:
+            await llm.close()
+        if retriever:
+            retriever.close()
+    metadata = {
+        "method": method, "provider": provider if llm else None, "model": llm.model if llm else None,
+        "ablation": ablation, "config": config.to_dict() if config else None,
+        "classification": classification if method in {"ours", "vanilla_ma"} else None,
+        "memory_snapshot": str(memory_snapshot) if memory_snapshot else None,
+        "memory_retrieval": retriever.metadata() if retriever else None,
+    }
+    return root, write_summary(root, rows, metadata)

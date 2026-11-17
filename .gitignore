@@ -208,4 +208,4 @@ validation_summary.txt
 cleanup.txt
 SESSION_SUMMARY.
 
-paper_experiments/**
+**/__pycache__/
