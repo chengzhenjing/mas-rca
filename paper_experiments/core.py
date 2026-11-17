@@ -26,7 +26,18 @@ FAULT_TYPE_GUIDELINES = """故障类型按根因机制而非表面症状判定�
 - Code Defect：配置正确时仍存在的程序逻辑或实现错误。崩溃堆栈只定位出错位置，不能单独证明硬编码或代码缺陷。
 - Authentication Issue：凭证、认证或授权失败；Network/Storage Issue：网络或存储机制故障。
 - Operation Error：有明确证据表明错误操作或发布行为直接导致事故；Dependency Problem：正常依赖服务自身发生故障。
-未观察到某种证据不等于反证。类型仍不明确时保留竞争候选和决定性缺口，不得因缺少配置入口而推定Code Defect。"""
+未观察到某种证据不等于反证。类型仍不明确时保留竞争候选和决定性缺口，不得因缺少配置入口而推定Code Defect。
+易混类型的判定边界：
+- Authentication Issue 与 Network/Storage Issue：根因是权限、角色或凭证本身被撤销、缺失或配置错误时归Authentication Issue；根因是数据库或存储中的数据状态异常（如记录被删除、数据损坏、存储机制不可用）时归Network/Storage Issue，即使表面症状是认证或登录报错。判据是根因作用于权限配置还是数据状态，而不是报错文本中是否出现认证字样。
+- Dependency Problem 还包括配置引用的目标依赖（节点、服务、存储等）不存在或不可用：此时配置字段本身可以取合法值，问题在于目标缺失，不应仅因存在配置字段而判为Misconfiguration。
+- Operation Error 与 Misconfiguration：合法运维操作被误执行（如缩容至零副本、未保留存储的重部署）归Operation Error；配置字段的值本身写错归Misconfiguration。"""
+
+SYSTEM_LEVEL_GUIDELINES = """系统层级按根因机制所在的架构层判定，而非症状表现层：
+- Hardware：物理硬件或主机硬件资源故障。
+- Operating System：操作系统内核、系统调用或OS级资源限制导致的故障。
+- Virtualization：Kubernetes等编排层的资源对象被直接修改或异常，包括Deployment副本数、Service端口与选择器、调度与节点绑定、PV/PVC等声明式资源的状态；即使症状表现为应用报错或不可用，只要根因是对编排资源对象的直接操纵即归此层。
+- Application：应用自身的代码、配置、数据与权限状态，包括应用配置错误、程序缺陷、应用内认证授权状态和业务数据异常。
+应用层症状（报错、超时、不可用）不能作为层级判据；先定位根因机制落在哪一层，再确定system_level。"""
 
 KUBERNETES_QUERY_GUIDELINES = """只读取证规范：
 - 优先使用kubectl get/describe/logs、Service、Endpoints、Events和资源配置；先用宽格式或JSONPath确认实际Pod、容器与资源名。
@@ -367,6 +378,7 @@ component必须包含namespace/kind/name，kind使用Kubernetes API Kind。
 system_level_scores必须恰好包含 {json.dumps(SYSTEM_LEVELS)} 四个键；fault_type_scores必须恰好包含 {json.dumps(FAULT_TYPES)} 六个键。
 所有分数独立取0到1，不要求总和为1；没有证据的类别给低分，不得遗漏类别或编造证据。
 {FAULT_TYPE_GUIDELINES}
+{SYSTEM_LEVEL_GUIDELINES}
 evidence只能引用本角色成功工具返回的source_id，observation必须逐字摘录连续原文，relation为SUPPORTS或REFUTES。
 gaps只列尚未取得且可能改变最终排序的信息；tool填已注册工具名，args按工具签名顺序填字符串，decision_impact说明如何改变候选排序。
 没有证据或缺口时对应数组为空。只输出：
@@ -380,6 +392,7 @@ gaps只列尚未取得且可能改变最终排序的信息；tool填已注册工
         output_contract = f"""输出一个或多个有证据支持的候选。component必须包含namespace/kind/name，kind使用Kubernetes API Kind。
 system_level只能是 {json.dumps(SYSTEM_LEVELS)}；fault_type只能是 {json.dumps(FAULT_TYPES)}。
 {FAULT_TYPE_GUIDELINES}
+{SYSTEM_LEVEL_GUIDELINES}
 confidence为0到1的原始置信度。evidence只能引用本角色成功工具返回的source_id，observation必须逐字摘录连续原文，relation为SUPPORTS或REFUTES。
 gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名，args按工具签名顺序填字符串，decision_impact说明如何改变候选排序。
 没有证据或缺口时对应数组为空，不要编造。只输出：
@@ -809,7 +822,7 @@ async def assess_workspace(workspace: dict, llm: TrackedLLM, *, tau: float = 1.0
             "你是共享证据工作区评估器。仅根据当前事故的实际观测评估所有候选，不按投票数计分，不新增候选。"
             "evidence是全局去重目录，候选通过证据id引用；目录观测可能按预算精简，不得索要已裁剪原文。"
             "分别考虑SUPPORTS和REFUTES；未观察到证据不构成反证。故障类型遵循以下定义："
-            f"{FAULT_TYPE_GUIDELINES}"
+            f"{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}"
             "逐候选给confidence（0到1）和一句话reason，理由与分数必须一致。只返回JSON："
             '{"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
         )},
@@ -840,7 +853,7 @@ async def calibrate_workspace(
             "你是独立复核与历史校准器。先用当前证据复核候选，再判断历史症状和证据模式是否适用。"
             "workspace.evidence是全局去重目录，workspace.candidates通过证据id引用；目录观测可能按预算精简。"
             "历史根因不能替代本轮证据；无历史时仍独立复核。不得新增候选。对每条历史和候选都恰好输出一次。"
-            f"故障类型遵循以下定义：{FAULT_TYPE_GUIDELINES}"
+            f"故障类型遵循以下定义：{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}"
             "存在未闭合的决定性缺口时不得提高该候选置信度；理由承认无法区分时分数必须体现不确定性。"
             '只返回JSON：{"history":[{"id":"历史id","applicable":false,"reason":"..."}],'
             '"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
@@ -1003,6 +1016,8 @@ async def adjudicate_root_cause(
             "不得简单平均或按多数票决定；直接根因机制优先于下游症状，历史根因不能替代当前证据。"
             "不得新增组件或事实。component必须来自输入；evidence_ids只能包含所选组件候选已经引用的证据ID，"
             "不得复制或改写观测原文，程序会验证ID归属。"
+            "融合评分必须遵循以下标签语义定义，直接按根因机制归类，不沿用专家对标签的直觉理解：\n"
+            f"{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}\n"
             "对全部系统层和故障类型给出0到1的独立融合分数，不要求总和为1；无证据类别保持低分。"
             f"system_level_scores必须恰好包含{json.dumps(SYSTEM_LEVELS)}；"
             f"fault_type_scores必须恰好包含{json.dumps(FAULT_TYPES)}。"
