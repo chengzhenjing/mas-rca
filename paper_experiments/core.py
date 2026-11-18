@@ -30,6 +30,7 @@ FAULT_TYPE_GUIDELINES = """故障类型按根因机制而非表面症状判定�
 易混类型的判定边界：
 - Authentication Issue 与 Network/Storage Issue：根因是权限、角色或凭证本身被撤销、缺失或配置错误时归Authentication Issue；根因是数据库或存储中的数据状态异常（如记录被删除、数据损坏、存储机制不可用）时归Network/Storage Issue，即使表面症状是认证或登录报错。判据是根因作用于权限配置还是数据状态，而不是报错文本中是否出现认证字样。
 - Dependency Problem 还包括配置引用的目标依赖（节点、服务、存储等）不存在或不可用：此时配置字段本身可以取合法值，问题在于目标缺失，不应仅因存在配置字段而判为Misconfiguration。
+- 只要已经观测到配置引用的节点、服务或存储目标不存在或不可用，就直接归为Dependency Problem；无需证明该目标曾经存在、本应预配，或配置字段由人工修改。
 - Operation Error 与 Misconfiguration：合法运维操作被误执行（如缩容至零副本、未保留存储的重部署）归Operation Error；配置字段的值本身写错归Misconfiguration。"""
 
 SYSTEM_LEVEL_GUIDELINES = """系统层级按根因机制所在的架构层判定，而非症状表现层：
