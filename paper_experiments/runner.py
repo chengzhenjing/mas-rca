@@ -150,6 +150,10 @@ async def run_ours_problem(
             llm=llm, tool_calls=sum(item["tool_calls"] for item in outcome["rounds"]),
             rounds=len(outcome["rounds"]),
         )
+        result["native_observability"] = {
+            "backend": orch.action_backend.name,
+            "available_actions": sorted(orch.action_backend.actions),
+        }
         if method == "ours" and memory:
             final_services = _collect_services(
                 orch, problem.namespace, memory, context, datetime.now(timezone.utc).isoformat(),

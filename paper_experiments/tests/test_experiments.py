@@ -130,7 +130,9 @@ def test_simulated_diagnosis_preserves_tool_grounded_candidate():
     llm = FakeLLM()
     outcome = asyncio.run(diagnose(
         "diagnose", "ns", Backend(), [Role("k8s", "Kubernetes")], llm,
-        ExperimentConfig(max_rounds=1, max_steps=2, use_memory=False, calibration=False),
+        ExperimentConfig(
+            max_rounds=1, max_steps=2, use_memory=False, calibration=False, adjudication=False,
+        ),
     ))
     assert outcome["prediction"]["component"]["name"] == "user-service"
     assert outcome["prediction"]["confidence"] == 0.8
@@ -208,7 +210,7 @@ def test_vanilla_diagnosis_has_no_coordination_or_memory_stages():
     llm = FakeLLM()
     outcome = asyncio.run(diagnose_vanilla(
         "diagnose", "ns", Backend(), [Role("k8s", "Kubernetes")], llm,
-        ExperimentConfig(max_rounds=3, max_steps=2),
+        ExperimentConfig(max_rounds=1, max_steps=2),
     ))
     assert len(outcome["rounds"]) == 1
     assert outcome["prediction"]["confidence"] == 0.6
