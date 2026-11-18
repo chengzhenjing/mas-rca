@@ -26,6 +26,11 @@ async def main() -> None:
     target.add_argument("--problem", help="One AIOpsLab analysis problem ID")
     target.add_argument("--problems", help="Comma-separated IDs, or 'all'")
     parser.add_argument("--provider", choices=["qwen", "deepseek"], default="qwen")
+    parser.add_argument(
+        "--reasoning-effort",
+        choices=["low", "medium", "high", "xhigh"],
+        help="Optional provider reasoning effort; omitted by default for baseline compatibility",
+    )
     parser.add_argument("--ablation", choices=list(ABLATIONS), default="full")
     parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"], default="system_layer")
     parser.add_argument("--max-rounds", type=int, default=3)
@@ -47,7 +52,16 @@ async def main() -> None:
         if args.method not in {"ours", "vanilla_ma"} or args.repeats != 1:
             parser.error("--episode-id selects one ours/vanilla_ma run including its planned repeat")
         try:
-            episode = Episode(load_episode(args.plan or DEFAULT_PLAN, args.episode_id))
+            plan = args.plan or DEFAULT_PLAN
+            row = load_episode(plan, args.episode_id)
+            if "faults" in row:
+                from scenario_augmentation.parallel_faults import (
+                    ParallelFaultEpisode, load_episode as load_parallel_episode,
+                )
+
+                episode = ParallelFaultEpisode(load_parallel_episode(plan, args.episode_id))
+            else:
+                episode = Episode(row)
         except (KeyError, ValueError, OSError) as exc:
             parser.error(str(exc))
     elif args.plan or not (args.problem or args.problems):
@@ -81,7 +95,7 @@ async def main() -> None:
         args.method, ids, provider=args.provider, ablation=args.ablation, config=config,
         repeats=args.repeats, max_steps=max_steps, classification=args.classification,
         memory_snapshot=args.memory_snapshot, external_results=args.external_results,
-        output_root=args.output_root, episode=episode,
+        output_root=args.output_root, episode=episode, reasoning_effort=args.reasoning_effort,
     )
     print(
         f"\nDone: {summary['completed']}/{summary['runs']} completed; "

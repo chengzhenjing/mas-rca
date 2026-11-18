@@ -137,6 +137,23 @@ def test_simulated_diagnosis_preserves_tool_grounded_candidate():
     assert outcome["prediction"]["component"]["name"] == "user-service"
     assert outcome["prediction"]["confidence"] == 0.8
     assert outcome["rounds"][0]["tool_calls"] == 1
+    assert "root_causes" not in outcome
+    assert "memory_calibration" not in llm.stages
+
+
+def test_no_history_skips_calibration_llm_call():
+    llm = FakeLLM()
+    outcome = asyncio.run(diagnose(
+        "diagnose", "ns", Backend(), [Role("k8s", "Kubernetes")], llm,
+        ExperimentConfig(
+            max_rounds=1, max_steps=2, use_memory=False, calibration=True, adjudication=False,
+        ),
+    ))
+
+    assert outcome["rounds"][0]["workspace"]["memory_calibration"] == {
+        "method": "disabled",
+        "reason": "no_history",
+    }
     assert "memory_calibration" not in llm.stages
 
 

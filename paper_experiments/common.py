@@ -143,15 +143,24 @@ def dump(path: Path, value) -> None:
 class TrackedLLM:
     """One AsyncOpenAI wrapper shared by every method; all calls are recorded."""
 
-    def __init__(self, provider: str, model: str, client: AsyncOpenAI, *, owns_client: bool = True):
+    def __init__(
+        self,
+        provider: str,
+        model: str,
+        client: AsyncOpenAI,
+        *,
+        owns_client: bool = True,
+        reasoning_effort: str | None = None,
+    ):
         self.provider = provider
         self.model = model
         self.client = client
         self.owns_client = owns_client
+        self.reasoning_effort = reasoning_effort
         self.calls: list[dict] = []
 
     @classmethod
-    def from_env(cls, provider: str) -> "TrackedLLM":
+    def from_env(cls, provider: str, reasoning_effort: str | None = None) -> "TrackedLLM":
         settings = dotenv_values(ROOT / ".env")
         prefix = provider.upper()
         missing = [f"{prefix}_{key}" for key in ("API_KEY", "BASE_URL", "MODEL") if not settings.get(f"{prefix}_{key}")]
@@ -162,7 +171,12 @@ class TrackedLLM:
             base_url=settings[f"{prefix}_BASE_URL"],
             max_retries=1,
         )
-        return cls(provider, settings[f"{prefix}_MODEL"], client)
+        return cls(
+            provider,
+            settings[f"{prefix}_MODEL"],
+            client,
+            reasoning_effort=reasoning_effort,
+        )
 
     async def complete(
         self,
@@ -181,6 +195,8 @@ class TrackedLLM:
             "max_tokens": max_tokens,
             "timeout": 180,
         }
+        if self.reasoning_effort:
+            request["reasoning_effort"] = self.reasoning_effort
         if tools:
             request.update(tools=tools, tool_choice="auto")
         if json_mode:

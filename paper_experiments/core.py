@@ -1098,8 +1098,16 @@ async def diagnose(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
     config: ExperimentConfig, memory: MemoryStore | None = None,
     *, context: dict | None = None, services: dict | None = None,
+    root_cause_count: int = 1,
 ) -> dict:
-    """Run one incident and return its frozen top-1 plus compact audit rounds."""
+    """单故障保持冻结 top-1；仅显式双故障场景返回两个不同组件的根因。"""
+    if root_cause_count not in {1, 2}:
+        raise ValueError("root_cause_count 当前只支持 1 或 2")
+    if root_cause_count == 2:
+        task += (
+            "\n\n本场景已知恰好包含两个并行独立故障。请分别取证，最终保留两个指向不同组件的根因；"
+            "内部可以保留多个候选，但不得把两个故障合并成一个，也不得用下游症状替代直接根因。"
+        )
     memory = memory if config.use_memory else None
     context = context or {"namespace": namespace, "symptom": task}
     services = services or {}
@@ -1124,10 +1132,13 @@ async def diagnose(
         history = memory.retrieve(
             context=context, services=services, before=now, observations=observations(workspace),
         ) if memory else []
-        if config.calibration:
+        if config.calibration and history:
             await calibrate_workspace(workspace, history, llm, tau=config.tau)
         else:
-            workspace["memory_calibration"] = {"method": "disabled"}
+            workspace["memory_calibration"] = {
+                "method": "disabled",
+                "reason": "no_history" if config.calibration else "calibration_disabled",
+            }
         decision, next_team, next_gap = await stop_or_adjust(
             workspace, team, roles, round_num, llm, config, previous_top, low_gain_streak,
         )
@@ -1153,7 +1164,26 @@ async def diagnose(
     final = rounds[-1]["workspace"]
     prediction = ranked(final)[0]
     adjudication = {"method": "disabled"}
-    if config.adjudication:
+    if root_cause_count == 2:
+        from .multi_root import adjudicate_root_causes, workspace_root_causes
+
+        root_causes = None
+        if config.adjudication:
+            try:
+                root_causes, adjudication = await adjudicate_root_causes(
+                    final, rounds[-1]["category_scores"], history, llm,
+                )
+            except Exception as exc:
+                adjudication = {
+                    "method": "workspace_fallback",
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+        else:
+            adjudication = {"method": "workspace_top2", "reason": "adjudication_disabled"}
+        if root_causes is None:
+            root_causes = workspace_root_causes(final)
+        prediction = root_causes[0]  # 仅用于兼容既有轨迹字段，正式输出使用 root_causes。
+    elif config.adjudication:
         try:
             prediction, adjudication = await adjudicate_root_cause(
                 final, rounds[-1]["category_scores"], history, llm,
@@ -1163,10 +1193,13 @@ async def diagnose(
                 "method": "workspace_fallback",
                 "error": f"{type(exc).__name__}: {exc}",
             }
-    return {
+    result = {
         "prediction": prediction, "workspace": final, "rounds": rounds,
         "team_selection": selection, "adjudication": adjudication,
     }
+    if root_cause_count == 2:
+        result["root_causes"] = root_causes
+    return result
 
 
 def aggregate_vanilla(workspace: dict) -> None:

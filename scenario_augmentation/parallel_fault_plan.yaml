@@ -1,0 +1,180 @@
+schema_version: 1.0.0
+mode: parallel_independent
+experiment:
+  name: aiopslab_parallel_independent_faults
+  seed: 20261117
+  description: >-
+    在原有 136 个单故障 OFAT episode 之外增加 6 个双故障场景。
+    两个故障在同一诊断窗口内同时有效，共享一次应用部署和一次原生基线负载。
+fixed_environment:
+  deployment: kind
+  cluster_profile: control_plane_plus_worker
+  topology: native
+  application_version: native
+  observability: aiops_native
+execution:
+  command_template: >-
+    venv/bin/python -m scenario_augmentation.parallel_faults
+    --plan scenario_augmentation/parallel_fault_plan.yaml
+    --episode-id {episode_id} --output-root {output_root}
+  notes: >-
+    注入调用顺序执行以避免资源写冲突；并行指故障有效窗口重叠。
+    当前入口验证故障生效、基线负载、逐项恢复和清理，不调用 LLM。
+    单故障原生 Analysis 评分不用于双故障标签。
+
+episodes:
+  - episode_id: parallel_social_node_user__port_text--r001
+    repeat: 1
+    primary_problem_id: assign_to_non_existent_node_social_net-analysis-1
+    workload:
+      name: baseline
+      implementation: native
+      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
+    single_fault_controls:
+      - assign_nonexistent_node_user--baseline--r001
+      - target_port_text--baseline--r001
+    faults:
+      - fault_id: node_user
+        case_id: assign_nonexistent_node_user
+        problem_id: assign_to_non_existent_node_social_net-analysis-1
+        namespace: test-social-network
+        component: {kind: Deployment, name: user-service}
+        system_level: Virtualization
+        fault_type: Dependency Problem
+      - fault_id: port_text
+        case_id: target_port_text
+        problem_id: k8s_target_port-misconfig-analysis-2
+        namespace: test-social-network
+        component: {kind: Deployment, name: text-service}
+        system_level: Virtualization
+        fault_type: Misconfiguration
+
+  - episode_id: parallel_social_port_text__scale_user--r001
+    repeat: 1
+    primary_problem_id: k8s_target_port-misconfig-analysis-2
+    workload:
+      name: baseline
+      implementation: native
+      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
+    single_fault_controls:
+      - target_port_text--baseline--r001
+      - scale_pod_zero_user--baseline--r001
+    faults:
+      - fault_id: port_text
+        case_id: target_port_text
+        problem_id: k8s_target_port-misconfig-analysis-2
+        namespace: test-social-network
+        component: {kind: Deployment, name: text-service}
+        system_level: Virtualization
+        fault_type: Misconfiguration
+      - fault_id: scale_user
+        case_id: scale_pod_zero_user
+        problem_id: scale_pod_zero_social_net-analysis-1
+        namespace: test-social-network
+        component: {kind: Deployment, name: user-service}
+        system_level: Virtualization
+        fault_type: Operation Error
+
+  - episode_id: parallel_social_port_post_storage__scale_user--r001
+    repeat: 1
+    primary_problem_id: k8s_target_port-misconfig-analysis-3
+    workload:
+      name: baseline
+      implementation: native
+      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
+    single_fault_controls:
+      - target_port_post_storage--baseline--r001
+      - scale_pod_zero_user--baseline--r001
+    faults:
+      - fault_id: port_post_storage
+        case_id: target_port_post_storage
+        problem_id: k8s_target_port-misconfig-analysis-3
+        namespace: test-social-network
+        component: {kind: Deployment, name: post-storage-service}
+        system_level: Virtualization
+        fault_type: Misconfiguration
+      - fault_id: scale_user
+        case_id: scale_pod_zero_user
+        problem_id: scale_pod_zero_social_net-analysis-1
+        namespace: test-social-network
+        component: {kind: Deployment, name: user-service}
+        system_level: Virtualization
+        fault_type: Operation Error
+
+  - episode_id: parallel_hotel_misconfig_geo__revoke_rate--r001
+    repeat: 1
+    primary_problem_id: misconfig_app_hotel_res-analysis-1
+    workload:
+      name: baseline
+      implementation: native
+      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
+    single_fault_controls:
+      - misconfig_app_geo--baseline--r001
+      - revoke_auth_mongodb_rate--baseline--r001
+    faults:
+      - fault_id: misconfig_geo
+        case_id: misconfig_app_geo
+        problem_id: misconfig_app_hotel_res-analysis-1
+        namespace: test-hotel-reservation
+        component: {kind: Deployment, name: geo}
+        system_level: Application
+        fault_type: Misconfiguration
+      - fault_id: revoke_rate
+        case_id: revoke_auth_mongodb_rate
+        problem_id: revoke_auth_mongodb-analysis-2
+        namespace: test-hotel-reservation
+        component: {kind: Deployment, name: mongodb-rate}
+        system_level: Application
+        fault_type: Authentication Issue
+
+  - episode_id: parallel_hotel_revoke_geo__revoke_rate--r001
+    repeat: 1
+    primary_problem_id: revoke_auth_mongodb-analysis-1
+    workload:
+      name: baseline
+      implementation: native
+      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
+    single_fault_controls:
+      - revoke_auth_mongodb_geo--baseline--r001
+      - revoke_auth_mongodb_rate--baseline--r001
+    faults:
+      - fault_id: revoke_geo
+        case_id: revoke_auth_mongodb_geo
+        problem_id: revoke_auth_mongodb-analysis-1
+        namespace: test-hotel-reservation
+        component: {kind: Deployment, name: mongodb-geo}
+        system_level: Application
+        fault_type: Authentication Issue
+      - fault_id: revoke_rate
+        case_id: revoke_auth_mongodb_rate
+        problem_id: revoke_auth_mongodb-analysis-2
+        namespace: test-hotel-reservation
+        component: {kind: Deployment, name: mongodb-rate}
+        system_level: Application
+        fault_type: Authentication Issue
+
+  - episode_id: parallel_hotel_misconfig_geo__unregistered_rate--r001
+    repeat: 1
+    primary_problem_id: misconfig_app_hotel_res-analysis-1
+    workload:
+      name: baseline
+      implementation: native
+      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
+    single_fault_controls:
+      - misconfig_app_geo--baseline--r001
+      - user_unregistered_mongodb_rate--baseline--r001
+    faults:
+      - fault_id: misconfig_geo
+        case_id: misconfig_app_geo
+        problem_id: misconfig_app_hotel_res-analysis-1
+        namespace: test-hotel-reservation
+        component: {kind: Deployment, name: geo}
+        system_level: Application
+        fault_type: Misconfiguration
+      - fault_id: unregistered_rate
+        case_id: user_unregistered_mongodb_rate
+        problem_id: user_unregistered_mongodb-analysis-2
+        namespace: test-hotel-reservation
+        component: {kind: Deployment, name: mongodb-rate}
+        system_level: Application
+        fault_type: Network/Storage Issue

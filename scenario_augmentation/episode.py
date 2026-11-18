@@ -16,6 +16,7 @@ class Episode:
     def __init__(self, row):
         self.row = row
         self.base_id = row["native_problem_id"]
+        self.pair_id = row["pair_id"]
         if (
             not re.fullmatch(r"[A-Za-z0-9_-]+", row["episode_id"])
             or type(row["repeat"]) is not int

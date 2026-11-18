@@ -25,7 +25,9 @@ from .core import MemoryStore, diagnose, diagnose_vanilla
 
 RESULT_FIELDS = [
     "method", "condition", "problem_id", "episode_id", "pair_id", "base_problem_id", "repeat", "success", "system_level_correct",
-    "fault_type_correct", "component_correct", "pair_at_1", "rca_succ_stratus", "TTA",
+    "fault_type_correct", "component_correct", "pair_at_1", "rca_succ_stratus",
+    "root_cause_precision", "root_cause_recall", "root_cause_f1", "root_cause_exact_set",
+    "component_set_precision", "component_set_recall", "component_set_f1", "component_exact_set", "TTA",
     "rounds", "tool_calls", "llm_calls", "in_tokens", "out_tokens", "reasoning_tokens", "error",
 ]
 
@@ -63,6 +65,7 @@ def make_result(
         **native,
         "method": method, "problem_id": problem_id, "repeat": repeat, "condition": condition,
         "provider": llm.provider if llm else None, "model": llm.model if llm else None,
+        "reasoning_effort": llm.reasoning_effort if llm else None,
         "config": config.to_dict() if config else None,
         "prediction": prediction, "ground_truth": truth,
         "success": bool(native.get("success", level_correct and fault_correct)),
@@ -128,6 +131,7 @@ async def run_ours_problem(
         problem = orch.session.problem
         roles = load_roles(classification)
         orch.session.start()
+        root_cause_count = getattr(episode, "root_cause_count", 1)
         if method == "vanilla_ma":
             outcome = await diagnose_vanilla(task, problem.namespace, orch.action_backend, roles, llm, config)
         else:
@@ -140,23 +144,60 @@ async def run_ours_problem(
             services = _collect_services(orch, problem.namespace, memory, context, started_at)
             outcome = await diagnose(
                 task, problem.namespace, orch.action_backend, roles, llm, config, memory,
-                context=context, services=services,
+                context=context, services=services, root_cause_count=root_cause_count,
             )
-        top = outcome["prediction"]
-        submission = {"system_level": top["system_level"], "fault_type": top["fault_type"]}
-        orch.action_backend.perform("submit", submission)
-        orch.session.set_solution(submission)
-        orch.session.end()
-        native = dict(problem.eval(submission, [], orch.session.get_duration()))
-        result = make_result(
-            method, problem_id, repeat, condition, native, prediction=top, config=config,
-            llm=llm, tool_calls=sum(item["tool_calls"] for item in outcome["rounds"]),
-            rounds=len(outcome["rounds"]),
-            truth_override=episode.ground_truth if episode else None,
-        )
+        if root_cause_count == 2:
+            from .multi_root import evaluate_root_causes, workspace_root_causes
+
+            root_causes = outcome.get("root_causes") or workspace_root_causes(outcome["workspace"])
+            outcome["root_causes"] = root_causes
+            submission = {
+                "root_causes": [
+                    {
+                        "component": root["component"],
+                        "system_level": root["system_level"],
+                        "fault_type": root["fault_type"],
+                    }
+                    for root in root_causes
+                ]
+            }
+            orch.session.end()
+            orch.session.set_solution(submission)
+            metrics = evaluate_root_causes(
+                submission["root_causes"], episode.ground_truth["root_causes"],
+            )
+            result = {
+                "method": method, "problem_id": problem_id, "repeat": repeat, "condition": condition,
+                "provider": llm.provider, "model": llm.model,
+                "config": config.to_dict(), "prediction": submission,
+                "ground_truth": episode.ground_truth,
+                "success": metrics["root_cause_exact_set"],
+                "system_level_correct": all(item["system_level_correct"] for item in metrics["per_root_cause"]),
+                "fault_type_correct": all(item["fault_type_correct"] for item in metrics["per_root_cause"]),
+                "component_correct": metrics["component_exact_set"],
+                "pair_at_1": None, "rca_succ_stratus": None,
+                "TTA": orch.session.get_duration(), "rounds": len(outcome["rounds"]),
+                "tool_calls": sum(item["tool_calls"] for item in outcome["rounds"]),
+                **llm.totals(), **metrics,
+                "evaluation_scope": "parallel_independent_dual_root_cause",
+                "error": None,
+            }
+        else:
+            top = outcome["prediction"]
+            submission = {"system_level": top["system_level"], "fault_type": top["fault_type"]}
+            orch.action_backend.perform("submit", submission)
+            orch.session.set_solution(submission)
+            orch.session.end()
+            native = dict(problem.eval(submission, [], orch.session.get_duration()))
+            result = make_result(
+                method, problem_id, repeat, condition, native, prediction=top, config=config,
+                llm=llm, tool_calls=sum(item["tool_calls"] for item in outcome["rounds"]),
+                rounds=len(outcome["rounds"]),
+                truth_override=episode.ground_truth if episode else None,
+            )
         if episode:
             episode.finish()
-            result.update(episode_id=episode.row["episode_id"], pair_id=episode.row["pair_id"],
+            result.update(episode_id=episode.row["episode_id"], pair_id=episode.pair_id,
                           base_problem_id=episode.base_id, augmentation=episode.report)
         result["native_observability"] = {
             "backend": orch.action_backend.name,
@@ -174,11 +215,14 @@ async def run_ours_problem(
         orch.session.set_results(result)
         orch.session.to_json()
         dump(folder / "result.json", result)
-        dump(folder / "trace.json", {
+        trace = {
             "team_selection": outcome["team_selection"], "rounds": outcome["rounds"],
             "adjudication": outcome.get("adjudication"),
             "llm_calls": llm.calls[call_offset:],
-        })
+        }
+        if root_cause_count == 2:
+            trace["root_causes"] = outcome["root_causes"]
+        dump(folder / "trace.json", trace)
         return result
     except Exception as exc:
         dump(folder / "trace.json", {"error": f"{type(exc).__name__}: {exc}", "llm_calls": llm.calls[call_offset:]})
@@ -265,6 +309,12 @@ def write_summary(root: Path, rows: list[dict], metadata: dict) -> dict:
         **metadata, "runs": len(rows), "completed": len(done), "errors": len(rows) - len(done),
         "success_rate": mean("success"), "rca_succ_stratus_mean": mean("rca_succ_stratus"),
         "pair_at_1_mean": mean("pair_at_1"), "component_accuracy": mean("component_correct"),
+        "root_cause_precision_mean": mean("root_cause_precision"),
+        "root_cause_recall_mean": mean("root_cause_recall"),
+        "root_cause_f1_mean": mean("root_cause_f1"),
+        "root_cause_exact_set_rate": mean("root_cause_exact_set"),
+        "component_set_f1_mean": mean("component_set_f1"),
+        "component_exact_set_rate": mean("component_exact_set"),
         "avg_TTA": mean("TTA"), "avg_rounds": mean("rounds"), "avg_tool_calls": mean("tool_calls"),
         "total_in_tokens": sum(row.get("in_tokens") or 0 for row in done),
         "total_out_tokens": sum(row.get("out_tokens") or 0 for row in done),
@@ -283,6 +333,7 @@ async def run_batch(
     config: ExperimentConfig | None = None, repeats: int = 1, max_steps: int = 20,
     classification: str = "system_layer", memory_snapshot: str | Path | None = None,
     external_results: str | Path | None = None, output_root: str | Path | None = None, episode=None,
+    reasoning_effort: str | None = None,
 ) -> tuple[Path, dict]:
     if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in {"ours", "vanilla_ma"}):
         raise ValueError("One episode requires one matching ours/vanilla_ma run")
@@ -302,7 +353,11 @@ async def run_batch(
     base = Path(output_root) if output_root else RESULTS_DIR / "paper_experiments" / method / ablation
     root = (base / episode.row["episode_id"] / stamp) if episode else base / stamp
     root.mkdir(parents=True, exist_ok=True)
-    llm = None if method in {"stratus", "aoi"} else TrackedLLM.from_env(provider)
+    llm = (
+        None
+        if method in {"stratus", "aoi"}
+        else TrackedLLM.from_env(provider, reasoning_effort=reasoning_effort)
+    )
     retriever = None
     if method == "ours" and config.use_memory:
         retriever = SemanticMemoryRetriever.from_settings(
@@ -337,7 +392,7 @@ async def run_batch(
                     print(f"{method} {problem_id} repeat{repeat} FAILED: {type(exc).__name__}: {exc}", flush=True)
                     row = error_result(method, problem_id, repeat, ablation, exc)
                 if episode:
-                    row.update(episode_id=episode.row["episode_id"], pair_id=episode.row["pair_id"], base_problem_id=episode.base_id)
+                    row.update(episode_id=episode.row["episode_id"], pair_id=episode.pair_id, base_problem_id=episode.base_id)
                 rows.append(row)
                 dump(folder / "result.json", row)
                 print(
@@ -351,6 +406,7 @@ async def run_batch(
             retriever.close()
     metadata = {
         "method": method, "provider": provider if llm else None, "model": llm.model if llm else None,
+        "reasoning_effort": llm.reasoning_effort if llm else None,
         "ablation": ablation, "config": config.to_dict() if config else None,
         "classification": classification if method in {"ours", "vanilla_ma"} else None,
         "memory_snapshot": str(memory_snapshot) if memory_snapshot else None,
