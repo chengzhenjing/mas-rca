@@ -152,6 +152,23 @@ def test_delta_stops_after_two_low_gain_rounds_with_same_top1():
     assert decision["low_gain_streak"] == 2
 
 
+def test_episode_truth_override_scores_stable_fault_deployment():
+    prediction = candidate("user-service-single-replica")
+    truth = {
+        "component": {"namespace": "ns", "kind": "Deployment", "name": "user-service-single-replica"},
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error",
+    }
+    result = make_result(
+        "ours", "scale_pod_zero_social_net-analysis-1", 1, "no_memory", {},
+        prediction=prediction, config=None, llm=None, tool_calls=0, rounds=1,
+        truth_override=truth,
+    )
+    assert result["ground_truth"] == truth
+    assert result["component_correct"] is True
+    assert result["pair_at_1"] is True
+
+
 def test_external_baselines_are_scored_with_the_same_labels(tmp_path):
     problem_id = "scale_pod_zero_social_net-analysis-1"
     raw = {

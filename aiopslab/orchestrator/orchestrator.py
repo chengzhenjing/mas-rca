@@ -34,7 +34,7 @@ class Orchestrator:
         self.use_wandb = os.getenv("USE_WANDB", "false").lower() == "true"
         self.results_dir = results_dir
 
-    def init_problem(self, problem_id: str):
+    def init_problem(self, problem_id: str, *, start_scenario=None):
         """Initialize a problem instance for the agent to solve.
 
         Args:
@@ -77,18 +77,21 @@ class Orchestrator:
         prob.app.delete()
         prob.app.deploy()
 
-        # make sure is_fault_injected is correct to apply appropriate
-        # function with atexit to recover fault
-        with CriticalSection():
-            # inject fault
-            prob.inject_fault()
-            atexit.register(exit_cleanup_fault, prob=prob)
-
-        # Check if start_workload is async or sync
-        if inspect.iscoroutinefunction(prob.start_workload):
-            asyncio.create_task(prob.start_workload())
+        if start_scenario is not None:
+            start_scenario(prob)
         else:
-            prob.start_workload()
+            # make sure is_fault_injected is correct to apply appropriate
+            # function with atexit to recover fault
+            with CriticalSection():
+                # inject fault
+                prob.inject_fault()
+                atexit.register(exit_cleanup_fault, prob=prob)
+
+            # Check if start_workload is async or sync
+            if inspect.iscoroutinefunction(prob.start_workload):
+                asyncio.create_task(prob.start_workload())
+            else:
+                prob.start_workload()
 
         task_desc = prob.get_task_description()
         instructions = prob.get_instructions()

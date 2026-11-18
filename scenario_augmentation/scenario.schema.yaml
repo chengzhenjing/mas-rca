@@ -1,0 +1,190 @@
+"$schema": https://json-schema.org/draft/2020-12/schema
+"$id": https://example.local/aiopslab/scenario.schema.yaml
+title: AIOpsLab 精简场景增强实验矩阵
+description: >-
+  描述 13 个 analysis 基础案例的实验矩阵。每个案例包含基线、故障目标、
+  工作负载和故障时序变体；所有案例共享固定运行环境与观测配置。
+type: object
+additionalProperties: false
+required: [schema_version, experiment, fixed_environment, defaults, axes, cases, controls]
+properties:
+  schema_version:
+    type: string
+    const: 2.0.0
+  experiment:
+    type: object
+    additionalProperties: false
+    required: [name, seed, task, dataset_role, split_policy]
+    properties:
+      name: {type: string, minLength: 1}
+      seed: {type: integer, minimum: 0}
+      task: {type: string, enum: [analysis]}
+      dataset_role: {type: string, enum: [train, validation, test, mixed]}
+      split_policy: {type: string, enum: [base_episode]}
+      description: {type: string}
+  fixed_environment:
+    "$ref": "#/$defs/fixedEnvironment"
+  defaults:
+    type: object
+    additionalProperties: false
+    required: [repeats, runner, matrix]
+    properties:
+      repeats: {type: integer, minimum: 1, maximum: 100}
+      runner:
+        type: object
+        additionalProperties: false
+        required: [cwd, command_template, max_rounds, provider, classification]
+        properties:
+          cwd: {type: string, minLength: 1}
+          command_template:
+            type: string
+            minLength: 1
+            description: 仅用于 native_ready episode；支持 {problem_id} 和 {max_rounds}。
+          max_rounds: {type: integer, minimum: 1, maximum: 20}
+          provider: {type: string, minLength: 1}
+          classification: {type: string, minLength: 1}
+      matrix:
+        "$ref": "#/$defs/matrixSelection"
+  axes:
+    type: object
+    additionalProperties: false
+    required: [target, workload, timing]
+    properties:
+      target: {"$ref": "#/$defs/profileMap"}
+      workload: {"$ref": "#/$defs/profileMap"}
+      timing: {"$ref": "#/$defs/profileMap"}
+  cases:
+    type: array
+    minItems: 13
+    maxItems: 13
+    items: {"$ref": "#/$defs/case"}
+  controls:
+    type: object
+    additionalProperties: false
+    required:
+      - generation_mode
+      - paired_episodes
+      - target_total_range
+      - require_ground_truth
+      - verify_fault_active
+      - verify_service_ready
+      - verify_recovery
+      - allow_multi_fault
+      - noops
+      - hard_negatives
+    properties:
+      generation_mode: {type: string, const: paired_ofat}
+      paired_episodes: {const: true}
+      target_total_range:
+        type: array
+        minItems: 2
+        maxItems: 2
+        items: {type: integer, minimum: 1}
+      require_ground_truth: {type: boolean}
+      verify_fault_active: {type: boolean}
+      verify_service_ready: {type: boolean}
+      verify_recovery: {type: boolean}
+      allow_multi_fault: {type: boolean}
+      noops: {const: []}
+      hard_negatives: {const: []}
+
+"$defs":
+  fixedEnvironment:
+    type: object
+    additionalProperties: false
+    required: [deployment, cluster_profile, topology, application_version, observability]
+    properties:
+      deployment: {type: string, const: kind}
+      cluster_profile: {type: string, minLength: 1}
+      topology: {type: string, const: native}
+      application_version: {type: string, const: native}
+      observability:
+        type: object
+        additionalProperties: false
+        required: [interface, native_actions, availability, scope_to_namespace, filter_from_episode_start]
+        properties:
+          interface: {type: string, const: aiops_native}
+          native_actions:
+            type: array
+            uniqueItems: true
+            items:
+              type: string
+              enum: [get_logs, get_metrics, read_metrics, get_traces, read_traces, exec_shell]
+          availability:
+            type: string
+            const: per_problem_initialization
+            description: 以任务初始化实际返回的 API 为准，不假设所有任务暴露完全相同的接口。
+          scope_to_namespace: {type: boolean, const: true}
+          filter_from_episode_start: {type: boolean, const: true}
+
+  profileMap:
+    type: object
+    minProperties: 1
+    additionalProperties: {"$ref": "#/$defs/profile"}
+
+  profile:
+    type: object
+    additionalProperties: false
+    required: [implementation, parameters]
+    properties:
+      description: {type: string}
+      implementation: {type: string, enum: [native, adapter_required]}
+      adapter: {type: string}
+      parameters:
+        type: object
+        description: 保留适配器参数；生成器不臆造底层支持关系。
+
+  matrixSelection:
+    type: object
+    additionalProperties: false
+    required: [target, workload, timing]
+    properties:
+      target: {"$ref": "#/$defs/nameList"}
+      workload: {"$ref": "#/$defs/nameList"}
+      timing: {"$ref": "#/$defs/nameList"}
+
+  nameList:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items: {type: string, minLength: 1}
+
+  groundTruth:
+    type: object
+    additionalProperties: false
+    required: [namespace, application, component, system_level, fault_type]
+    properties:
+      namespace: {type: string, minLength: 1}
+      application: {type: string, minLength: 1}
+      component:
+        type: [object, "null"]
+        additionalProperties: false
+        required: [kind, name]
+        properties:
+          kind: {type: string, const: Deployment}
+          name: {type: string, minLength: 1}
+      system_level: {type: string, minLength: 1}
+      fault_type: {type: string, minLength: 1}
+
+  case:
+    type: object
+    additionalProperties: false
+    required: [case_id, native_problem_id, ground_truth, matrix_overrides]
+    properties:
+      case_id: {type: string, pattern: '^[a-z0-9][a-z0-9_-]*$'}
+      native_problem_id: {type: string, minLength: 1}
+      split_group:
+        type: string
+        minLength: 1
+        description: 同源目标变体使用相同值，缺省为 native_problem_id。
+      ground_truth: {"$ref": "#/$defs/groundTruth"}
+      matrix_overrides:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled: {type: boolean}
+          repeats: {type: integer, minimum: 1, maximum: 100}
+          target: {"$ref": "#/$defs/nameList"}
+          workload: {"$ref": "#/$defs/nameList"}
+          timing: {"$ref": "#/$defs/nameList"}
+          notes: {type: string}

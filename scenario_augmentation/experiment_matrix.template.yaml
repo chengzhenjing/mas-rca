@@ -1,0 +1,262 @@
+schema_version: 2.0.0
+
+experiment:
+  name: aiopslab_13_case_augmentation_compact
+  seed: 20261117
+  task: analysis
+  dataset_role: test
+  split_policy: base_episode
+  description: >-
+    每个案例仅保留当前可执行的基线、故障目标、工作负载和故障时序变体。
+    默认 paired OFAT 每轮 68 个故障场景，重复 2 次，共 136 个；不含 Noop。
+
+fixed_environment:
+  deployment: kind
+  cluster_profile: control_plane_plus_worker
+  topology: native
+  application_version: native
+  observability:
+    interface: aiops_native
+    native_actions: [get_logs, get_metrics, read_metrics, get_traces, read_traces, exec_shell]
+    availability: per_problem_initialization
+    scope_to_namespace: true
+    filter_from_episode_start: true
+
+defaults:
+  repeats: 2
+  runner:
+    cwd: .
+    command_template: >-
+      python -m paper_experiments.run --method ours --problem {problem_id}
+      --max-rounds {max_rounds} --provider qwen --classification system_layer
+      --ablation no_memory
+    max_rounds: 5
+    provider: qwen
+    classification: system_layer
+  matrix:
+    target: [native]
+    workload: [baseline, steady_high, burst]
+    timing: [native, delayed, transient]
+
+axes:
+  target:
+    native:
+      implementation: native
+      parameters: {selection: native_problem}
+    single_replica:
+      implementation: adapter_required
+      adapter: target_topology_adapter
+      parameters:
+        selection: native_target
+        replica_scope: single
+        compatibility_check: true
+    alternate_service:
+      implementation: adapter_required
+      adapter: target_topology_adapter
+      parameters:
+        selection: topology_equivalent_service
+        compatibility_check: true
+
+  workload:
+    baseline:
+      implementation: native
+      description: 沿用各任务 wrk 配置；rate 是名义生成参数，不代表实际吞吐量。
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    steady_high:
+      implementation: adapter_required
+      adapter: workload_adapter
+      parameters:
+        generator: wrk
+        rate: 20
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: 60
+        warmup_s: 15
+    burst:
+      implementation: adapter_required
+      adapter: workload_adapter
+      parameters:
+        generator: wrk
+        background_rate: 10
+        peak_rate: 30
+        ramp_up_s: 5
+        hold_s: 10
+        ramp_down_s: 5
+        duration_s: 90
+        warmup_s: 15
+
+  timing:
+    native:
+      implementation: native
+      parameters: {activation: native, duration_s: native}
+    delayed:
+      implementation: adapter_required
+      adapter: fault_timing_adapter
+      parameters: {start_delay_s: 30, duration_s: native}
+    transient:
+      implementation: adapter_required
+      adapter: fault_timing_adapter
+      parameters: {start_delay_s: 30, duration_s: 20, recovery_check: true}
+
+cases:
+  - case_id: assign_nonexistent_node_user
+    native_problem_id: assign_to_non_existent_node_social_net-analysis-1
+    ground_truth:
+      namespace: test-social-network
+      application: Social Network
+      component: {kind: Deployment, name: user-service}
+      system_level: Virtualization
+      fault_type: Dependency Problem
+    matrix_overrides:
+      target: [native, single_replica]
+
+  - case_id: auth_miss_url_shorten_mongodb
+    native_problem_id: auth_miss_mongodb-analysis-1
+    ground_truth:
+      namespace: test-social-network
+      application: Social Network
+      component: {kind: Deployment, name: url-shorten-mongodb}
+      system_level: Application
+      fault_type: Misconfiguration
+    matrix_overrides: {}
+
+  - case_id: target_port_user
+    native_problem_id: k8s_target_port-misconfig-analysis-1
+    split_group: social_target_port_misconfig
+    ground_truth:
+      namespace: test-social-network
+      application: Social Network
+      component: {kind: Deployment, name: user-service}
+      system_level: Virtualization
+      fault_type: Misconfiguration
+    matrix_overrides:
+      notes: 三个原生 analysis 任务已覆盖不同服务，暂不单列未实现的副本目标变体。
+
+  - case_id: target_port_text
+    native_problem_id: k8s_target_port-misconfig-analysis-2
+    split_group: social_target_port_misconfig
+    ground_truth:
+      namespace: test-social-network
+      application: Social Network
+      component: {kind: Deployment, name: text-service}
+      system_level: Virtualization
+      fault_type: Misconfiguration
+    matrix_overrides: {}
+
+  - case_id: target_port_post_storage
+    native_problem_id: k8s_target_port-misconfig-analysis-3
+    split_group: social_target_port_misconfig
+    ground_truth:
+      namespace: test-social-network
+      application: Social Network
+      component: {kind: Deployment, name: post-storage-service}
+      system_level: Virtualization
+      fault_type: Misconfiguration
+    matrix_overrides: {}
+
+  - case_id: misconfig_app_geo
+    native_problem_id: misconfig_app_hotel_res-analysis-1
+    ground_truth:
+      namespace: test-hotel-reservation
+      application: Hotel Reservation
+      component: {kind: Deployment, name: geo}
+      system_level: Application
+      fault_type: Misconfiguration
+    matrix_overrides: {}
+
+  - case_id: redeploy_without_pv
+    native_problem_id: redeploy_without_PV-analysis-1
+    ground_truth:
+      namespace: test-hotel-reservation
+      application: Hotel Reservation
+      component: null
+      system_level: Virtualization
+      fault_type: Operation Error
+    matrix_overrides:
+      timing: [native, delayed]
+      notes: 保持 namespace 级标签；不强行指派单一故障组件，也不设置瞬态恢复变体。
+
+  - case_id: revoke_auth_mongodb_geo
+    native_problem_id: revoke_auth_mongodb-analysis-1
+    ground_truth:
+      namespace: test-hotel-reservation
+      application: Hotel Reservation
+      component: {kind: Deployment, name: mongodb-geo}
+      system_level: Application
+      fault_type: Authentication Issue
+    matrix_overrides:
+      target: [native, alternate_service]
+
+  - case_id: revoke_auth_mongodb_rate
+    native_problem_id: revoke_auth_mongodb-analysis-2
+    ground_truth:
+      namespace: test-hotel-reservation
+      application: Hotel Reservation
+      component: {kind: Deployment, name: mongodb-rate}
+      system_level: Application
+      fault_type: Authentication Issue
+    matrix_overrides:
+      target: [native, alternate_service]
+
+  - case_id: scale_pod_zero_user
+    native_problem_id: scale_pod_zero_social_net-analysis-1
+    ground_truth:
+      namespace: test-social-network
+      application: Social Network
+      component: {kind: Deployment, name: user-service}
+      system_level: Virtualization
+      fault_type: Operation Error
+    matrix_overrides: {}
+
+  - case_id: user_unregistered_mongodb_geo
+    native_problem_id: user_unregistered_mongodb-analysis-1
+    ground_truth:
+      namespace: test-hotel-reservation
+      application: Hotel Reservation
+      component: {kind: Deployment, name: mongodb-geo}
+      system_level: Application
+      fault_type: Network/Storage Issue
+    matrix_overrides:
+      target: [native, alternate_service]
+
+  - case_id: user_unregistered_mongodb_rate
+    native_problem_id: user_unregistered_mongodb-analysis-2
+    ground_truth:
+      namespace: test-hotel-reservation
+      application: Hotel Reservation
+      component: {kind: Deployment, name: mongodb-rate}
+      system_level: Application
+      fault_type: Network/Storage Issue
+    matrix_overrides:
+      target: [native, alternate_service]
+
+  - case_id: wrong_bin_usage_profile
+    native_problem_id: wrong_bin_usage-analysis-1
+    ground_truth:
+      namespace: test-hotel-reservation
+      application: Hotel Reservation
+      component: {kind: Deployment, name: profile}
+      system_level: Application
+      fault_type: Network/Storage Issue
+    matrix_overrides:
+      timing: [native, delayed]
+      notes: 不默认增加瞬态变体，避免不相容的程序替换和恢复语义。
+
+controls:
+  generation_mode: paired_ofat
+  paired_episodes: true
+  target_total_range: [100, 200]
+  require_ground_truth: true
+  verify_fault_active: true
+  verify_service_ready: true
+  verify_recovery: true
+  allow_multi_fault: false
+  noops: []
+  hard_negatives: []

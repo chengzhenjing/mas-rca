@@ -21,6 +21,8 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--method", required=True, choices=["ours", "vanilla_ma", "react", "stratus", "aoi", "flash"])
     target = parser.add_mutually_exclusive_group()
+    target.add_argument("--episode-id", help="One augmentation episode from --plan")
+    parser.add_argument("--plan", type=Path, help="Expanded scenario plan (default: scenario_augmentation/expanded_plan.yaml)")
     target.add_argument("--problem", help="One AIOpsLab analysis problem ID")
     target.add_argument("--problems", help="Comma-separated IDs, or 'all'")
     parser.add_argument("--provider", choices=["qwen", "deepseek"], default="qwen")
@@ -38,15 +40,25 @@ async def main() -> None:
     parser.add_argument("--output-root", type=Path, help="Output base; a timestamped batch directory is added")
     args = parser.parse_args()
 
-    if not args.problem and not args.problems:
-        parser.error("Use --problem or --problems")
+    episode = None
+    if args.episode_id:
+        from scenario_augmentation.episode import Episode
+        from scenario_augmentation.target_topology_adapter import DEFAULT_PLAN, load_episode
+        if args.method not in {"ours", "vanilla_ma"} or args.repeats != 1:
+            parser.error("--episode-id selects one ours/vanilla_ma run including its planned repeat")
+        try:
+            episode = Episode(load_episode(args.plan or DEFAULT_PLAN, args.episode_id))
+        except (KeyError, ValueError, OSError) as exc:
+            parser.error(str(exc))
+    elif args.plan or not (args.problem or args.problems):
+        parser.error("Use --episode-id with a plan, or select --problem/--problems")
     if args.method in {"stratus", "aoi"} and not args.external_results:
         parser.error("STRATUS/AOI require --external-results")
     if args.method not in {"stratus", "aoi"} and args.external_results:
         parser.error("--external-results is only valid for STRATUS/AOI")
     if args.memory_snapshot and not args.memory_snapshot.is_dir():
         parser.error("--memory-snapshot must be an existing directory")
-    ids = ([args.problem] if args.problem else
+    ids = ([episode.problem_id] if episode else [args.problem] if args.problem else
            sorted(GROUND_TRUTH) if args.problems == "all" else args.problems.split(","))
     config = None
     max_steps = args.max_steps or 20
@@ -69,12 +81,15 @@ async def main() -> None:
         args.method, ids, provider=args.provider, ablation=args.ablation, config=config,
         repeats=args.repeats, max_steps=max_steps, classification=args.classification,
         memory_snapshot=args.memory_snapshot, external_results=args.external_results,
-        output_root=args.output_root,
+        output_root=args.output_root, episode=episode,
     )
     print(
         f"\nDone: {summary['completed']}/{summary['runs']} completed; "
         f"success_rate={summary['success_rate']}; output={root}", flush=True,
     )
+
+    if episode and summary["errors"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

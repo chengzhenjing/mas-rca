@@ -24,7 +24,7 @@ from .common import ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for
 from .core import MemoryStore, diagnose, diagnose_vanilla
 
 RESULT_FIELDS = [
-    "method", "condition", "problem_id", "repeat", "success", "system_level_correct",
+    "method", "condition", "problem_id", "episode_id", "pair_id", "base_problem_id", "repeat", "success", "system_level_correct",
     "fault_type_correct", "component_correct", "pair_at_1", "rca_succ_stratus", "TTA",
     "rounds", "tool_calls", "llm_calls", "in_tokens", "out_tokens", "reasoning_tokens", "error",
 ]
@@ -37,9 +37,9 @@ def _same(left, right) -> bool:
 def make_result(
     method: str, problem_id: str, repeat: int, condition: str, native: dict,
     *, prediction: dict | None, config: ExperimentConfig | None, llm: TrackedLLM,
-    tool_calls: int, rounds: int | None,
+    tool_calls: int, rounds: int | None, truth_override: dict | None = None,
 ) -> dict:
-    truth = ground_truth_for(problem_id)
+    truth = truth_override or ground_truth_for(problem_id)
     prediction = prediction or {}
     level_correct = bool(native.get("system_level_correct", _same(prediction.get("system_level"), truth["system_level"])))
     fault_correct = bool(native.get("fault_type_correct", _same(prediction.get("fault_type"), truth["fault_type"])))
@@ -83,14 +83,16 @@ def error_result(method: str, problem_id: str, repeat: int, condition: str, exc:
     }
 
 
-def _cleanup(orch: Orchestrator) -> None:
+def _cleanup(orch: Orchestrator, *, native_recovery: bool = True) -> None:
     problem = orch.session.problem if orch.session else None
     if problem is not None:
         try:
-            problem.recover_fault()
+            if native_recovery:
+                problem.recover_fault()
         finally:
             try:
-                atexit.unregister(exit_cleanup_fault)
+                if native_recovery:
+                    atexit.unregister(exit_cleanup_fault)
             except Exception:
                 pass
             problem.app.cleanup()
@@ -113,14 +115,15 @@ def _collect_services(orch, namespace: str, memory: MemoryStore | None, context:
 async def run_ours_problem(
     problem_id: str, folder: Path, llm: TrackedLLM, config: ExperimentConfig,
     memory: MemoryStore | None, classification: str, repeat: int, condition: str,
-    method: str = "ours",
+    method: str = "ours", episode=None,
 ) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     call_offset = len(llm.calls)
     orch = Orchestrator(results_dir=folder)
     orch.register_agent(None, name=f"paper-{method}")
     try:
-        description, instructions, _ = orch.init_problem(problem_id)
+        options = {"start_scenario": episode.start} if episode else {}
+        description, instructions, _ = orch.init_problem(problem_id, **options)
         task = f"{description}\n\n{instructions}"
         problem = orch.session.problem
         roles = load_roles(classification)
@@ -149,7 +152,12 @@ async def run_ours_problem(
             method, problem_id, repeat, condition, native, prediction=top, config=config,
             llm=llm, tool_calls=sum(item["tool_calls"] for item in outcome["rounds"]),
             rounds=len(outcome["rounds"]),
+            truth_override=episode.ground_truth if episode else None,
         )
+        if episode:
+            episode.finish()
+            result.update(episode_id=episode.row["episode_id"], pair_id=episode.row["pair_id"],
+                          base_problem_id=episode.base_id, augmentation=episode.report)
         result["native_observability"] = {
             "backend": orch.action_backend.name,
             "available_actions": sorted(orch.action_backend.actions),
@@ -176,7 +184,16 @@ async def run_ours_problem(
         dump(folder / "trace.json", {"error": f"{type(exc).__name__}: {exc}", "llm_calls": llm.calls[call_offset:]})
         raise
     finally:
-        _cleanup(orch)
+        if episode is None:
+            _cleanup(orch)
+        else:
+            try:
+                episode.abort()
+            finally:
+                try:
+                    dump(folder / "augmentation.json", episode.report)
+                finally:
+                    _cleanup(orch, native_recovery=False)
 
 
 async def run_text_problem(
@@ -265,8 +282,10 @@ async def run_batch(
     method: str, problem_ids: list[str], *, provider: str = "qwen", ablation: str = "full",
     config: ExperimentConfig | None = None, repeats: int = 1, max_steps: int = 20,
     classification: str = "system_layer", memory_snapshot: str | Path | None = None,
-    external_results: str | Path | None = None, output_root: str | Path | None = None,
+    external_results: str | Path | None = None, output_root: str | Path | None = None, episode=None,
 ) -> tuple[Path, dict]:
+    if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in {"ours", "vanilla_ma"}):
+        raise ValueError("One episode requires one matching ours/vanilla_ma run")
     unknown = [problem_id for problem_id in problem_ids if problem_id not in GROUND_TRUTH]
     if unknown:
         raise ValueError(f"Unknown analysis problems: {unknown}")
@@ -281,7 +300,7 @@ async def run_batch(
         )
     stamp = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d_%H%M%S")
     base = Path(output_root) if output_root else RESULTS_DIR / "paper_experiments" / method / ablation
-    root = base / stamp
+    root = (base / episode.row["episode_id"] / stamp) if episode else base / stamp
     root.mkdir(parents=True, exist_ok=True)
     llm = None if method in {"stratus", "aoi"} else TrackedLLM.from_env(provider)
     retriever = None
@@ -292,7 +311,7 @@ async def run_batch(
     rows = []
     try:
         for problem_id in problem_ids:
-            for repeat in range(1, repeats + 1):
+            for repeat in ([episode.row["repeat"]] if episode else range(1, repeats + 1)):
                 folder = root / problem_id / f"repeat{repeat}"
                 try:
                     if method in {"stratus", "aoi"}:
@@ -310,13 +329,15 @@ async def run_batch(
                             memory = MemoryStore(memory_path, retriever=retriever)
                         row = await run_ours_problem(
                             problem_id, folder, llm, config, memory, classification, repeat, ablation,
-                            method=method,
+                            method=method, episode=episode,
                         )
                     else:
                         raise ValueError(f"Unknown method: {method}")
                 except Exception as exc:
                     print(f"{method} {problem_id} repeat{repeat} FAILED: {type(exc).__name__}: {exc}", flush=True)
                     row = error_result(method, problem_id, repeat, ablation, exc)
+                if episode:
+                    row.update(episode_id=episode.row["episode_id"], pair_id=episode.row["pair_id"], base_problem_id=episode.base_id)
                 rows.append(row)
                 dump(folder / "result.json", row)
                 print(

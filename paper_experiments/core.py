@@ -48,8 +48,8 @@ KUBERNETES_QUERY_GUIDELINES = """只读取证规范：
 
 AIOpsLab原生观测接口：
 - get_logs(namespace, service)读取指定服务日志；namespace使用本次事故命名空间，service使用实际服务名。
-- get_metrics(namespace, duration)从Prometheus导出最近duration分钟的指标，返回保存目录；get_traces(namespace, duration)从Jaeger导出trace并返回文件路径。
-- 指标导出后，先用只读exec_shell列出返回目录中的实际CSV，再把具体文件路径传给read_metrics(file_path)；trace导出后把返回的CSV路径传给read_traces(file_path)。不得猜测文件名。
+- get_metrics(namespace, duration)从Prometheus导出最近duration分钟的指标，输出中的“Metrics data exported to directory: <目录>”给出保存目录；get_traces(namespace, duration)从Jaeger导出trace，输出中的“Traces data exported to: <CSV路径>”给出文件路径。
+- 指标导出后，从上述标记后提取目录，先用只读exec_shell列出实际CSV，再把具体文件路径传给read_metrics(file_path)；trace导出后，从上述标记后提取CSV路径并传给read_traces(file_path)。不得猜测文件名，也不得把整条导出消息当作文件路径。
 - duration以分钟为单位，默认5；不要用秒数当作分钟。取证时间窗应与本次事故相关，避免无目的扩大。
 - 只有read_metrics/read_traces/get_logs返回的内容才是可直接引用的遥测证据；仅得到导出路径不能证明存在异常。
 - 指标或trace后端不可用、返回空数据或文件不存在时，记录该失败并改用其他证据，不反复执行相同失败调用，也不编造遥测内容。
