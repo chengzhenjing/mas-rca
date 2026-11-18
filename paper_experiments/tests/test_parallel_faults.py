@@ -47,8 +47,11 @@ def test_parallel_episode_reuses_application_and_recovers_in_reverse(monkeypatch
     registry.get_problem_instance.return_value = secondary
     monkeypatch.setattr(
         parallel_faults,
-        "wait_for_fault",
-        lambda problem, active: {"problem_id": problem.problem_id, "passed": True},
+        "wait_for_faults",
+        lambda problems, active: [
+            {"problem_id": problem.problem_id, "passed": True}
+            for problem in problems
+        ],
     )
 
     episode = ParallelFaultEpisode(row, registry=registry)
@@ -76,8 +79,11 @@ def test_partial_injection_failure_recovers_first_without_workload(monkeypatch):
     registry.get_problem_instance.return_value = secondary
     monkeypatch.setattr(
         parallel_faults,
-        "wait_for_fault",
-        lambda problem, active: {"problem_id": problem.problem_id, "passed": True},
+        "wait_for_faults",
+        lambda problems, active: [
+            {"problem_id": problem.problem_id, "passed": True}
+            for problem in problems
+        ],
     )
 
     episode = ParallelFaultEpisode(row, registry=registry)
@@ -122,8 +128,11 @@ def test_target_port_json_read_failure_retries_once(monkeypatch):
     registry.get_problem_instance.return_value = secondary
     monkeypatch.setattr(
         parallel_faults,
-        "wait_for_fault",
-        lambda problem, active: {"problem_id": problem.problem_id, "passed": True},
+        "wait_for_faults",
+        lambda problems, active: [
+            {"problem_id": problem.problem_id, "passed": True}
+            for problem in problems
+        ],
     )
     monkeypatch.setattr(parallel_faults.time, "sleep", lambda seconds: None)
 

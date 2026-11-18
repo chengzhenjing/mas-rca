@@ -4,6 +4,7 @@
 """MongoDB revoke authentication problem in the HotelReservation application."""
 
 from typing import Any
+import time
 
 from aiopslab.orchestrator.tasks import *
 from aiopslab.orchestrator.evaluators.quantitative import *
@@ -40,13 +41,16 @@ class MongoDBRevokeAuthBaseTask:
             url=f"{frontend_url}",
         )
 
-    def inject_fault(self):
+    def inject_fault(self, *, settle_seconds: float = 6):
         print("== Fault Injection ==")
         injector = ApplicationFaultInjector(namespace=self.namespace)
         injector._inject(
             fault_type="revoke_auth",
             microservices=[self.faulty_service],
+            settle_seconds=settle_seconds,
         )
+        if settle_seconds > 0:
+            time.sleep(3)
         print(f"Service: {self.faulty_service} | Namespace: {self.namespace}\n")
 
     def recover_fault(self):

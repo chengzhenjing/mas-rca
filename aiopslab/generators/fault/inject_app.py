@@ -3,7 +3,6 @@
 
 """Inject faults at the application layer: Code, MongoDB, Redis, etc."""
 
-import time
 from aiopslab.generators.fault.base import FaultInjector
 from aiopslab.service.kubectl import KubeCtl
 from aiopslab.service.helm import Helm
@@ -62,7 +61,6 @@ class ApplicationFaultInjector(FaultInjector):
                     print(f"Injection result for {service}: {result}")
 
                 self.delete_service_pods(target_service_pods)
-                time.sleep(3)
 
     def recover_revoke_auth(self, microservices: list[str]):
         target_services = ["mongodb-rate", "mongodb-geo"]
@@ -161,7 +159,6 @@ class ApplicationFaultInjector(FaultInjector):
                     if container.name == f"hotel-reserv-{service}":
                         container.image = "yinfangchen/geo:app3"
                 self.kubectl.update_deployment(service, self.namespace, deployment)
-                time.sleep(10)
 
     def recover_misconfig_app(self, microservices: list[str]):
         for service in microservices:

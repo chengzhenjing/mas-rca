@@ -38,12 +38,13 @@ class K8STargetPortMisconfigBaseTask:
             url=f"{frontend_url}/wrk2-api/post/compose",
         )
 
-    def inject_fault(self):
+    def inject_fault(self, *, settle_seconds: float = 6):
         print("== Fault Injection ==")
         injector = VirtualizationFaultInjector(namespace=self.namespace)
         injector._inject(
             fault_type="misconfig_k8s",
             microservices=[self.faulty_service],
+            settle_seconds=settle_seconds,
         )
         print(f"Service: {self.faulty_service} | Namespace: {self.namespace}\n")
 

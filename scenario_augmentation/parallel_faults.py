@@ -31,7 +31,8 @@ from aiopslab.orchestrator.orchestrator import Orchestrator
 from aiopslab.orchestrator.problems.registry import ProblemRegistry
 from paper_experiments.runner import _cleanup
 from scenario_augmentation.expand_matrix import stable_seed
-from scenario_augmentation.smoke_episode import post_cleanup_state
+from scenario_augmentation.fault_injection import call_native_fault
+from scenario_augmentation.smoke_episode import kubectl_json, post_cleanup_state
 from scenario_augmentation.workload_adapter import run_workload
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -130,6 +131,56 @@ def _mongo_probe(problem: Any, expression: str, user: str, password: str) -> boo
     return _last_boolean(problem.kubectl.exec_command(command))
 
 
+def _generation_observed(deployment: Any) -> bool:
+    generation = deployment.metadata.generation or 0
+    observed = deployment.status.observed_generation or 0
+    return observed >= generation
+
+
+def _deployment_pods(problem: Any, deployment: Any) -> list[Any]:
+    pods = problem.kubectl.list_pods(problem.namespace).items
+    selector = deployment.spec.selector.match_labels or {}
+    if selector:
+        return [
+            pod
+            for pod in pods
+            if all(
+                (pod.metadata.labels or {}).get(key) == value
+                for key, value in selector.items()
+            )
+        ]
+    return [
+        pod
+        for pod in pods
+        if pod.metadata.name.startswith(f"{problem.faulty_service}-")
+    ]
+
+
+def _unschedulable_pods(pods: list[Any]) -> list[str]:
+    result = []
+    for pod in pods:
+        conditions = pod.status.conditions or []
+        unschedulable = pod.status.phase == "Pending" and any(
+            condition.type == "PodScheduled"
+            and condition.status == "False"
+            and condition.reason == "Unschedulable"
+            for condition in conditions
+        )
+        if unschedulable:
+            result.append(pod.metadata.name)
+    return result
+
+
+def _rollout_complete(deployment: Any) -> bool:
+    desired = deployment.spec.replicas or 0
+    return (
+        desired > 0
+        and _generation_observed(deployment)
+        and (deployment.status.updated_replicas or 0) == desired
+        and (deployment.status.ready_replicas or 0) == desired
+    )
+
+
 def verify_fault(problem: Any, *, active: bool) -> dict[str, Any]:
     """独立检查一个原生故障是否生效；恢复时使用 active=False。"""
     problem_id = problem.problem_id
@@ -149,16 +200,42 @@ def verify_fault(problem: Any, *, active: bool) -> dict[str, Any]:
         deployment = kubectl.get_deployment(service, namespace)
         desired = deployment.spec.replicas
         ready = deployment.status.ready_replicas or 0
-        passed = desired == 0 if active else desired == 1 and ready == 1
-        detail = {"desired": desired, "ready": ready}
+        current = deployment.status.replicas or 0
+        pods = _deployment_pods(problem, deployment)
+        observed = _generation_observed(deployment)
+        passed = (
+            desired == 0 and current == 0 and not pods and observed
+            if active
+            else desired == 1 and ready == 1 and observed
+        )
+        detail = {
+            "desired": desired,
+            "current": current,
+            "ready": ready,
+            "observed": observed,
+            "remaining_pods": [pod.metadata.name for pod in pods],
+        }
     elif problem_id == "assign_to_non_existent_node_social_net-analysis-1":
         deployment = kubectl.get_deployment(service, namespace)
         selector = deployment.spec.template.spec.node_selector or {}
         selected = selector.get("kubernetes.io/hostname")
         desired = deployment.spec.replicas or 0
         ready = deployment.status.ready_replicas or 0
-        passed = selected == "extra-node" if active else selected != "extra-node" and ready == desired > 0
-        detail = {"node_selector": selector, "desired": desired, "ready": ready}
+        observed = _generation_observed(deployment)
+        pods = _deployment_pods(problem, deployment) if active else []
+        unschedulable = _unschedulable_pods(pods)
+        passed = (
+            selected == "extra-node" and observed and bool(unschedulable)
+            if active
+            else selected != "extra-node" and ready == desired > 0 and observed
+        )
+        detail = {
+            "node_selector": selector,
+            "desired": desired,
+            "ready": ready,
+            "observed": observed,
+            "unschedulable_pods": unschedulable,
+        }
     elif problem_id == "misconfig_app_hotel_res-analysis-1":
         deployment = kubectl.get_deployment(service, namespace)
         images = {
@@ -167,8 +244,13 @@ def verify_fault(problem: Any, *, active: bool) -> dict[str, Any]:
         }
         image = images.get("hotel-reserv-geo")
         expected = "yinfangchen/geo:app3" if active else "yinfangchen/hotelreservation:latest"
-        passed = image == expected
-        detail = {"image": image, "expected": expected}
+        rollout_complete = _rollout_complete(deployment)
+        passed = image == expected and rollout_complete
+        detail = {
+            "image": image,
+            "expected": expected,
+            "rollout_complete": rollout_complete,
+        }
     elif problem_id.startswith("revoke_auth_mongodb-"):
         database = "rate-db" if service == "mongodb-rate" else "geo-db"
         expression = (
@@ -202,22 +284,60 @@ def verify_fault(problem: Any, *, active: bool) -> dict[str, Any]:
     return {"problem_id": problem_id, "component": service, "active": active, "passed": passed, "detail": detail}
 
 
-def wait_for_fault(problem: Any, *, active: bool, timeout_s: int = 120) -> dict[str, Any]:
+def _verify_without_exception(problem: Any, *, active: bool) -> dict[str, Any]:
+    try:
+        return verify_fault(problem, active=active)
+    except Exception as exc:
+        return {
+            "problem_id": problem.problem_id,
+            "component": problem.faulty_service,
+            "active": active,
+            "passed": False,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
+def wait_for_faults(
+    problems: list[Any],
+    *,
+    active: bool,
+    timeout_s: float = 120,
+    poll_interval_s: float = 1,
+) -> list[dict[str, Any]]:
+    """Poll all pending faults together with one shared convergence deadline."""
     deadline = time.monotonic() + timeout_s
-    while True:
-        try:
-            result = verify_fault(problem, active=active)
-        except Exception as exc:
-            result = {
-                "problem_id": problem.problem_id,
-                "component": problem.faulty_service,
-                "active": active,
-                "passed": False,
-                "error": f"{type(exc).__name__}: {exc}",
-            }
-        if result["passed"] or time.monotonic() >= deadline:
-            return result
-        time.sleep(2)
+    pending = list(problems)
+    results: dict[str, dict[str, Any]] = {}
+    while pending:
+        for problem in pending:
+            results[problem.problem_id] = _verify_without_exception(
+                problem, active=active
+            )
+        pending = [
+            problem
+            for problem in pending
+            if not results[problem.problem_id]["passed"]
+        ]
+        if not pending or time.monotonic() >= deadline:
+            break
+        remaining = max(0, deadline - time.monotonic())
+        time.sleep(min(poll_interval_s, remaining))
+    return [results[problem.problem_id] for problem in problems]
+
+
+def wait_for_fault(
+    problem: Any,
+    *,
+    active: bool,
+    timeout_s: float = 120,
+    poll_interval_s: float = 1,
+) -> dict[str, Any]:
+    return wait_for_faults(
+        [problem],
+        active=active,
+        timeout_s=timeout_s,
+        poll_interval_s=poll_interval_s,
+    )[0]
 
 
 class ParallelFaultEpisode:
@@ -251,13 +371,13 @@ class ParallelFaultEpisode:
     def _call_native_fault(self, problem: Any, operation: str) -> None:
         """端口注入在读取 Service JSON 失败时有限重试一次；其他错误直接抛出。"""
         try:
-            getattr(problem, f"{operation}_fault")()
+            call_native_fault(problem, operation)
         except json.JSONDecodeError:
             if not problem.problem_id.startswith("k8s_target_port-misconfig-"):
                 raise
             self.report["events"][f"{operation}_json_retry:{problem.problem_id}"] = utc_now()
             time.sleep(2)
-            getattr(problem, f"{operation}_fault")()
+            call_native_fault(problem, operation)
 
     def start(self, primary: Any) -> None:
         primary.problem_id = self.problem_id
@@ -279,9 +399,11 @@ class ParallelFaultEpisode:
                 self._call_native_fault(problem, "inject")
                 self._injected.append(member)
                 self.report["events"][f"injection_returned:{problem.problem_id}"] = utc_now()
-            self.report["fault_verification"] = [
-                wait_for_fault(member["problem"], active=True) for member in members
-            ]
+            self.report["events"]["fault_verification_started"] = utc_now()
+            self.report["fault_verification"] = wait_for_faults(
+                [member["problem"] for member in members], active=True
+            )
+            self.report["events"]["fault_verification_returned"] = utc_now()
             if not all(item["passed"] for item in self.report["fault_verification"]):
                 raise RuntimeError(f"并行故障未全部生效：{self.report['fault_verification']}")
             self.report["events"]["workload_started"] = utc_now()
@@ -306,9 +428,9 @@ class ParallelFaultEpisode:
                 self.report["events"][f"recovery_returned:{problem.problem_id}"] = utc_now()
             except Exception as exc:
                 errors.append(f"{problem.problem_id}: {type(exc).__name__}: {exc}")
-        self.report["recovery_verification"] = [
-            wait_for_fault(member["problem"], active=False) for member in recovered
-        ]
+        self.report["recovery_verification"] = wait_for_faults(
+            [member["problem"] for member in recovered], active=False
+        )
         try:
             atexit.unregister(self.exit_callback)
         except Exception:
@@ -322,7 +444,94 @@ class ParallelFaultEpisode:
         self.finish(abort=True)
 
 
-def run_one(plan: Path, episode_id: str, output_root: Path) -> dict[str, Any]:
+def environment_reset_state(
+    namespace: str,
+    *,
+    timeout_s: float = 120,
+    poll_interval_s: float = 1,
+) -> dict[str, Any]:
+    """Verify that a reused application is healthy and free of test resources."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        pod_doc = kubectl_json("get", "pods", "-n", namespace)
+        deployment_doc = kubectl_json("get", "deployments", "-n", namespace)
+        job_doc = kubectl_json("get", "jobs", "-n", namespace)
+        configmap_doc = kubectl_json("get", "configmaps", "-n", namespace)
+        documents = {
+            "pods": pod_doc,
+            "deployments": deployment_doc,
+            "jobs": job_doc,
+            "configmaps": configmap_doc,
+        }
+        errors = {
+            kind: document["error"]
+            for kind, document in documents.items()
+            if document.get("error")
+        }
+        pods = pod_doc.get("items", [])
+        deployments = deployment_doc.get("items", [])
+        jobs = [item["metadata"]["name"] for item in job_doc.get("items", [])]
+        paper_configmaps = [
+            item["metadata"]["name"]
+            for item in configmap_doc.get("items", [])
+            if item["metadata"]["name"].startswith("paper-wrk-")
+        ]
+        not_ready_pods = []
+        for pod in pods:
+            status = pod.get("status", {})
+            statuses = status.get("containerStatuses") or []
+            ready = status.get("phase") == "Succeeded" or (
+                bool(statuses) and all(item.get("ready") for item in statuses)
+            )
+            if not ready:
+                not_ready_pods.append(pod["metadata"]["name"])
+        not_ready_deployments = []
+        for deployment in deployments:
+            metadata = deployment.get("metadata", {})
+            spec = deployment.get("spec", {})
+            status = deployment.get("status", {})
+            desired = spec.get("replicas") or 0
+            ready = (
+                desired > 0
+                and (status.get("observedGeneration") or 0)
+                >= (metadata.get("generation") or 0)
+                and (status.get("updatedReplicas") or 0) == desired
+                and (status.get("readyReplicas") or 0) == desired
+                and (status.get("availableReplicas") or 0) == desired
+            )
+            if not ready:
+                not_ready_deployments.append(metadata["name"])
+        passed = (
+            not errors
+            and bool(pods)
+            and not not_ready_pods
+            and not not_ready_deployments
+            and not jobs
+            and not paper_configmaps
+        )
+        state = {
+            "passed": passed,
+            "pod_count": len(pods),
+            "not_ready_pods": not_ready_pods,
+            "not_ready_deployments": not_ready_deployments,
+            "jobs": jobs,
+            "paper_configmaps": paper_configmaps,
+            "errors": errors,
+        }
+        if passed or time.monotonic() >= deadline:
+            return state
+        remaining = max(0, deadline - time.monotonic())
+        time.sleep(min(poll_interval_s, remaining))
+
+
+def run_one(
+    plan: Path,
+    episode_id: str,
+    output_root: Path,
+    *,
+    deploy_app: bool = True,
+    cleanup: bool = True,
+) -> dict[str, Any]:
     episode = ParallelFaultEpisode(load_episode(plan, episode_id))
     folder = output_root / episode_id
     folder.mkdir(parents=True, exist_ok=False)
@@ -333,9 +542,17 @@ def run_one(plan: Path, episode_id: str, output_root: Path) -> dict[str, Any]:
         "started_at": utc_now(),
         "llm_used": False,
         "status": "running",
+        "environment": {
+            "application_deployed": deploy_app,
+            "cleanup_after_episode": cleanup,
+        },
     }
     try:
-        orch.init_problem(episode.problem_id, start_scenario=episode.start)
+        orch.init_problem(
+            episode.problem_id,
+            start_scenario=episode.start,
+            deploy_app=deploy_app,
+        )
         episode.finish()
         report["status"] = "passed" if all(
             item["passed"] for item in episode.report["fault_verification"]
@@ -351,21 +568,28 @@ def run_one(plan: Path, episode_id: str, output_root: Path) -> dict[str, Any]:
         except Exception as exc:
             report["status"] = "error"
             report["recovery_error"] = f"{type(exc).__name__}: {exc}"
-        try:
-            _cleanup(orch, native_recovery=False)
-        except Exception as exc:
-            report["status"] = "error"
-            report["cleanup_error"] = f"{type(exc).__name__}: {exc}"
-        report["post_cleanup"] = post_cleanup_state(episode.row["faults"][0]["namespace"])
-        cleanup = report["post_cleanup"]
-        report["post_cleanup_passed"] = (
-            cleanup["pod_count"] == 0
-            and not cleanup["deployments"]
-            and not cleanup["jobs"]
-            and not cleanup["paper_configmaps"]
-        )
-        if not report["post_cleanup_passed"]:
-            report["status"] = "failed"
+        namespace = episode.row["faults"][0]["namespace"]
+        if cleanup:
+            try:
+                _cleanup(orch, native_recovery=False)
+            except Exception as exc:
+                report["status"] = "error"
+                report["cleanup_error"] = f"{type(exc).__name__}: {exc}"
+            report["post_cleanup"] = post_cleanup_state(namespace)
+            cleanup_state = report["post_cleanup"]
+            report["post_cleanup_passed"] = (
+                cleanup_state["pod_count"] == 0
+                and not cleanup_state["deployments"]
+                and not cleanup_state["jobs"]
+                and not cleanup_state["paper_configmaps"]
+            )
+            if not report["post_cleanup_passed"]:
+                report["status"] = "failed"
+        else:
+            report["environment_reset"] = environment_reset_state(namespace)
+            report["environment_reset_passed"] = report["environment_reset"]["passed"]
+            if not report["environment_reset_passed"]:
+                report["status"] = "failed"
         report["augmentation"] = episode.report
         report["finished_at"] = utc_now()
         (folder / "parallel_smoke.json").write_text(
@@ -380,32 +604,79 @@ def main() -> int:
     parser.add_argument("--episode-id", action="append", dest="episode_ids")
     parser.add_argument("--output-root", type=Path)
     parser.add_argument("--check", action="store_true")
+    environment = parser.add_mutually_exclusive_group()
+    environment.add_argument(
+        "--reuse-env",
+        dest="reuse_env",
+        action="store_true",
+        help="同应用场景复用环境；每轮检查恢复状态，组末统一清理（默认）",
+    )
+    environment.add_argument(
+        "--recreate-env",
+        dest="reuse_env",
+        action="store_false",
+        help="每个场景都重新部署并清理，作为全量重建对照",
+    )
+    parser.set_defaults(reuse_env=True)
     args = parser.parse_args()
     try:
         plan = load_plan(args.plan)
         selected = args.episode_ids or [item["episode_id"] for item in plan["episodes"]]
-        for episode_id in selected:
-            load_episode(args.plan, episode_id)
+        rows = [load_episode(args.plan, episode_id) for episode_id in selected]
         if args.check:
-            print(json.dumps({"episodes": len(plan["episodes"]), "selected": selected}, ensure_ascii=False, indent=2))
+            print(json.dumps({
+                "episodes": len(plan["episodes"]),
+                "selected": selected,
+                "environment_mode": "reuse" if args.reuse_env else "recreate",
+            }, ensure_ascii=False, indent=2))
             return 0
         if not args.output_root:
             parser.error("非 --check 运行必须指定 --output-root")
         args.output_root.mkdir(parents=True, exist_ok=False)
+        groups: dict[str, list[str]] = {}
+        if args.reuse_env:
+            for row in rows:
+                namespace = row["faults"][0]["namespace"]
+                groups.setdefault(namespace, []).append(row["episode_id"])
+        else:
+            groups["all"] = selected
         reports = []
-        for episode_id in selected:
-            print(f"PARALLEL SMOKE START {episode_id}", flush=True)
-            report = run_one(args.plan, episode_id, args.output_root)
-            reports.append(report)
-            print(f"PARALLEL SMOKE END {episode_id}: {report['status']}", flush=True)
+        for episode_ids in groups.values():
+            deploy_app = True
+            for index, episode_id in enumerate(episode_ids):
+                final_in_group = index == len(episode_ids) - 1
+                cleanup = final_in_group or not args.reuse_env
+                print(f"PARALLEL SMOKE START {episode_id}", flush=True)
+                report = run_one(
+                    args.plan,
+                    episode_id,
+                    args.output_root,
+                    deploy_app=deploy_app,
+                    cleanup=cleanup,
+                )
+                reports.append(report)
+                print(f"PARALLEL SMOKE END {episode_id}: {report['status']}", flush=True)
+                if args.reuse_env and not final_in_group:
+                    deploy_app = not report.get("environment_reset_passed", False)
+                    if deploy_app:
+                        print(
+                            f"ENVIRONMENT RESET FAILED {episode_id}; "
+                            "next episode will use full redeployment",
+                            flush=True,
+                        )
         summary = {
             "llm_used": False,
+            "environment_mode": "reuse" if args.reuse_env else "recreate",
             "total": len(reports),
             "passed": sum(item["status"] == "passed" for item in reports),
             "results": [
                 {
                     "episode_id": item["episode_id"],
                     "status": item["status"],
+                    "application_deployed": item.get("environment", {}).get(
+                        "application_deployed"
+                    ),
+                    "environment_reset_passed": item.get("environment_reset_passed"),
                     "post_cleanup_passed": item.get("post_cleanup_passed"),
                     "error": item.get("error"),
                     "recovery_error": item.get("recovery_error"),

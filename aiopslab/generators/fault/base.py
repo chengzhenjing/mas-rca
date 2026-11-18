@@ -40,7 +40,11 @@ class FaultInjector:
         self._inject(microservices, fault_type)
 
     def _inject(
-        self, fault_type: str, microservices: list[str] = None, duration: str = None
+        self,
+        fault_type: str,
+        microservices: list[str] = None,
+        duration: str = None,
+        settle_seconds: float = 6,
     ):
         if duration:
             self._invoke_method("inject", fault_type, microservices, duration)
@@ -48,7 +52,8 @@ class FaultInjector:
             self._invoke_method("inject", fault_type, microservices)
         else:
             self._invoke_method("inject", fault_type)
-        time.sleep(6)
+        if settle_seconds > 0:
+            time.sleep(settle_seconds)
 
     def _recover(
         self,

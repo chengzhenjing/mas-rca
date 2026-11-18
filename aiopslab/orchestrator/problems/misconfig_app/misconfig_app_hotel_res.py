@@ -4,6 +4,7 @@
 """MongoDB storage user unregistered problem in the HotelReservation application."""
 
 from typing import Any
+import time
 
 from aiopslab.orchestrator.tasks import *
 from aiopslab.orchestrator.evaluators.quantitative import *
@@ -38,13 +39,16 @@ class MisconfigAppHotelResBaseTask:
             url=f"{frontend_url}",
         )
 
-    def inject_fault(self):
+    def inject_fault(self, *, settle_seconds: float = 6):
         print("== Fault Injection ==")
         injector = ApplicationFaultInjector(namespace=self.namespace)
         injector._inject(
             fault_type="misconfig_app",
             microservices=[self.faulty_service],
+            settle_seconds=settle_seconds,
         )
+        if settle_seconds > 0:
+            time.sleep(10)
         print(f"Service: {self.faulty_service} | Namespace: {self.namespace}\n")
 
     def recover_fault(self):

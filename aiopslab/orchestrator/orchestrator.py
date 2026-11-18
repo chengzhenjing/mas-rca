@@ -34,7 +34,7 @@ class Orchestrator:
         self.use_wandb = os.getenv("USE_WANDB", "false").lower() == "true"
         self.results_dir = results_dir
 
-    def init_problem(self, problem_id: str, *, start_scenario=None):
+    def init_problem(self, problem_id: str, *, start_scenario=None, deploy_app: bool = True):
         """Initialize a problem instance for the agent to solve.
 
         Args:
@@ -73,9 +73,13 @@ class Orchestrator:
             self.prometheus = Prometheus()
             self.prometheus.deploy()
 
-        # deploy service
-        prob.app.delete()
-        prob.app.deploy()
+        # Reuse is explicit; all native callers retain the full redeployment default.
+        if deploy_app:
+            prob.app.delete()
+            prob.app.deploy()
+        else:
+            print(f"Reusing application in namespace: {prob.namespace}")
+            self.kubectl.wait_for_ready(prob.namespace)
 
         if start_scenario is not None:
             start_scenario(prob)

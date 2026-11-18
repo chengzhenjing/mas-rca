@@ -40,12 +40,13 @@ class MongoDBUserUnregisteredBaseTask:
             url=f"{frontend_url}",
         )
 
-    def inject_fault(self):
+    def inject_fault(self, *, settle_seconds: float = 6):
         print("== Fault Injection ==")
         injector = ApplicationFaultInjector(namespace=self.namespace)
         injector._inject(
             fault_type="storage_user_unregistered",
             microservices=[self.faulty_service],
+            settle_seconds=settle_seconds,
         )
         print(f"Service: {self.faulty_service} | Namespace: {self.namespace}\n")
 

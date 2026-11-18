@@ -42,15 +42,17 @@ class ScalePodSocialNetBaseTask:
             url=f"{frontend_url}/wrk2-api/post/compose",
         )
 
-    def inject_fault(self):
+    def inject_fault(self, *, settle_seconds: float = 6):
         print("== Fault Injection ==")
         injector = VirtualizationFaultInjector(namespace=self.namespace)
         injector._inject(
             fault_type="scale_pods_to_zero",
             microservices=[self.faulty_service],
+            settle_seconds=settle_seconds,
         )
-        # Terminating the pod may take long time when scaling
-        time.sleep(30)
+        # Native experiments retain their original fixed propagation delay.
+        if settle_seconds > 0:
+            time.sleep(30)
         print(f"Service: {self.faulty_service} | Namespace: {self.namespace}\n")
 
     def recover_fault(self):
