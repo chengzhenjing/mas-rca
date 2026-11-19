@@ -466,6 +466,58 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(decision["focus_owner"], "container_runtime")
         self.assertEqual([role.id for role in team], ["app_service", "container_runtime"])
 
+    async def test_initial_dynamic_team_respects_configured_size(self):
+        from .core import select_team
+
+        k8s = Role("k8s_control_plane", "Kubernetes")
+        network = Role("network_mesh", "网络")
+        database = Role("db_middleware", "数据库")
+        roles = [APP, RUNTIME, k8s, network, database]
+        llm = FakeLLM([{"roles": [role.id for role in roles]}])
+        team, selection = await select_team(roles, "task", [], llm, ExperimentConfig())
+        self.assertEqual([role.id for role in team], ["app_service", "container_runtime", "k8s_control_plane"])
+        self.assertEqual(selection["truncated_roles"], ["network_mesh", "db_middleware"])
+        self.assertIn("最多3个", llm.calls[0][1][0]["content"])
+
+    async def test_full_team_skips_addition_and_falls_back_to_existing_focus_owner(self):
+        k8s = Role("k8s_control_plane", "Kubernetes")
+        database = Role("db_middleware", "数据库")
+        roles = [APP, RUNTIME, k8s, database]
+        workspace = build_workspace({"app_service": {"candidates": [candidate(gaps=[gap()])]}})
+        workspace["candidates"][0]["confidence"] = 0.7
+        llm = FakeLLM([{
+            "p_close": 0.8, "delta_p": 0.5, "add_roles": ["db_middleware"],
+            "remove_roles": [], "focus_gap_id": "c1:g1", "focus_owner": "db_middleware",
+            "reason": "需要数据库专家",
+        }])
+        decision, team, focus = await stop_or_adjust(
+            workspace, [APP, RUNTIME, k8s], roles, 1, llm, ExperimentConfig(), None, 0,
+        )
+        self.assertEqual([role.id for role in team], ["app_service", "container_runtime", "k8s_control_plane"])
+        self.assertEqual(decision["requested_add_roles"], ["db_middleware"])
+        self.assertEqual(decision["add_roles"], [])
+        self.assertEqual(decision["skipped_add_roles"], ["db_middleware"])
+        self.assertEqual(focus["owner"], "app_service")
+
+    async def test_full_team_can_replace_one_expert_without_exceeding_limit(self):
+        k8s = Role("k8s_control_plane", "Kubernetes")
+        database = Role("db_middleware", "数据库")
+        roles = [APP, RUNTIME, k8s, database]
+        workspace = build_workspace({"app_service": {"candidates": [candidate(gaps=[gap()])]}})
+        workspace["candidates"][0]["confidence"] = 0.7
+        llm = FakeLLM([{
+            "p_close": 0.8, "delta_p": 0.5, "add_roles": ["db_middleware"],
+            "remove_roles": ["container_runtime"], "focus_gap_id": "c1:g1",
+            "focus_owner": "db_middleware", "reason": "替换为数据库专家",
+        }])
+        decision, team, focus = await stop_or_adjust(
+            workspace, [APP, RUNTIME, k8s], roles, 1, llm, ExperimentConfig(), None, 0,
+        )
+        self.assertEqual([role.id for role in team], ["app_service", "k8s_control_plane", "db_middleware"])
+        self.assertEqual(decision["add_roles"], ["db_middleware"])
+        self.assertEqual(decision["skipped_add_roles"], [])
+        self.assertEqual(focus["owner"], "db_middleware")
+
     async def test_threshold_stops_despite_open_gap(self):
         workspace = build_workspace({"app_service": {"candidates": [candidate(gaps=[gap()])]}})
         workspace["candidates"][0]["confidence"] = 0.95

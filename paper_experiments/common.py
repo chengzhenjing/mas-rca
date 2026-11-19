@@ -36,6 +36,7 @@ class ExperimentConfig:
     max_rounds: int = 3
     max_steps: int = 6
     dynamic_team: bool = True
+    max_team_size: int = 3
     use_memory: bool = True
     calibration: bool = True
     share_evidence: bool = True
@@ -66,18 +67,21 @@ ABLATIONS = {
 
 def config_for(
     ablation: str = "full", *, max_rounds: int = 3, max_steps: int = 6,
-    tool_optimization: bool = True,
+    max_team_size: int = 3, tool_optimization: bool = True,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
     config = replace(
         ExperimentConfig(
-            max_rounds=max_rounds, max_steps=max_steps, tool_optimization=tool_optimization,
+            max_rounds=max_rounds, max_steps=max_steps, max_team_size=max_team_size,
+            tool_optimization=tool_optimization,
         ),
         **ABLATIONS[ablation],
     )
     if config.max_rounds < 1 or config.max_steps < 2:
         raise ValueError("max_rounds must be >= 1 and max_steps must be >= 2")
+    if config.max_team_size < 1:
+        raise ValueError("max_team_size must be >= 1")
     if config.stop_rule not in {"delta", "threshold"}:
         raise ValueError("Unknown stop rule")
     if config.tool_output_chars < 256:

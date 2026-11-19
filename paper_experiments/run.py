@@ -34,6 +34,10 @@ async def main() -> None:
     parser.add_argument("--ablation", choices=list(ABLATIONS), default="full")
     parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"], default="system_layer")
     parser.add_argument("--max-rounds", type=int, default=3)
+    parser.add_argument(
+        "--max-team-size", type=int, default=3,
+        help="Maximum experts per round for our dynamic team (default: 3)",
+    )
     parser.add_argument("--max-steps", type=int, help="Our method: default 6; ReAct/FLASH: default 20")
     parser.add_argument(
         "--no-tool-optimization", action="store_false", dest="tool_optimization", default=True,
@@ -80,10 +84,12 @@ async def main() -> None:
         max_steps = args.max_steps or 6
     if args.max_rounds < 1:
         parser.error("--max-rounds must be >= 1")
+    if args.max_team_size < 1:
+        parser.error("--max-team-size must be >= 1")
     if args.method == "ours":
         config = config_for(
             args.ablation, max_rounds=args.max_rounds, max_steps=max_steps,
-            tool_optimization=args.tool_optimization,
+            max_team_size=args.max_team_size, tool_optimization=args.tool_optimization,
         )
     elif args.method == "vanilla_ma":
         config = ExperimentConfig(

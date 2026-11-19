@@ -31,6 +31,10 @@ def test_ablations_change_only_the_named_component():
     assert not config_for("no_share_evidence", max_rounds=4, max_steps=5).share_evidence
     assert config_for("threshold_stop", max_rounds=4, max_steps=5).stop_rule == "threshold"
     assert full.max_rounds == 4 and full.max_steps == 5
+    assert full.max_team_size == 3
+    assert config_for("full", max_team_size=5).max_team_size == 5
+    with pytest.raises(ValueError, match="max_team_size"):
+        config_for("full", max_team_size=0)
 
 
 def test_workspace_merges_same_root_cause_without_vote_scoring():

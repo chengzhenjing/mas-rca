@@ -260,7 +260,7 @@ async def select_team(
     ]
     messages = [
         {"role": "system", "content": (
-            "你是故障诊断团队组建者。根据当前任务和相似历史，从专家池选择至少1个相关角色。"
+            f"你是故障诊断团队组建者。根据当前任务和相似历史，从专家池选择至少1个、最多{config.max_team_size}个相关角色。"
             "历史根因只属于历史事故，不能当作本轮事实。只返回JSON："
             '{"roles":["专家池role_id"]}。'
         )},
@@ -276,11 +276,19 @@ async def select_team(
             raise ValueError("roles must be a nonempty array of unique IDs")
         if any(not isinstance(role_id, str) or role_id not in by_id for role_id in picked):
             raise ValueError("Unknown expert role")
-        return [by_id[role_id] for role_id in picked], {"method": "llm", "roles": picked}
+        selected = picked[:config.max_team_size]
+        return [by_id[role_id] for role_id in selected], {
+            "method": "llm", "roles": selected, "requested_roles": picked,
+            "max_team_size": config.max_team_size,
+            "truncated_roles": picked[len(selected):],
+        }
     except Exception as exc:
         # Team selection has a documented, deterministic fallback; diagnosis remains runnable.
-        return roles, {
-            "method": "fallback_all", "roles": [role.id for role in roles],
+        selected = roles[:config.max_team_size]
+        return selected, {
+            "method": "fallback_all", "roles": [role.id for role in selected],
+            "max_team_size": config.max_team_size,
+            "truncated_roles": [role.id for role in roles[len(selected):]],
             "error": f"{type(exc).__name__}: {exc}",
         }
 
@@ -1013,6 +1021,7 @@ async def stop_or_adjust(
             {"role": "user", "content": json.dumps({
                 "workspace": _workspace_prompt(workspace), "gaps": gaps,
                 "current_team": [role.id for role in team], "available_roles": available,
+                "max_team_size": config.max_team_size,
             }, ensure_ascii=False)},
         ], max_tokens=2048)
         estimate.update(data)
@@ -1037,25 +1046,44 @@ async def stop_or_adjust(
     remove = estimate.get("remove_roles") or []
     if any(role_id not in by_id for role_id in add + remove):
         raise ValueError("Stop/Adjust selected an unknown role")
+    added, skipped, truncated = [], [], []
     if config.dynamic_team:
-        next_ids = [role.id for role in team if role.id not in remove]
-        next_ids += [role_id for role_id in add if role_id not in next_ids]
-        next_team = [by_id[role_id] for role_id in next_ids] or team
+        remaining_ids = [role.id for role in team if role.id not in remove]
+        next_ids = remaining_ids[:config.max_team_size]
+        truncated = remaining_ids[len(next_ids):]
+        for role_id in add:
+            if role_id in next_ids:
+                continue
+            if len(next_ids) >= config.max_team_size:
+                skipped.append(role_id)
+                continue
+            next_ids.append(role_id)
+            added.append(role_id)
+        next_team = [by_id[role_id] for role_id in next_ids] or team[:config.max_team_size]
     else:
+        next_ids = [role.id for role in team]
         next_team = team
-    decision.update(add_roles=add if config.dynamic_team else [], remove_roles=remove if config.dynamic_team else [])
+    decision.update(
+        requested_add_roles=add if config.dynamic_team else [],
+        add_roles=added if config.dynamic_team else [],
+        remove_roles=remove if config.dynamic_team else [],
+        skipped_add_roles=skipped if config.dynamic_team else [],
+        truncated_roles=truncated if config.dynamic_team else [],
+        max_team_size=config.max_team_size,
+    )
     focus_id = estimate.get("focus_gap_id")
     if focus_id is not None and focus_id not in {gap["id"] for gap in gaps}:
         raise ValueError("Unknown focus gap")
     focus = next((gap for gap in gaps if gap["id"] == focus_id), gaps[0] if gaps else None)
     if focus is not None:
         owner = estimate.get("focus_owner")
-        if owner is None and config.dynamic_team and add:
-            owner = add[0]
+        if owner not in next_ids and config.dynamic_team:
+            owner = None
+        if owner is None and config.dynamic_team and added:
+            owner = added[0]
         if owner is None:
-            owner = next((role for role in focus.get("agents", []) if role in {item.id for item in next_team}),
-                         next_team[0].id)
-        if owner not in {item.id for item in next_team}:
+            owner = next((role for role in focus.get("agents", []) if role in next_ids), next_team[0].id)
+        if owner not in next_ids:
             raise ValueError("Focus owner must belong to the adjusted team")
         focus["owner"] = owner
         decision["focus_owner"] = owner
