@@ -19,7 +19,7 @@ from .runner import run_batch
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--method", required=True, choices=["ours", "vanilla_ma", "react", "stratus", "aoi", "flash"])
+    parser.add_argument("--method", required=True, choices=["ours", "vanilla_mas", "react", "stratus", "aoi", "flash"])
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--episode-id", help="One augmentation episode from --plan")
     parser.add_argument("--plan", type=Path, help="Expanded scenario plan (default: scenario_augmentation/expanded_plan.yaml)")
@@ -41,7 +41,7 @@ async def main() -> None:
     parser.add_argument("--max-steps", type=int, help="Our method: default 6; ReAct/FLASH: default 20")
     parser.add_argument(
         "--no-tool-optimization", action="store_false", dest="tool_optimization", default=True,
-        help="Disable tool-output trimming and per-round query caching for ours/vanilla_ma",
+        help="Disable tool-output trimming and per-round query caching for ours/vanilla_mas",
     )
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--memory-snapshot", type=Path, help="Initial memory copied independently into each repeat")
@@ -53,8 +53,8 @@ async def main() -> None:
     if args.episode_id:
         from scenario_augmentation.episode import Episode
         from scenario_augmentation.target_topology_adapter import DEFAULT_PLAN, load_episode
-        if args.method not in {"ours", "vanilla_ma"} or args.repeats != 1:
-            parser.error("--episode-id selects one ours/vanilla_ma run including its planned repeat")
+        if args.method not in {"ours", "vanilla_mas"} or args.repeats != 1:
+            parser.error("--episode-id selects one ours/vanilla_mas run including its planned repeat")
         try:
             plan = args.plan or DEFAULT_PLAN
             row = load_episode(plan, args.episode_id)
@@ -80,7 +80,7 @@ async def main() -> None:
            sorted(GROUND_TRUTH) if args.problems == "all" else args.problems.split(","))
     config = None
     max_steps = args.max_steps or 20
-    if args.method in {"ours", "vanilla_ma"}:
+    if args.method in {"ours", "vanilla_mas"}:
         max_steps = args.max_steps or 6
     if args.max_rounds < 1:
         parser.error("--max-rounds must be >= 1")
@@ -91,9 +91,9 @@ async def main() -> None:
             args.ablation, max_rounds=args.max_rounds, max_steps=max_steps,
             max_team_size=args.max_team_size, tool_optimization=args.tool_optimization,
         )
-    elif args.method == "vanilla_ma":
+    elif args.method == "vanilla_mas":
         config = ExperimentConfig(
-            max_rounds=args.max_rounds, max_steps=max_steps, dynamic_team=False,
+            max_rounds=args.max_rounds, max_steps=max_steps, dynamic_team=False, max_team_size=3,
             use_memory=False, calibration=False, share_evidence=False, adjudication=False,
             tool_optimization=args.tool_optimization,
         )

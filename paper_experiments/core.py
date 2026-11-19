@@ -1840,37 +1840,78 @@ async def diagnose(
     return result
 
 
+VANILLA_TEAM_SIZE = 3
+
+
 def aggregate_vanilla(workspace: dict) -> None:
-    """Vanilla multi-agent aggregation: mean raw confidence, deterministic ID ties."""
+    """One top-1 vote per expert per round; deterministic candidate-ID ties."""
     if not workspace["candidates"]:
         raise ValueError("No valid expert candidates")
+
+    # An expert may propose several candidates, but contributes only one ballot.
+    # Candidates are visited by stable ID so equal-confidence choices are deterministic.
+    ballots: dict[str, dict] = {}
+    for candidate in sorted(workspace["candidates"], key=lambda item: item["id"]):
+        for score in candidate["raw_scores"]:
+            agent = score["agent"]
+            previous = ballots.get(agent)
+            if previous is None or score["confidence"] > previous["confidence"]:
+                ballots[agent] = {"candidate": candidate, "confidence": score["confidence"]}
+    if not ballots:
+        raise ValueError("Vanilla MAS requires at least one expert ballot")
+
+    total_votes = len(ballots)
     for candidate in workspace["candidates"]:
-        scores = candidate["raw_scores"]
-        candidate["confidence"] = sum(item["confidence"] for item in scores) / len(scores)
+        votes = [
+            {"agent": agent, "confidence": ballot["confidence"]}
+            for agent, ballot in ballots.items() if ballot["candidate"] is candidate
+        ]
+        vote_count = len(votes)
+        candidate["confidence"] = vote_count / total_votes
         candidate["aggregation"] = {
-            "method": "mean_raw_confidence", "expert_votes": len(scores),
+            "method": "majority_vote",
+            "expert_votes": vote_count,
+            "total_expert_votes": total_votes,
+            "vote_share": candidate["confidence"],
+            "mean_vote_confidence": (
+                sum(item["confidence"] for item in votes) / vote_count if votes else None
+            ),
         }
+    workspace["vote_aggregation"] = {
+        "method": "per_round_majority_vote",
+        "valid_votes": total_votes,
+        "ballots": [
+            {"agent": agent, "candidate_id": ballot["candidate"]["id"],
+             "confidence": ballot["confidence"]}
+            for agent, ballot in sorted(ballots.items())
+        ],
+        "winner_candidate_id": ranked(workspace)[0]["id"],
+        "tie_break": "candidate_id",
+    }
 
 
 async def diagnose_vanilla(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
     config: ExperimentConfig,
 ) -> dict:
-    """Fixed-round parallel experts without coordination, memory, or early stopping."""
+    """Vanilla MAS: fixed first three experts, fixed rounds, per-round voting."""
+    if len(roles) < VANILLA_TEAM_SIZE:
+        raise ValueError("vanilla_mas requires at least three experts in the catalog")
+    team = list(roles[:VANILLA_TEAM_SIZE])
     rounds = []
     cached_backend = CachedToolBackend(
         backend, config.tool_output_chars, enabled=config.tool_optimization,
     )
     for round_num in range(1, config.max_rounds + 1):
         outputs, errors, tool_calls, tool_stats = await collect_evidence(
-            roles, task, namespace, backend, llm, config,
+            team, task, namespace, backend, llm, config,
             previous_workspace=None, focus_gap=None, cached_backend=cached_backend,
         )
         workspace = build_workspace(outputs)
         aggregate_vanilla(workspace)
         final = round_num == config.max_rounds
         rounds.append({
-            "round": round_num, "team": [role.id for role in roles], "errors": errors,
+            "round": round_num, "team": [role.id for role in team], "errors": errors,
             "discarded_candidates": {
                 role: output["discarded_candidates"] for role, output in outputs.items()
                 if output["discarded_candidates"]
@@ -1885,7 +1926,7 @@ async def diagnose_vanilla(
             "tool_calls": tool_calls, "tool_stats": tool_stats, "workspace": workspace,
             "decision": {
                 "action": "stop" if final else "continue",
-                "reason": "vanilla fixed-round aggregation",
+                "reason": "vanilla_mas fixed three-expert round with per-round majority vote",
                 "forced": final,
             },
             "history_ids": [],
@@ -1893,6 +1934,9 @@ async def diagnose_vanilla(
     final = rounds[-1]["workspace"]
     return {
         "prediction": ranked(final)[0], "workspace": final, "rounds": rounds,
-        "team_selection": {"method": "static_all", "roles": [role.id for role in roles]},
+        "team_selection": {
+            "method": "fixed_first_3", "roles": [role.id for role in team],
+            "team_size": VANILLA_TEAM_SIZE,
+        },
         "tool_records": cached_backend.record_snapshot(),
     }

@@ -790,20 +790,50 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class VanillaMultiRoundTests(unittest.IsolatedAsyncioTestCase):
-    async def test_vanilla_runs_all_rounds_without_early_stop(self):
+    @staticmethod
+    def roles():
+        return [
+            APP, RUNTIME, Role("k8s_control_plane", "Kubernetes"),
+            Role("network_mesh", "Must not run"),
+        ]
+
+    async def test_vanilla_runs_fixed_three_experts_for_all_rounds(self):
         from .core import diagnose_vanilla
 
-        llm = FakeLLM([json.dumps({"candidates": [candidate()]}) for _ in range(3)])
+        llm = FakeLLM([json.dumps({"candidates": [candidate()]}) for _ in range(9)])
         result = await diagnose_vanilla(
-            "task", NAMESPACE, Backend(), [APP], llm,
+            "task", NAMESPACE, Backend(), self.roles(), llm,
             ExperimentConfig(max_rounds=3, max_steps=2, dynamic_team=False,
                              use_memory=False, calibration=False, share_evidence=False),
         )
+        expected_team = ["app_service", "container_runtime", "k8s_control_plane"]
         self.assertEqual(len(result["rounds"]), 3)
+        self.assertEqual([item["team"] for item in result["rounds"]], [expected_team] * 3)
+        self.assertEqual(result["team_selection"], {
+            "method": "fixed_first_3", "roles": expected_team, "team_size": 3,
+        })
         self.assertEqual([item["decision"]["action"] for item in result["rounds"]],
                          ["continue", "continue", "stop"])
         self.assertTrue(all(not item["history_ids"] for item in result["rounds"]))
+        self.assertTrue(all(item["workspace"]["vote_aggregation"]["valid_votes"] == 3
+                            for item in result["rounds"]))
+        self.assertFalse(any(call[0].startswith("expert:network_mesh:") for call in llm.calls))
         self.assertEqual(result["prediction"]["fault_type"], "Misconfiguration")
+
+    async def test_vanilla_majority_vote_overrides_confidence_average(self):
+        from .core import aggregate_vanilla, build_workspace, ranked
+
+        workspace = build_workspace({
+            "app_service": {"candidates": [candidate("Misconfiguration", 0.2)]},
+            "container_runtime": {"candidates": [candidate("Misconfiguration", 0.4)]},
+            "k8s_control_plane": {"candidates": [candidate("Code Defect", 0.99)]},
+        })
+        aggregate_vanilla(workspace)
+        top = ranked(workspace)[0]
+        self.assertEqual(top["fault_type"], "Misconfiguration")
+        self.assertAlmostEqual(top["confidence"], 2 / 3)
+        self.assertEqual(top["aggregation"]["expert_votes"], 2)
+        self.assertEqual(top["aggregation"]["method"], "majority_vote")
 
 
 class ToolBackendTests(unittest.IsolatedAsyncioTestCase):

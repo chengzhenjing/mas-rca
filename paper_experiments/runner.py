@@ -140,7 +140,7 @@ async def run_ours_problem(
         roles = load_roles(classification)
         orch.session.start()
         root_cause_count = getattr(episode, "root_cause_count", 1)
-        if method == "vanilla_ma":
+        if method == "vanilla_mas":
             outcome = await diagnose_vanilla(task, problem.namespace, orch.action_backend, roles, llm, config)
         else:
             app_name = getattr(problem.app, "name", problem.namespace)
@@ -351,8 +351,8 @@ async def run_batch(
     external_results: str | Path | None = None, output_root: str | Path | None = None, episode=None,
     reasoning_effort: str | None = None,
 ) -> tuple[Path, dict]:
-    if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in {"ours", "vanilla_ma"}):
-        raise ValueError("One episode requires one matching ours/vanilla_ma run")
+    if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in {"ours", "vanilla_mas"}):
+        raise ValueError("One episode requires one matching ours/vanilla_mas run")
     unknown = [problem_id for problem_id in problem_ids if problem_id not in GROUND_TRUTH]
     if unknown:
         raise ValueError(f"Unknown analysis problems: {unknown}")
@@ -360,7 +360,7 @@ async def run_batch(
         raise ValueError("repeats must be >= 1")
     if method == "ours" and config is None:
         config = config_for(ablation, max_steps=max_steps)
-    if method == "vanilla_ma" and config is None:
+    if method == "vanilla_mas" and config is None:
         config = ExperimentConfig(
             max_rounds=3, max_steps=max_steps, dynamic_team=False, use_memory=False,
             calibration=False, share_evidence=False, adjudication=False,
@@ -391,10 +391,12 @@ async def run_batch(
                         row = run_external_problem(method, problem_id, folder, Path(external_results), repeat, ablation)
                     elif method in {"react", "flash"}:
                         row = await run_text_problem(method, problem_id, folder, llm, max_steps, repeat, ablation)
-                    elif method in {"ours", "vanilla_ma"}:
+                    elif method in {"ours", "vanilla_mas"}:
                         memory = None
                         if method == "ours" and config.use_memory:
-                            memory_path = root / "_memory" / f"repeat{repeat}"
+                            # Freeze the same training history for every case. A per-case
+                            # copy prevents a test case from reading earlier test outcomes.
+                            memory_path = root / "_memory" / problem_id / f"repeat{repeat}"
                             if memory_snapshot and not memory_path.exists():
                                 shutil.copytree(memory_snapshot, memory_path)
                             memory = MemoryStore(memory_path, retriever=retriever)
@@ -430,7 +432,7 @@ async def run_batch(
         "method": method, "provider": provider if llm else None, "model": llm.model if llm else None,
         "reasoning_effort": llm.reasoning_effort if llm else None,
         "ablation": ablation, "config": config.to_dict() if config else None,
-        "classification": classification if method in {"ours", "vanilla_ma"} else None,
+        "classification": classification if method in {"ours", "vanilla_mas"} else None,
         "memory_snapshot": str(memory_snapshot) if memory_snapshot else None,
         "memory_retrieval": retriever.metadata() if retriever else None,
     }
