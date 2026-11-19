@@ -811,12 +811,6 @@ def _apply_scores(
         raw = probability(item["confidence"])
         value = raw
         rules = []
-        if candidate["gaps"] and tau < 1.0:
-            value = min(value, max(0.0, tau - 1e-6))
-            rules.append("open_gap_below_tau")
-        if non_increasing and candidate["gaps"] and candidate.get("confidence") is not None:
-            value = min(value, candidate["confidence"])
-            rules.append("open_gap_non_increasing")
         candidate["confidence"] = value
         candidate[field] = {"reason": item["reason"]}
         if value != raw:
@@ -867,7 +861,7 @@ async def calibrate_workspace(
             "workspace.evidence是全局去重目录，workspace.candidates通过证据id引用；目录观测可能按预算精简。"
             "历史根因不能替代本轮证据；无历史时仍独立复核。不得新增候选。对每条历史和候选都恰好输出一次。"
             f"故障类型遵循以下定义：{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}"
-            "存在未闭合的决定性缺口时不得提高该候选置信度；理由承认无法区分时分数必须体现不确定性。"
+            "理由承认无法区分时分数必须体现不确定性。"
             '只返回JSON：{"history":[{"id":"历史id","applicable":false,"reason":"..."}],'
             '"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
         )},
@@ -931,7 +925,7 @@ async def stop_or_adjust(
     top = ranked(workspace)[0]
     same_top = previous_top is not None and candidate_key(top) == candidate_key(previous_top)
     confidence = top["confidence"]
-    if config.stop_rule == "threshold" and confidence >= config.tau and not top["gaps"]:
+    if config.stop_rule == "threshold" and confidence >= config.tau:
         return {"action": "stop", "reason": f"confidence {confidence:.3f} >= tau {config.tau}"}, team, None
     if round_num >= config.max_rounds:
         return {"action": "stop", "forced": True, "reason": "round budget exhausted"}, team, None

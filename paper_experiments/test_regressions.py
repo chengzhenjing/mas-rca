@@ -413,7 +413,7 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(decision["focus_owner"], "container_runtime")
         self.assertEqual([role.id for role in team], ["app_service", "container_runtime"])
 
-    async def test_threshold_cannot_hide_open_gap(self):
+    async def test_threshold_stops_despite_open_gap(self):
         workspace = build_workspace({"app_service": {"candidates": [candidate(gaps=[gap()])]}})
         workspace["candidates"][0]["confidence"] = 0.95
         llm = FakeLLM([{
@@ -424,21 +424,22 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
             workspace, [APP], [APP], 1, llm,
             ExperimentConfig(stop_rule="threshold"), None, 0,
         )
-        self.assertEqual(decision["action"], "adjust")
-        self.assertEqual(focus["owner"], "app_service")
+        self.assertEqual(decision["action"], "stop")
+        self.assertIsNone(focus)
+        self.assertEqual(len(llm.calls), 0)
 
-    async def test_open_gap_caps_and_prevents_confidence_growth(self):
+    async def test_open_gap_does_not_cap_assessment_or_calibration_growth(self):
         workspace = build_workspace({"app_service": {"candidates": [candidate(gaps=[gap()])]}})
         llm = FakeLLM([
-            {"scores": [{"candidate_id": "c1", "confidence": 0.95, "reason": "仍有缺口"}]},
-            {"history": [], "scores": [{"candidate_id": "c1", "confidence": 0.99, "reason": "仍不确定"}]},
+            {"scores": [{"candidate_id": "c1", "confidence": 0.95, "reason": "现有证据充分"}]},
+            {"history": [], "scores": [{"candidate_id": "c1", "confidence": 0.99, "reason": "历史模式进一步支持"}]},
         ])
         await assess_workspace(workspace, llm, tau=0.8)
-        self.assertAlmostEqual(workspace["candidates"][0]["confidence"], 0.799999)
+        self.assertAlmostEqual(workspace["candidates"][0]["confidence"], 0.95)
         await calibrate_workspace(workspace, [], llm, tau=0.8)
-        self.assertAlmostEqual(workspace["candidates"][0]["confidence"], 0.799999)
-        self.assertEqual(len(workspace["assessment_constraints"]), 1)
-        self.assertEqual(len(workspace["calibration_constraints"]), 1)
+        self.assertAlmostEqual(workspace["candidates"][0]["confidence"], 0.99)
+        self.assertEqual(len(workspace["assessment_constraints"]), 0)
+        self.assertEqual(len(workspace["calibration_constraints"]), 0)
 
     async def test_invalid_calibration_gets_one_repair(self):
         workspace = build_workspace({"app_service": {"candidates": [candidate()]}})
