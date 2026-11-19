@@ -44,17 +44,29 @@ def stable_seed(base_seed: int, problem_id: str, repeat: int) -> int:
 
 def validate_matrix(matrix: dict[str, Any], repo_root: Path) -> None:
     required = {
-        "schema_version", "experiment", "fixed_environment", "defaults", "axes", "cases", "controls"
+        "schema_version", "experiment", "fixed_environment", "observability_schedule",
+        "defaults", "axes", "cases", "controls",
     }
     missing = required - matrix.keys()
     if missing:
         raise ValueError(f"缺少根字段：{sorted(missing)}")
-    if matrix["schema_version"] != "2.0.0":
-        raise ValueError("schema_version 必须为 2.0.0")
+    if matrix["schema_version"] != "2.1.0":
+        raise ValueError("schema_version 必须为 2.1.0")
     if matrix["fixed_environment"]["deployment"] != "kind":
         raise ValueError("精简矩阵要求固定使用 kind 环境")
     if set(matrix["axes"]) != set(AXES):
         raise ValueError("精简矩阵只能包含 target、workload、timing 三个增强维度")
+
+    expected_schedule = [
+        {"repeat": 1, "name": "full", "masked_actions": []},
+        {"repeat": 2, "name": "no_trace", "masked_actions": ["get_traces", "read_traces"]},
+    ]
+    schedule = matrix["observability_schedule"]
+    if len(schedule) != matrix["defaults"]["repeats"]:
+        raise ValueError("observability_schedule 必须覆盖每个 repeat")
+    for actual, expected in zip(schedule, expected_schedule):
+        if any(actual.get(key) != value for key, value in expected.items()):
+            raise ValueError("观测轮次必须依次为 full 和 no_trace，且第二轮仅屏蔽 Trace 动作")
 
     cases = matrix["cases"]
     if len(cases) != 13:
@@ -183,13 +195,15 @@ def make_episode(
         for axis in AXES
     }
     episode_id = f"{case_id}--{variation.replace(':', '-')}--r{repeat:03d}"
-    seed = stable_seed(matrix["experiment"]["seed"], problem_id, repeat)
+    # Both observations diagnose the same sampled fault, including alternate-service selection.
+    seed = stable_seed(matrix["experiment"]["seed"], problem_id, 1)
     effective_id = resolve_target(problem_id, chosen["target"], seed, cases)
     ground_truth = copy.deepcopy(cases[effective_id]["ground_truth"])
     if chosen["target"] == "single_replica":
         ground_truth["component"]["name"] = single_replica_name(
             ground_truth["component"]["name"]
         )
+    observability = copy.deepcopy(matrix["observability_schedule"][repeat - 1])
     args = shlex.split(native_command(matrix, problem_id))
     index = args.index("--problem")
     args[index:index + 2] = ["--episode-id", episode_id]
@@ -199,6 +213,8 @@ def make_episode(
         "native_problem_id": problem_id,
         "variation": variation,
         "pair_id": f"{case_id}--r{repeat:03d}",
+        "observability_pair_id": f"{case_id}--{variation.replace(':', '-')}",
+        "observability": observability,
         "repeat": repeat,
         "seed": seed,
         "dataset": {
@@ -243,6 +259,8 @@ def expand(matrix: dict[str, Any], mode: str, native_only: bool) -> dict[str, An
             continue
         selection = selection_for(case, matrix["defaults"]["matrix"])
         repeats = overrides.get("repeats", matrix["defaults"]["repeats"])
+        if repeats != len(matrix["observability_schedule"]):
+            raise ValueError("每个故障配置必须完整运行 full 和 no_trace 两个观测轮次")
         variants = combinations(selection, native_only)
         for repeat in range(1, repeats + 1):
             for variation, chosen in variants:
@@ -261,8 +279,12 @@ def expand(matrix: dict[str, Any], mode: str, native_only: bool) -> dict[str, An
         "generation_mode": mode,
         "native_only": native_only,
         "fixed_environment": copy.deepcopy(matrix["fixed_environment"]),
+        "observability_schedule": copy.deepcopy(matrix["observability_schedule"]),
         "summary": {
             "base_cases": len(matrix["cases"]),
+            "fault_configurations": len({e["observability_pair_id"] for e in episodes}),
+            "full_observability_episodes": sum(e["observability"]["name"] == "full" for e in episodes),
+            "no_trace_episodes": sum(e["observability"]["name"] == "no_trace" for e in episodes),
             "fault_episodes": len(episodes),
             "native_ready_fault_episodes": native_count,
             "adapter_ready_fault_episodes": total - native_count,

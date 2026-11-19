@@ -33,6 +33,23 @@ def test_all_planned_commands_resolve(plan):
         assert row["ground_truth"]["component"] == expected
 
 
+def test_observability_pairs_change_only_trace_availability(plan):
+    groups = {}
+    for row in plan["episodes"]:
+        groups.setdefault(row["observability_pair_id"], []).append(row)
+    assert len(groups) == 68
+    for rows in groups.values():
+        assert [row["repeat"] for row in rows] == [1, 2]
+        full, no_trace = rows
+        assert full["observability"]["name"] == "full"
+        assert full["observability"]["masked_actions"] == []
+        assert no_trace["observability"]["name"] == "no_trace"
+        assert no_trace["observability"]["masked_actions"] == ["get_traces", "read_traces"]
+        for field in ("native_problem_id", "variation", "seed", "scenario", "ground_truth"):
+            assert no_trace[field] == full[field]
+        assert Episode(no_trace).problem_id == Episode(full).problem_id
+
+
 def test_alternate_service_uses_effective_truth(plan):
     row = next(
         r

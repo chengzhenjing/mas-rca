@@ -1,4 +1,4 @@
-schema_version: 2.0.0
+schema_version: 2.1.0
 experiment: aiopslab_13_case_augmentation_compact
 generation_mode: paired_ofat
 native_only: true
@@ -19,8 +19,22 @@ fixed_environment:
     availability: per_problem_initialization
     scope_to_namespace: true
     filter_from_episode_start: true
+observability_schedule:
+- repeat: 1
+  name: full
+  masked_actions: []
+  description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+- repeat: 2
+  name: no_trace
+  masked_actions:
+  - get_traces
+  - read_traces
+  description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
 summary:
   base_cases: 13
+  fault_configurations: 13
+  full_observability_episodes: 13
+  no_trace_episodes: 13
   fault_episodes: 26
   native_ready_fault_episodes: 26
   adapter_ready_fault_episodes: 0
@@ -33,6 +47,12 @@ episodes:
   native_problem_id: assign_to_non_existent_node_social_net-analysis-1
   variation: baseline
   pair_id: assign_nonexistent_node_user--r001
+  observability_pair_id: assign_nonexistent_node_user--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 657089538
   dataset:
@@ -117,8 +137,16 @@ episodes:
   native_problem_id: assign_to_non_existent_node_social_net-analysis-1
   variation: baseline
   pair_id: assign_nonexistent_node_user--r002
+  observability_pair_id: assign_nonexistent_node_user--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 1858216848
+  seed: 657089538
   dataset:
     role: test
     split_policy: base_episode
@@ -201,6 +229,12 @@ episodes:
   native_problem_id: auth_miss_mongodb-analysis-1
   variation: baseline
   pair_id: auth_miss_url_shorten_mongodb--r001
+  observability_pair_id: auth_miss_url_shorten_mongodb--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 1060214000
   dataset:
@@ -285,8 +319,16 @@ episodes:
   native_problem_id: auth_miss_mongodb-analysis-1
   variation: baseline
   pair_id: auth_miss_url_shorten_mongodb--r002
+  observability_pair_id: auth_miss_url_shorten_mongodb--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 252559033
+  seed: 1060214000
   dataset:
     role: test
     split_policy: base_episode
@@ -369,6 +411,12 @@ episodes:
   native_problem_id: k8s_target_port-misconfig-analysis-1
   variation: baseline
   pair_id: target_port_user--r001
+  observability_pair_id: target_port_user--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 1161330085
   dataset:
@@ -453,8 +501,16 @@ episodes:
   native_problem_id: k8s_target_port-misconfig-analysis-1
   variation: baseline
   pair_id: target_port_user--r002
+  observability_pair_id: target_port_user--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 549110877
+  seed: 1161330085
   dataset:
     role: test
     split_policy: base_episode
@@ -537,6 +593,12 @@ episodes:
   native_problem_id: k8s_target_port-misconfig-analysis-2
   variation: baseline
   pair_id: target_port_text--r001
+  observability_pair_id: target_port_text--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 273631835
   dataset:
@@ -621,8 +683,16 @@ episodes:
   native_problem_id: k8s_target_port-misconfig-analysis-2
   variation: baseline
   pair_id: target_port_text--r002
+  observability_pair_id: target_port_text--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 146225623
+  seed: 273631835
   dataset:
     role: test
     split_policy: base_episode
@@ -705,6 +775,12 @@ episodes:
   native_problem_id: k8s_target_port-misconfig-analysis-3
   variation: baseline
   pair_id: target_port_post_storage--r001
+  observability_pair_id: target_port_post_storage--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 685897493
   dataset:
@@ -789,8 +865,16 @@ episodes:
   native_problem_id: k8s_target_port-misconfig-analysis-3
   variation: baseline
   pair_id: target_port_post_storage--r002
+  observability_pair_id: target_port_post_storage--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 1306111575
+  seed: 685897493
   dataset:
     role: test
     split_policy: base_episode
@@ -873,6 +957,12 @@ episodes:
   native_problem_id: misconfig_app_hotel_res-analysis-1
   variation: baseline
   pair_id: misconfig_app_geo--r001
+  observability_pair_id: misconfig_app_geo--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 1683056073
   dataset:
@@ -957,8 +1047,16 @@ episodes:
   native_problem_id: misconfig_app_hotel_res-analysis-1
   variation: baseline
   pair_id: misconfig_app_geo--r002
+  observability_pair_id: misconfig_app_geo--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 1149721195
+  seed: 1683056073
   dataset:
     role: test
     split_policy: base_episode
@@ -1041,6 +1139,12 @@ episodes:
   native_problem_id: redeploy_without_PV-analysis-1
   variation: baseline
   pair_id: redeploy_without_pv--r001
+  observability_pair_id: redeploy_without_pv--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 351380413
   dataset:
@@ -1121,8 +1225,16 @@ episodes:
   native_problem_id: redeploy_without_PV-analysis-1
   variation: baseline
   pair_id: redeploy_without_pv--r002
+  observability_pair_id: redeploy_without_pv--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 2144320998
+  seed: 351380413
   dataset:
     role: test
     split_policy: base_episode
@@ -1201,6 +1313,12 @@ episodes:
   native_problem_id: revoke_auth_mongodb-analysis-1
   variation: baseline
   pair_id: revoke_auth_mongodb_geo--r001
+  observability_pair_id: revoke_auth_mongodb_geo--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 732436058
   dataset:
@@ -1285,8 +1403,16 @@ episodes:
   native_problem_id: revoke_auth_mongodb-analysis-1
   variation: baseline
   pair_id: revoke_auth_mongodb_geo--r002
+  observability_pair_id: revoke_auth_mongodb_geo--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 391011109
+  seed: 732436058
   dataset:
     role: test
     split_policy: base_episode
@@ -1369,6 +1495,12 @@ episodes:
   native_problem_id: revoke_auth_mongodb-analysis-2
   variation: baseline
   pair_id: revoke_auth_mongodb_rate--r001
+  observability_pair_id: revoke_auth_mongodb_rate--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 395967279
   dataset:
@@ -1453,8 +1585,16 @@ episodes:
   native_problem_id: revoke_auth_mongodb-analysis-2
   variation: baseline
   pair_id: revoke_auth_mongodb_rate--r002
+  observability_pair_id: revoke_auth_mongodb_rate--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 808984358
+  seed: 395967279
   dataset:
     role: test
     split_policy: base_episode
@@ -1537,6 +1677,12 @@ episodes:
   native_problem_id: scale_pod_zero_social_net-analysis-1
   variation: baseline
   pair_id: scale_pod_zero_user--r001
+  observability_pair_id: scale_pod_zero_user--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 2098283546
   dataset:
@@ -1621,8 +1767,16 @@ episodes:
   native_problem_id: scale_pod_zero_social_net-analysis-1
   variation: baseline
   pair_id: scale_pod_zero_user--r002
+  observability_pair_id: scale_pod_zero_user--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 239263598
+  seed: 2098283546
   dataset:
     role: test
     split_policy: base_episode
@@ -1705,6 +1859,12 @@ episodes:
   native_problem_id: user_unregistered_mongodb-analysis-1
   variation: baseline
   pair_id: user_unregistered_mongodb_geo--r001
+  observability_pair_id: user_unregistered_mongodb_geo--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 1121072726
   dataset:
@@ -1789,8 +1949,16 @@ episodes:
   native_problem_id: user_unregistered_mongodb-analysis-1
   variation: baseline
   pair_id: user_unregistered_mongodb_geo--r002
+  observability_pair_id: user_unregistered_mongodb_geo--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 1415009718
+  seed: 1121072726
   dataset:
     role: test
     split_policy: base_episode
@@ -1873,6 +2041,12 @@ episodes:
   native_problem_id: user_unregistered_mongodb-analysis-2
   variation: baseline
   pair_id: user_unregistered_mongodb_rate--r001
+  observability_pair_id: user_unregistered_mongodb_rate--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 1321815405
   dataset:
@@ -1957,8 +2131,16 @@ episodes:
   native_problem_id: user_unregistered_mongodb-analysis-2
   variation: baseline
   pair_id: user_unregistered_mongodb_rate--r002
+  observability_pair_id: user_unregistered_mongodb_rate--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 1528030147
+  seed: 1321815405
   dataset:
     role: test
     split_policy: base_episode
@@ -2041,6 +2223,12 @@ episodes:
   native_problem_id: wrong_bin_usage-analysis-1
   variation: baseline
   pair_id: wrong_bin_usage_profile--r001
+  observability_pair_id: wrong_bin_usage_profile--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
   seed: 974090403
   dataset:
@@ -2125,8 +2313,16 @@ episodes:
   native_problem_id: wrong_bin_usage-analysis-1
   variation: baseline
   pair_id: wrong_bin_usage_profile--r002
+  observability_pair_id: wrong_bin_usage_profile--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 1765294768
+  seed: 974090403
   dataset:
     role: test
     split_policy: base_episode

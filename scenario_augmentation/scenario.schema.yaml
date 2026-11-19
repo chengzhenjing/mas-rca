@@ -6,11 +6,11 @@ description: >-
   工作负载和故障时序变体；所有案例共享固定运行环境与观测配置。
 type: object
 additionalProperties: false
-required: [schema_version, experiment, fixed_environment, defaults, axes, cases, controls]
+required: [schema_version, experiment, fixed_environment, observability_schedule, defaults, axes, cases, controls]
 properties:
   schema_version:
     type: string
-    const: 2.0.0
+    const: 2.1.0
   experiment:
     type: object
     additionalProperties: false
@@ -24,6 +24,11 @@ properties:
       description: {type: string}
   fixed_environment:
     "$ref": "#/$defs/fixedEnvironment"
+  observability_schedule:
+    type: array
+    minItems: 2
+    maxItems: 2
+    items: {"$ref": "#/$defs/observabilityRound"}
   defaults:
     type: object
     additionalProperties: false
@@ -89,6 +94,19 @@ properties:
       hard_negatives: {const: []}
 
 "$defs":
+  observabilityRound:
+    type: object
+    additionalProperties: false
+    required: [repeat, name, masked_actions]
+    properties:
+      repeat: {type: integer, enum: [1, 2]}
+      name: {type: string, enum: [full, no_trace]}
+      masked_actions:
+        type: array
+        uniqueItems: true
+        items: {type: string, enum: [get_traces, read_traces]}
+      description: {type: string}
+
   fixedEnvironment:
     type: object
     additionalProperties: false

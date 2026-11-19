@@ -34,7 +34,10 @@ class Orchestrator:
         self.use_wandb = os.getenv("USE_WANDB", "false").lower() == "true"
         self.results_dir = results_dir
 
-    def init_problem(self, problem_id: str, *, start_scenario=None, deploy_app: bool = True):
+    def init_problem(
+        self, problem_id: str, *, start_scenario=None, masked_actions=None,
+        deploy_app: bool = True,
+    ):
         """Initialize a problem instance for the agent to solve.
 
         Args:
@@ -99,10 +102,8 @@ class Orchestrator:
 
         task_desc = prob.get_task_description()
         instructions = prob.get_instructions()
-        actions = prob.get_available_actions()
-
-        self.action_backend = NativeActionBackend(prob)
-        return task_desc, instructions, actions
+        self.action_backend = NativeActionBackend(prob, masked_actions=masked_actions)
+        return task_desc, instructions, self.action_backend.actions
 
     def register_agent(self, agent, name="agent"):
         """Register the agent for the current session.

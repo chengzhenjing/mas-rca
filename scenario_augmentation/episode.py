@@ -47,9 +47,25 @@ class Episode:
         self.workload = row["scenario"]["workload"]
         phases(self.workload)
         self.timing = FaultTimingAdapter(row["scenario"]["timing"])
+        self.observability = row["observability"]
+        self.observability_pair_id = row["observability_pair_id"]
+        expected_observability = {
+            1: ("full", []),
+            2: ("no_trace", ["get_traces", "read_traces"]),
+        }
+        expected_name, expected_masked = expected_observability[row["repeat"]]
+        if (
+            self.observability.get("name") != expected_name
+            or self.observability.get("masked_actions") != expected_masked
+        ):
+            raise ValueError("Observability condition does not match the planned repeat")
+        self.masked_actions = list(expected_masked)
         self.report = {
             key: row[key]
-            for key in ("episode_id", "pair_id", "repeat", "seed", "scenario")
+            for key in (
+                "episode_id", "pair_id", "observability_pair_id", "repeat", "seed",
+                "scenario", "observability",
+            )
         }
         self.report.update(
             base_problem_id=self.base_id,

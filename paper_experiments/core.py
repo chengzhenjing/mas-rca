@@ -411,10 +411,13 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
 "evidence":[{{"source_id":"{role.id}:q1","observation":"工具原文","relation":"SUPPORTS"}}],
 "gaps":[{{"missing_observation":"...","tool":"exec_shell","args":["只读命令"],"decision_impact":"..."}}]}}]}}
 """
+    trace_note = ""
+    if {"get_traces", "read_traces"}.intersection(getattr(backend, "masked_actions", [])):
+        trace_note = "\n本次实验未注册 Trace 导出与读取工具；不要请求或假设存在 Trace 证据，使用其余已注册工具取证。"
     system = f"""你是故障诊断专家 {role.id}。职责：{role.description}。
 对命名空间 {namespace} 的事故独立取证。使用注册的原生只读工具，不得调用submit，不得修复系统。
 最多进行 {config.max_steps - 1} 次模型交互，最后必须提交JSON。{shared}{focus}
-{KUBERNETES_QUERY_GUIDELINES}
+{KUBERNETES_QUERY_GUIDELINES}{trace_note}
 
 {output_contract}
 """

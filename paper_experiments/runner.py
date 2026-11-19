@@ -24,7 +24,8 @@ from .common import ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for
 from .core import MemoryStore, diagnose, diagnose_vanilla
 
 RESULT_FIELDS = [
-    "method", "condition", "problem_id", "episode_id", "pair_id", "base_problem_id", "repeat", "success", "system_level_correct",
+    "method", "condition", "problem_id", "episode_id", "pair_id", "observability_pair_id",
+    "observability_condition", "masked_actions", "base_problem_id", "repeat", "success", "system_level_correct",
     "fault_type_correct", "component_correct", "pair_at_1", "rca_succ_stratus",
     "root_cause_precision", "root_cause_recall", "root_cause_f1", "root_cause_exact_set",
     "component_set_precision", "component_set_recall", "component_set_f1", "component_exact_set", "TTA",
@@ -125,7 +126,13 @@ async def run_ours_problem(
     orch = Orchestrator(results_dir=folder)
     orch.register_agent(None, name=f"paper-{method}")
     try:
-        options = {"start_scenario": episode.start} if episode else {}
+        options = (
+            {
+                "start_scenario": episode.start,
+                "masked_actions": getattr(episode, "masked_actions", []),
+            }
+            if episode else {}
+        )
         description, instructions, _ = orch.init_problem(problem_id, **options)
         task = f"{description}\n\n{instructions}"
         problem = orch.session.problem
@@ -197,11 +204,17 @@ async def run_ours_problem(
             )
         if episode:
             episode.finish()
-            result.update(episode_id=episode.row["episode_id"], pair_id=episode.pair_id,
-                          base_problem_id=episode.base_id, augmentation=episode.report)
+            result.update(
+                episode_id=episode.row["episode_id"], pair_id=episode.pair_id,
+                observability_pair_id=getattr(episode, "observability_pair_id", None),
+                observability_condition=getattr(episode, "observability", {}).get("name"),
+                masked_actions=getattr(episode, "masked_actions", []),
+                base_problem_id=episode.base_id, augmentation=episode.report,
+            )
         result["native_observability"] = {
             "backend": orch.action_backend.name,
             "available_actions": sorted(orch.action_backend.actions),
+            "masked_actions": getattr(orch.action_backend, "masked_actions", []),
         }
         if method == "ours" and memory:
             final_services = _collect_services(
@@ -392,7 +405,13 @@ async def run_batch(
                     print(f"{method} {problem_id} repeat{repeat} FAILED: {type(exc).__name__}: {exc}", flush=True)
                     row = error_result(method, problem_id, repeat, ablation, exc)
                 if episode:
-                    row.update(episode_id=episode.row["episode_id"], pair_id=episode.pair_id, base_problem_id=episode.base_id)
+                    row.update(
+                        episode_id=episode.row["episode_id"], pair_id=episode.pair_id,
+                        observability_pair_id=getattr(episode, "observability_pair_id", None),
+                        observability_condition=getattr(episode, "observability", {}).get("name"),
+                        masked_actions=getattr(episode, "masked_actions", []),
+                        base_problem_id=episode.base_id,
+                    )
                 rows.append(row)
                 dump(folder / "result.json", row)
                 print(

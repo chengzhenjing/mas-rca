@@ -9,9 +9,17 @@ import threading
 class NativeActionBackend:
     name = 'aiopslab_native'
 
-    def __init__(self, problem):
+    def __init__(self, problem, masked_actions=None):
         self.problem = problem
-        self.actions = problem.get_available_actions()
+        available_actions = problem.get_available_actions()
+        self.masked_actions = sorted(set(masked_actions or []))
+        unknown = set(self.masked_actions) - available_actions.keys()
+        if unknown:
+            raise ValueError(f'Cannot mask unregistered native actions: {sorted(unknown)}')
+        self.actions = {
+            name: description for name, description in available_actions.items()
+            if name not in self.masked_actions
+        }
         self._lock = threading.RLock()
 
     def signature(self, name):

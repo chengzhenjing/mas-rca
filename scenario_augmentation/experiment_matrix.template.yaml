@@ -1,4 +1,4 @@
-schema_version: 2.0.0
+schema_version: 2.1.0
 
 experiment:
   name: aiopslab_13_case_augmentation_compact
@@ -8,7 +8,7 @@ experiment:
   split_policy: base_episode
   description: >-
     每个案例仅保留当前可执行的基线、故障目标、工作负载和故障时序变体。
-    默认 paired OFAT 每轮 68 个故障场景，重复 2 次，共 136 个；不含 Noop。
+    68 个故障配置分别进行完整观测和无 Trace 配对诊断，共 136 个 episode；不含 Noop。
 
 fixed_environment:
   deployment: kind
@@ -21,6 +21,16 @@ fixed_environment:
     availability: per_problem_initialization
     scope_to_namespace: true
     filter_from_episode_start: true
+
+observability_schedule:
+  - repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  - repeat: 2
+    name: no_trace
+    masked_actions: [get_traces, read_traces]
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
 
 defaults:
   repeats: 2
