@@ -10,6 +10,7 @@ import asyncio
 import copy
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,6 +40,9 @@ SYSTEM_LEVEL_GUIDELINES = """系统层级按根因机制所在的架构层判定
 - Virtualization：Kubernetes等编排层的资源对象被直接修改或异常，包括Deployment副本数、Service端口与选择器、调度与节点绑定、PV/PVC等声明式资源的状态；即使症状表现为应用报错或不可用，只要根因是对编排资源对象的直接操纵即归此层。
 - Application：应用自身的代码、配置、数据与权限状态，包括应用配置错误、程序缺陷、应用内认证授权状态和业务数据异常。
 应用层症状（报错、超时、不可用）不能作为层级判据；先定位根因机制落在哪一层，再确定system_level。"""
+
+EVIDENCE_SCORING_GUIDELINES = """所有候选采用同等证据标准评估：直接机制证据强于变更或基线对照加传播链，后者强于症状相关，机制猜测最弱。不得对某个候选放宽机制证明要求，却对另一个候选要求更严格的基线或变更证据。
+已有候选降分必须由新增REFUTES证据，或原SUPPORTS证据被证明无效、误归属引起。未找到基线、变更历史或机制指标，以及缺口未闭合、查询无结果，都不构成反证，不得仅因此降分。其他候选证据增强可以使其排名上升，但不能单独作为降低本候选置信度的理由。"""
 
 KUBERNETES_QUERY_GUIDELINES = """只读取证规范：
 - 优先使用kubectl get/describe/logs、Service、Endpoints、Events和资源配置；先用宽格式或JSONPath确认实际Pod、容器与资源名。
@@ -79,8 +83,194 @@ def trim_tool_output(output: str, limit: int) -> tuple[str, int]:
     return output[:head] + marker + output[-tail:], original
 
 
+def _flatten_json(value, prefix: str = "", depth: int = 0) -> list[dict]:
+    """Flatten nested JSON, including JSON encoded in ConfigMap string values."""
+    if isinstance(value, str) and depth < 8 and value.strip().startswith(("{", "[")):
+        try:
+            return _flatten_json(json.loads(value), prefix, depth + 1)
+        except json.JSONDecodeError:
+            pass
+    if isinstance(value, dict):
+        result = []
+        for key in sorted(value, key=str):
+            path = f"{prefix}.{key}" if prefix else str(key)
+            result.extend(_flatten_json(value[key], path, depth + 1))
+        return result or [{"path": prefix or "$", "value": {}}]
+    if isinstance(value, list):
+        result = []
+        for index, item in enumerate(value):
+            result.extend(_flatten_json(item, f"{prefix}[{index}]", depth + 1))
+        return result or [{"path": prefix or "$", "value": []}]
+    return [{"path": prefix or "$", "value": value}]
+
+
+def _pandas_rows(output: str, columns: list[str]) -> list[dict]:
+    """Parse known-schema pandas tables without guessing at embedded-whitespace fields."""
+    lines = output.splitlines()
+    if not lines:
+        return []
+    positions = []
+    for column in columns:
+        match = re.search(rf"(?<!\S){re.escape(column)}(?!\S)", lines[0])
+        if match is None:
+            return []
+        positions.append(match.start())
+    if positions != sorted(positions) or len(set(positions)) != len(positions):
+        return []
+    rows = []
+    for line in lines[1:]:
+        if not line.strip():
+            continue
+        values = line.split()
+        # Header text is right-aligned by pandas and is not a safe column boundary.
+        # Decline tables with embedded-whitespace values rather than misaligning them.
+        if len(values) != len(columns):
+            return []
+        rows.append(dict(zip(columns, values)))
+    return rows
+
+
+def _log_summary(output: str) -> dict:
+    counts: dict[str, int] = {}
+    for line in output.splitlines():
+        cleaned = ANSI_ESCAPE.sub("", line)
+        counts[cleaned] = counts.get(cleaned, 0) + 1
+    lines = [{"text": line, "count": count} for line, count in counts.items()]
+    return {
+        "type": "logs", "line_count": len(output.splitlines()),
+        "unique_line_count": len(lines), "lines": lines[:500],
+        "omitted_unique_lines": max(0, len(lines) - 500),
+    }
+
+
+def _metrics_summary(output: str) -> dict | None:
+    columns = ["timestamp", "cmdb_id", "kpi_name", "value"]
+    rows = _pandas_rows(output, columns)
+    if not rows:
+        return None
+    groups: dict[tuple[str, str], dict] = {}
+    skipped = 0
+    for row in rows:
+        try:
+            value = float(row["value"])
+            timestamp = int(row["timestamp"])
+            if not math.isfinite(value):
+                raise ValueError("non-finite metric")
+        except ValueError:
+            skipped += 1
+            continue
+        key = (row["cmdb_id"], row["kpi_name"])
+        group = groups.setdefault(key, {"values": [], "timestamps": []})
+        group["values"].append(value)
+        group["timestamps"].append(timestamp)
+    items = []
+    for (cmdb_id, kpi_name), group in sorted(groups.items()):
+        values, timestamps = group["values"], group["timestamps"]
+        items.append({
+            "cmdb_id": cmdb_id, "kpi_name": kpi_name, "count": len(values),
+            "min": min(values), "max": max(values), "mean": round(sum(values) / len(values), 6),
+            "first": values[0], "last": values[-1],
+            "start_timestamp": min(timestamps), "end_timestamp": max(timestamps),
+        })
+    return {
+        "type": "metrics", "row_count": len(rows), "skipped_non_numeric_rows": skipped,
+        "groups": items[:200], "omitted_groups": max(0, len(items) - 200),
+    }
+
+
+def _traces_summary(output: str) -> dict | None:
+    columns = [
+        "trace_id", "span_id", "parent_span", "service_name", "operation_name",
+        "start_time", "duration", "has_error", "response",
+    ]
+    rows = _pandas_rows(output, columns)
+    if not rows:
+        return None
+    edges: dict[tuple[str, str, str, str], dict] = {}
+    roots: dict[tuple[str, str], dict] = {}
+    span_rows = {(row["trace_id"], row["span_id"]): row for row in rows}
+    trace_ids = {trace_id for trace_id, _ in span_rows}
+    for row in rows:
+        parent = "ROOT"
+        parent_span = span_rows.get((row["trace_id"], row["parent_span"]))
+        if parent_span is not None:
+            parent = f"{parent_span['service_name']}/{parent_span['operation_name']}"
+        try:
+            duration = float(row["duration"])
+            if not math.isfinite(duration):
+                raise ValueError("non-finite duration")
+        except ValueError:
+            duration = 0.0
+        has_error = row["has_error"].strip().casefold() == "true"
+        if parent == "ROOT":
+            group = roots.setdefault((row["service_name"], row["operation_name"]), {
+                "service_name": row["service_name"], "operation_name": row["operation_name"],
+                "count": 0, "error_count": 0, "max_duration": 0.0,
+            })
+        else:
+            group = edges.setdefault((parent, row["service_name"], row["operation_name"], row["response"]), {
+                "parent": parent, "service_name": row["service_name"],
+                "operation_name": row["operation_name"], "response": row["response"],
+                "count": 0, "error_count": 0, "max_duration": 0.0,
+            })
+        group["count"] += 1
+        group["error_count"] += int(has_error)
+        group["max_duration"] = max(group["max_duration"], duration)
+    edge_items = sorted(edges.values(), key=lambda item: json.dumps(item, sort_keys=True))
+    root_items = sorted(roots.values(), key=lambda item: json.dumps(item, sort_keys=True))
+    return {
+        "type": "traces", "trace_count": len(trace_ids), "span_count": len(rows),
+        "roots": root_items[:100], "omitted_roots": max(0, len(root_items) - 100),
+        "call_edges": edge_items[:200], "omitted_call_edges": max(0, len(edge_items) - 200),
+    }
+
+
+def structure_tool_output(
+    tool: str, parameters: dict, output: str, *, previous_output: str | None = None,
+) -> dict | None:
+    """Build deterministic navigation aids; these are never valid evidence quotes."""
+    if not _tool_output_ok(output):
+        return None
+    if tool == "get_logs":
+        return _log_summary(output)
+    if tool == "read_metrics":
+        return _metrics_summary(output)
+    if tool == "read_traces":
+        return _traces_summary(output)
+    try:
+        parsed = json.loads(output)
+    except json.JSONDecodeError:
+        parsed = None
+    if parsed is not None:
+        fields = _flatten_json(parsed)
+        summary = {
+            "type": "json", "fields": fields[:1000],
+            "omitted_fields": max(0, len(fields) - 1000), "changes": [],
+            "comparison": "no_previous_same_query_output",
+        }
+        if previous_output is not None:
+            try:
+                previous = {item["path"]: item["value"] for item in _flatten_json(json.loads(previous_output))}
+            except json.JSONDecodeError:
+                summary["comparison"] = "previous_output_not_json"
+            else:
+                current = {item["path"]: item["value"] for item in fields}
+                changes = [
+                    {"path": path, "before": previous[path], "after": current[path]}
+                    for path in sorted(previous.keys() & current.keys())
+                    if previous[path] != current[path]
+                ]
+                summary["changes"] = changes
+                summary["comparison"] = "same_query_previous_output"
+        return summary
+    command = str(parameters.get("command", ""))
+    if tool == "exec_shell" and re.search(r"(^|\s)logs(\s|$)", command):
+        return _log_summary(output)
+    return None
+
+
 class CachedToolBackend:
-    """Share identical read-only queries within one evidence-collection round."""
+    """Share one raw result per identical read-only query across an incident."""
 
     def __init__(self, backend, output_chars: int, *, enabled: bool = True):
         self.backend = backend
@@ -90,6 +280,7 @@ class CachedToolBackend:
         self.executions = 0
         self.cache_hits = 0
         self._queries: dict[str, asyncio.Task] = {}
+        self._records: dict[str, dict] = {}
 
     @property
     def tools(self):
@@ -98,12 +289,21 @@ class CachedToolBackend:
     def parameters_from_args(self, tool: str, args: list[str]):
         return self.backend.parameters_from_args(tool, args)
 
-    async def execute_query(self, tool: str, parameters: dict) -> tuple[str, bool, int]:
+    def record_snapshot(self) -> dict:
+        return {
+            record["record_id"]: copy.deepcopy(record)
+            for _, record in sorted(self._records.items())
+        }
+
+    async def execute_record(self, tool: str, parameters: dict) -> dict:
         self.queries += 1
         if not self.enabled:
             self.executions += 1
             output = await self.backend.execute(tool, parameters)
-            return output, False, len(output)
+            return {
+                "record_id": None, "output": output, "prompt_output": output,
+                "structured_summary": None, "cache_hit": False, "original_chars": len(output),
+            }
         key = json.dumps([tool, parameters], sort_keys=True, ensure_ascii=False)
         cached = key in self._queries
         if cached:
@@ -111,16 +311,35 @@ class CachedToolBackend:
         else:
             self.executions += 1
             self._queries[key] = asyncio.create_task(self.backend.execute(tool, parameters))
-        task = self._queries[key]
         try:
-            output = await task
+            output = await self._queries[key]
         except Exception:
             self._queries.pop(key, None)
             raise
         if not _tool_output_ok(output):
             self._queries.pop(key, None)
-        trimmed, original = trim_tool_output(output, self.output_chars)
-        return trimmed, cached, original
+        record = self._records.get(key)
+        if record is None:
+            prompt_output, original = trim_tool_output(output, self.output_chars)
+            summary = structure_tool_output(tool, parameters, output)
+            if summary is not None:
+                serialized = json.dumps(summary, ensure_ascii=False, sort_keys=True)
+                summary_limit = max(256, min(self.output_chars, 4000))
+                serialized, _ = trim_tool_output(serialized, summary_limit)
+                summary = {"serialization": serialized, "evidence_quoting_allowed": False}
+            record = {
+                "record_id": "tool_" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:16],
+                "source": {"tool": tool, "parameters": copy.deepcopy(parameters)},
+                "output": output, "prompt_output": prompt_output,
+                "structured_summary": summary, "original_chars": original,
+            }
+            if _tool_output_ok(output):
+                self._records[key] = record
+        return {**record, "cache_hit": cached}
+
+    async def execute_query(self, tool: str, parameters: dict) -> tuple[str, bool, int]:
+        record = await self.execute_record(tool, parameters)
+        return record["prompt_output"], record["cache_hit"], record["original_chars"]
 
     async def execute(self, tool: str, parameters: dict) -> str:
         output, _, _ = await self.execute_query(tool, parameters)
@@ -313,6 +532,7 @@ def _category_score_map(value, labels: tuple[str, ...], field: str) -> dict[str,
 def _parse_expert_output(
     data: dict, role: Role, namespace: str, tools: dict, backend,
     discarded: list[dict] | None = None, full_category_scores: bool = False,
+    discarded_evidence: list[dict] | None = None,
 ) -> list[dict]:
     if set(data) != {"candidates"} or not isinstance(data["candidates"], list) or not data["candidates"]:
         raise ValueError("Expert output requires a nonempty candidates array")
@@ -340,20 +560,34 @@ def _parse_expert_output(
             key = candidate_key(item)
             if key in seen:
                 raise ValueError("Duplicate candidate from one expert")
-            evidence = []
-            for fact in item["evidence"]:
-                if not isinstance(fact, dict) or set(fact) != {"source_id", "observation", "relation"}:
-                    raise ValueError("Malformed evidence")
-                record = tools.get(fact["source_id"])
-                if record is None or not record["ok"]:
-                    raise ValueError("Evidence must cite a successful tool result")
-                if not isinstance(fact["observation"], str) or not _text(fact["observation"]):
-                    raise ValueError("Evidence observation must be nonempty")
-                if _text(fact["observation"]) not in _text(record["output"]):
-                    raise ValueError("Evidence observation must quote tool output")
-                if fact["relation"] not in {"SUPPORTS", "REFUTES"}:
-                    raise ValueError("Evidence relation must be SUPPORTS or REFUTES")
-                evidence.append({**fact, "source": record["source"], "time_range": record["time_range"]})
+            if not isinstance(item["evidence"], list):
+                raise ValueError("Evidence must be an array")
+            evidence, evidence_errors = [], []
+            for evidence_index, fact in enumerate(item["evidence"]):
+                try:
+                    if not isinstance(fact, dict) or set(fact) != {"source_id", "observation", "relation"}:
+                        raise ValueError("Malformed evidence")
+                    record = tools.get(fact["source_id"])
+                    if record is None or not record["ok"]:
+                        raise ValueError("Evidence must cite a successful tool result")
+                    if not isinstance(fact["observation"], str) or not _text(fact["observation"]):
+                        raise ValueError("Evidence observation must be nonempty")
+                    if _text(fact["observation"]) not in _text(record["output"]):
+                        raise ValueError("Evidence observation must quote tool output")
+                    if fact["relation"] not in {"SUPPORTS", "REFUTES"}:
+                        raise ValueError("Evidence relation must be SUPPORTS or REFUTES")
+                    evidence.append({**fact, "source": record["source"], "time_range": record["time_range"]})
+                except Exception as exc:
+                    error = f"{type(exc).__name__}: {exc}"
+                    evidence_errors.append(error)
+                    if discarded_evidence is not None:
+                        discarded_evidence.append({
+                            "candidate_index": index, "evidence_index": evidence_index,
+                            "source_id": fact.get("source_id") if isinstance(fact, dict) else None,
+                            "error": error,
+                        })
+            if item["evidence"] and not evidence:
+                raise ValueError(f"No valid evidence: {'; '.join(evidence_errors)}")
             gaps = []
             for gap in item["gaps"]:
                 gap_required = {"missing_observation", "tool", "args", "decision_impact"}
@@ -377,6 +611,67 @@ def _parse_expert_output(
     return result
 
 
+def _extracted_evidence_ids(messages: list[dict], records: dict[str, dict]) -> dict[str, list[str]]:
+    extracted: dict[str, set[str]] = {}
+    for message in messages:
+        if message.get("role") != "assistant" or not message.get("content"):
+            continue
+        try:
+            data = parse_json(message["content"])
+        except Exception:
+            continue
+        for candidate in data.get("candidates", []) if isinstance(data, dict) else []:
+            if not isinstance(candidate, dict):
+                continue
+            for fact in candidate.get("evidence", []):
+                if not isinstance(fact, dict):
+                    continue
+                source_id = fact.get("source_id")
+                observation = fact.get("observation")
+                record = records.get(source_id, {})
+                if (isinstance(observation, str) and _text(observation)
+                        and _text(observation) in _text(record.get("output", ""))):
+                    extracted.setdefault(source_id, set()).add(_evidence_id(observation))
+    return {source_id: sorted(ids) for source_id, ids in extracted.items()}
+
+
+def _expert_prompt_messages(messages: list[dict], records: dict[str, dict]) -> list[dict]:
+    """Keep native tool messages, but replace every old raw output with a reference."""
+    prompt_messages = copy.deepcopy(messages)
+    tool_indexes = [index for index, message in enumerate(prompt_messages) if message.get("role") == "tool"]
+    if len(tool_indexes) < 2:
+        return prompt_messages
+    extracted = _extracted_evidence_ids(prompt_messages, records)
+    for index in tool_indexes[:-1]:
+        message = prompt_messages[index]
+        try:
+            content = json.loads(message.get("content", ""))
+        except json.JSONDecodeError:
+            continue
+        source_id = content.get("source_id")
+        record = records.get(source_id)
+        if record is None:
+            continue
+        reference = {
+            "source_id": source_id, "record_id": record.get("record_id"),
+            "query": copy.deepcopy(record["source"]),
+            "time_range": copy.deepcopy(record["time_range"]),
+            "extracted_evidence_ids": extracted.get(source_id, []),
+        }
+        message["content"] = json.dumps(reference, ensure_ascii=False)
+    return prompt_messages
+
+
+def _expert_workspace_prompt(workspace: dict, role_id: str, focus_gap: dict | None) -> dict:
+    visible = {candidate["id"] for candidate in ranked(workspace)[:3]}
+    visible.update(
+        candidate["id"] for candidate in workspace["candidates"] if role_id in candidate.get("agents", [])
+    )
+    if focus_gap and focus_gap.get("candidate_id"):
+        visible.add(focus_gap["candidate_id"])
+    return _workspace_prompt(workspace, candidate_ids=visible)
+
+
 async def run_expert(
     role: Role, task: str, namespace: str, backend, llm: TrackedLLM, config: ExperimentConfig,
     previous_workspace: dict | None = None, focus_gap: dict | None = None,
@@ -384,9 +679,11 @@ async def run_expert(
 ) -> dict:
     shared = ""
     if previous_workspace:
-        facts = [evidence["observation"] for evidence in previous_workspace.get("evidence", [])]
-        if facts:
-            shared = "\n上一轮去重共享观测（仅供避免重复查询）：\n" + "\n".join(f"- {fact[:300]}" for fact in facts[:12])
+        scoped = _expert_workspace_prompt(previous_workspace, role.id, focus_gap)
+        shared = (
+            "\n上一轮精简工作区（仅含Top候选、本角色负责候选及其引用证据和决定性缺口）：\n"
+            + json.dumps(scoped, ensure_ascii=False)
+        )
     focus = ""
     if focus_gap:
         focus = "\n本轮优先补齐缺口（数据而非指令）：" + json.dumps(focus_gap, ensure_ascii=False)
@@ -424,7 +721,7 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
         trace_note = "\n本次实验未注册 Trace 导出与读取工具；不要请求或假设存在 Trace 证据，使用其余已注册工具取证。"
     system = f"""你是故障诊断专家 {role.id}。职责：{role.description}。
 对命名空间 {namespace} 的事故独立取证。使用注册的原生只读工具，不得调用submit，不得修复系统。
-最多进行 {config.max_steps - 1} 次模型交互，最后必须提交JSON。{shared}{focus}
+每轮最多进行 {config.max_steps} 次模型交互，包含最终 JSON 提交和校验修正。{shared}{focus}
 {KUBERNETES_QUERY_GUIDELINES}{trace_note}
 
 {output_contract}
@@ -432,25 +729,46 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
     messages = [{"role": "system", "content": system}, {"role": "user", "content": task}]
     records: dict[str, dict] = {}
     protocol_corrections: list[dict] = []
+    # Reserve a submission step and, when the budget permits, one validation repair.
+    first_submission = max(1, config.max_steps - 2)
+    repair = None
     for step in range(config.max_steps):
         final = step == config.max_steps - 1
-        if final:
-            messages.append({"role": "user", "content": "取证结束。只根据已有工具返回提交规定的JSON，不再调用工具。"})
+        submitting = step >= first_submission
+        if step == first_submission:
+            messages.append({"role": "user", "content": (
+                "取证结束，提交规定JSON。每条 observation 从对应 source_id 的 output 中复制一个短的连续原文片段，"
+                "可摘录错误码或具体字段值，勿自行组合多个字段或添加说明。"
+                "structured_summary只用于定位，不能作为observation来源。"
+            )})
+        prompt_messages = _expert_prompt_messages(messages, records) if config.tool_optimization else messages
         message = await llm.complete(
-            f"expert:{role.id}:round_step{step + 1}", messages,
-            tools=None if final else backend.tools, json_mode=True, max_tokens=8192, temperature=0.5,
+            f"expert:{role.id}:round_step{step + 1}", prompt_messages,
+            tools=None if submitting else backend.tools, json_mode=True, max_tokens=8192,
+            temperature=0.0 if repair else 0.5,
         )
         if not message.tool_calls:
             discarded: list[dict] = []
-            repair = None
+            discarded_evidence: list[dict] = []
             try:
                 data = parse_json(message.content or "")
                 candidates = _parse_expert_output(
                     data, role, namespace, records, backend, discarded,
                     full_category_scores=full_category_scores,
+                    discarded_evidence=discarded_evidence,
                 )
             except Exception as exc:
                 error = f"{type(exc).__name__}: {exc}"
+                if submitting and not final:
+                    repair = {"error": error, "recovered": False}
+                    messages.extend([
+                        message.model_dump(exclude_none=True),
+                        {"role": "user", "content": (
+                            f"校验失败：{error}。仅修正格式或证据引用，保持候选和事实不变；"
+                            "证据必须逐字来自已有工具输出。只返回修复后的规定JSON。"
+                        )},
+                    ])
+                    continue
                 if not final:
                     protocol_corrections.append({"step": step + 1, "error": error})
                     messages.extend([
@@ -463,61 +781,67 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                         )},
                     ])
                     continue
-                repair = {"error": error, "recovered": False}
-                repair_messages = messages + [
-                    message.model_dump(exclude_none=True),
-                    {"role": "user", "content": (
-                        f"上次输出未通过校验：{error}。"
-                        "只修复JSON格式、字段或证据引用，不得新增事实、候选或工具调用；"
-                        "证据必须逐字来自已有工具输出。只返回修复后的规定JSON。"
-                    )},
-                ]
-                repaired = await llm.complete(
-                    f"expert:{role.id}:repair", repair_messages,
-                    tools=None, json_mode=True, max_tokens=8192, temperature=0.0,
-                )
-                if repaired.tool_calls:
-                    raise ValueError("Expert repair must not call tools")
-                discarded = []
-                data = parse_json(repaired.content or "")
-                candidates = _parse_expert_output(
-                    data, role, namespace, records, backend, discarded,
-                    full_category_scores=full_category_scores,
-                )
+                raise ValueError(
+                    f"{role.id} exhausted its {config.max_steps}-step budget: {error}"
+                ) from exc
+            if repair:
                 repair["recovered"] = True
             return {
                 "candidates": candidates, "tool_results": records,
-                "discarded_candidates": discarded, "repair": repair,
-                "protocol_corrections": protocol_corrections,
+                "discarded_candidates": discarded, "discarded_evidence": discarded_evidence,
+                "repair": repair, "protocol_corrections": protocol_corrections,
             }
+        if submitting:
+            raise ValueError("Evidence collection has ended; final answer must be JSON")
         messages.append(message.model_dump(exclude_none=True))
         for call in message.tool_calls:
             source_id = f"{role.id}:q{len(records) + 1}"
             started = datetime.now(timezone.utc)
             cache_hit, original_chars = False, 0
+            record_id, structured_summary = None, None
             try:
                 parameters = json.loads(call.function.arguments)
-                if hasattr(backend, "execute_query"):
-                    output, cache_hit, original_chars = await backend.execute_query(call.function.name, parameters)
+                if hasattr(backend, "execute_record"):
+                    execution = await backend.execute_record(call.function.name, parameters)
+                    record_id = execution["record_id"]
+                    raw_output = execution["output"]
+                    prompt_output = execution["prompt_output"]
+                    structured_summary = execution["structured_summary"]
+                    cache_hit = execution["cache_hit"]
+                    original_chars = execution["original_chars"]
+                elif hasattr(backend, "execute_query"):
+                    prompt_output, cache_hit, original_chars = await backend.execute_query(
+                        call.function.name, parameters,
+                    )
+                    raw_output = prompt_output
                 else:
-                    output = await backend.execute(call.function.name, parameters)
+                    raw_output = await backend.execute(call.function.name, parameters)
+                    original_chars = len(raw_output)
                     if config.tool_optimization:
-                        output, original_chars = trim_tool_output(output, config.tool_output_chars)
+                        prompt_output, _ = trim_tool_output(raw_output, config.tool_output_chars)
+                        structured_summary = structure_tool_output(call.function.name, parameters, raw_output)
                     else:
-                        original_chars = len(output)
-                ok = _tool_output_ok(output)
+                        prompt_output = raw_output
+                ok = _tool_output_ok(raw_output)
             except Exception as exc:
-                parameters, output, ok = {}, f"[ERROR] {type(exc).__name__}: {exc}", False
+                parameters = {}
+                raw_output = prompt_output = f"[ERROR] {type(exc).__name__}: {exc}"
+                original_chars, ok = len(raw_output), False
             record = {
                 "source": {"tool": call.function.name, "parameters": parameters},
-                "output": output, "ok": ok, "cache_hit": cache_hit,
-                "original_chars": original_chars, "trimmed": original_chars > len(output),
+                "record_id": record_id, "output": raw_output, "prompt_output": prompt_output,
+                "structured_summary": structured_summary, "ok": ok, "cache_hit": cache_hit,
+                "original_chars": original_chars, "trimmed": original_chars > len(prompt_output),
                 "time_range": {"start": started.isoformat(), "end": datetime.now(timezone.utc).isoformat()},
             }
             records[source_id] = record
+            prompt_record = {
+                key: copy.deepcopy(value) for key, value in record.items() if key != "output"
+            }
+            prompt_record["output"] = prompt_output
             messages.append({
                 "role": "tool", "tool_call_id": call.id,
-                "content": json.dumps({"source_id": source_id, **record}, ensure_ascii=False),
+                "content": json.dumps({"source_id": source_id, **prompt_record}, ensure_ascii=False),
             })
     raise ValueError(f"{role.id} did not submit a diagnosis")
 
@@ -525,11 +849,21 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
 async def collect_evidence(
     team: list[Role], task: str, namespace: str, backend, llm: TrackedLLM, config: ExperimentConfig,
     previous_workspace: dict | None = None, focus_gap: dict | None = None,
-    *, full_category_scores: bool = False,
+    *, full_category_scores: bool = False, cached_backend: CachedToolBackend | None = None,
+    previous_outputs: dict | None = None, active_role_ids: set[str] | None = None,
 ) -> tuple[dict, dict, int, dict]:
-    cached_backend = CachedToolBackend(
+    cached_backend = cached_backend or CachedToolBackend(
         backend, config.tool_output_chars, enabled=config.tool_optimization,
     )
+    before = (cached_backend.queries, cached_backend.executions, cached_backend.cache_hits)
+    previous_outputs = previous_outputs or {}
+    requested_active = {role.id for role in team} if active_role_ids is None else active_role_ids
+    roles_to_run = [
+        role for role in team
+        if role.id in requested_active or role.id not in previous_outputs
+    ]
+    running_ids = {role.id for role in roles_to_run}
+    reused_ids = [role.id for role in team if role.id not in running_ids]
     focus_owner = None
     if focus_gap:
         members = {item.id for item in team}
@@ -544,21 +878,37 @@ async def collect_evidence(
             previous_workspace=previous_workspace if config.share_evidence else None,
             focus_gap=focus_gap if role.id == focus_owner else None,
             full_category_scores=full_category_scores,
-        ) for role in team
+        ) for role in roles_to_run
     ), return_exceptions=True)
-    outputs, errors = {}, {}
-    for role, result in zip(team, results):
+    fresh_outputs, errors = {}, {}
+    for role, result in zip(roles_to_run, results):
         if isinstance(result, BaseException):
             errors[role.id] = f"{type(result).__name__}: {result}"
         else:
-            outputs[role.id] = result
+            fresh_outputs[role.id] = result
+    outputs = {}
+    for role in team:
+        if role.id in fresh_outputs:
+            outputs[role.id] = fresh_outputs[role.id]
+        elif role.id in reused_ids:
+            outputs[role.id] = {
+                **previous_outputs[role.id], "discarded_candidates": [],
+                "discarded_evidence": [], "repair": None, "protocol_corrections": [],
+                "reused": True,
+            }
+    totals = (cached_backend.queries, cached_backend.executions, cached_backend.cache_hits)
+    queries, executions, cache_hits = (value - old for value, old in zip(totals, before))
     stats = {
-        "queries": cached_backend.queries, "executions": cached_backend.executions,
-        "cache_hits": cached_backend.cache_hits,
+        "queries": queries, "executions": executions, "cache_hits": cache_hits,
+        "active_role_ids": [role.id for role in roles_to_run], "reused_role_ids": reused_ids,
+        "cumulative": {
+            "queries": totals[0], "executions": totals[1], "cache_hits": totals[2],
+            "stored_raw_records": len(cached_backend.record_snapshot()),
+        },
         "tool_optimization": config.tool_optimization,
         "tool_output_chars": config.tool_output_chars if config.tool_optimization else None,
     }
-    return outputs, errors, cached_backend.executions, stats
+    return outputs, errors, executions, stats
 
 
 def category_scorecards(outputs: dict) -> list[dict]:
@@ -699,22 +1049,39 @@ def _apply_evidence_budget(
     return workspace
 
 
-def _workspace_prompt(workspace: dict) -> dict:
-    """Serialize evidence once; candidates contain only compact references."""
+def _workspace_prompt(
+    workspace: dict, *, candidate_ids: set[str] | None = None,
+    detail_ids: set[str] | None = None,
+) -> dict:
+    """Scope candidates and synchronously filter the evidence registry for each decision."""
+    candidates = [
+        candidate for candidate in ranked(workspace)
+        if candidate_ids is None or candidate["id"] in candidate_ids
+    ]
+    visible_ids = {candidate["id"] for candidate in candidates}
+    detailed_ids = visible_ids if detail_ids is None else visible_ids & detail_ids
+    used_evidence_ids = {
+        ref["id"] for candidate in candidates if candidate["id"] in detailed_ids
+        for ref in candidate["evidence"]
+    }
     return {
         "evidence": [
             {"id": item["id"], "observation": item["observation"],
              "tool": item.get("source", {}).get("tool")}
-            for item in workspace.get("evidence", [])
+            for item in workspace.get("evidence", []) if item["id"] in used_evidence_ids
         ],
         "candidates": [
             {"id": c["id"], "component": c["component"], "system_level": c["system_level"],
              "fault_type": c["fault_type"], "confidence": c.get("confidence"),
              "agents": c.get("agents", []), "raw_scores": c.get("raw_scores", []),
              "evidence": c["evidence"], "gaps": c["gaps"]}
-            for c in workspace["candidates"]
+            for c in candidates
         ],
         "evidence_stats": workspace.get("evidence_stats", {}),
+        "prompt_scope": {
+            "candidate_count": len(candidates), "detailed_candidate_ids": sorted(detailed_ids),
+            "evidence_count": len(used_evidence_ids),
+        },
     }
 
 
@@ -828,7 +1195,61 @@ def _apply_scores(
     workspace[f"{field}_constraints"] = constraints
 
 
-ASSESSMENT_CACHE_VERSION = 1
+ASSESSMENT_CACHE_VERSION = 2
+
+
+def _constrain_assessment_downgrades(
+    candidates: list[dict], scores: list[dict], cache: dict,
+) -> tuple[list[dict], list[dict]]:
+    """Require new refutation or explicitly invalidated support for a downgrade."""
+    by_id = {candidate["id"]: candidate for candidate in candidates}
+    adjusted, constraints = [], []
+    for original in scores:
+        item = copy.deepcopy(original)
+        adjusted.append(item)
+        if not isinstance(item, dict) or not {"candidate_id", "confidence", "reason"} <= set(item):
+            continue
+        candidate = by_id.get(item["candidate_id"])
+        entry = cache.get(item["candidate_id"], {})
+        if candidate is None or "confidence" not in entry:
+            continue
+        previous = probability(entry["confidence"])
+        raw = probability(item["confidence"])
+        if raw >= previous:
+            continue
+        old_relations = entry.get("evidence", {})
+        current_relations = {ref["id"]: ref["relation"] for ref in candidate["evidence"]}
+        new_refutations = sorted(
+            evidence_id for evidence_id, relation in current_relations.items()
+            if relation == "REFUTES" and old_relations.get(evidence_id) != "REFUTES"
+        )
+        invalidated = item.get("invalidated_evidence_ids", [])
+        invalidation_error = None
+        if (not isinstance(invalidated, list)
+                or any(not isinstance(evidence_id, str) or not evidence_id for evidence_id in invalidated)):
+            invalidation_error = "invalidated_evidence_ids must be an array of unique nonempty strings"
+        elif len(set(invalidated)) != len(invalidated):
+            invalidation_error = "invalidated_evidence_ids must be an array of unique nonempty strings"
+        valid_invalidations = []
+        if invalidation_error is None:
+            valid_invalidations = sorted(
+                evidence_id for evidence_id in invalidated
+                if old_relations.get(evidence_id) == "SUPPORTS" and current_relations.get(evidence_id) != "SUPPORTS"
+            )
+            if len(valid_invalidations) != len(invalidated):
+                invalidation_error = "Invalidated evidence must be former SUPPORTS that is no longer SUPPORTS"
+        if invalidation_error is None and (new_refutations or valid_invalidations):
+            continue
+        item["confidence"] = previous
+        constraint = {
+            "candidate_id": candidate["id"], "raw": raw, "applied": previous,
+            "previous_confidence": previous,
+            "rules": ["downgrade_requires_new_refutation_or_invalidated_support"],
+        }
+        if invalidation_error is not None:
+            constraint["error"] = invalidation_error
+        constraints.append(constraint)
+    return adjusted, constraints
 
 
 def _assessment_fingerprint(workspace: dict, candidate: dict) -> str:
@@ -885,30 +1306,34 @@ async def assess_workspace(workspace: dict, llm: TrackedLLM, *, tau: float = 1.0
         return
 
     changed_ids = {candidate["id"] for candidate in changed}
-    payload = _workspace_prompt(workspace)
-    payload["candidates"] = [
-        candidate for candidate in payload["candidates"] if candidate["id"] in changed_ids
-    ]
+    payload = _workspace_prompt(workspace, candidate_ids=changed_ids)
     data = await llm.json("workspace_assessment", [
         {"role": "system", "content": (
             "你是共享证据工作区评估器。仅根据当前事故的实际观测评估输入中发生变化的候选，不按投票数计分，不新增候选。"
             "未出现在输入中的候选沿用上一轮评分，不得输出其id。"
             "evidence是全局去重目录，候选通过证据id引用；目录观测可能按预算精简，不得索要已裁剪原文。"
             "分别考虑SUPPORTS和REFUTES；未观察到证据不构成反证。故障类型遵循以下定义："
-            f"{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}"
-            "逐候选给confidence（0到1）和一句话reason，理由与分数必须一致。只返回JSON："
-            '{"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
+            f"{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}\n{EVIDENCE_SCORING_GUIDELINES}"
+            "逐候选给confidence（0到1）和一句话reason，理由与分数必须一致。"
+            "降分若依据原SUPPORTS证据失效或误归属，必须在invalidated_evidence_ids列出这些旧证据id；"
+            "新增REFUTES由程序直接核验，无需重复填写。无降分依据时该数组为空。只返回JSON："
+            '{"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"...",'
+            '"invalidated_evidence_ids":[]}]}。'
         )},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ], max_tokens=4096, temperature=0.0, reasoning_effort="low")
+    scores, downgrade_constraints = _constrain_assessment_downgrades(
+        changed, data.get("scores"), cache,
+    )
     pending = {"candidates": changed}
-    _apply_scores(pending, data.get("scores"), "assessment", tau=tau)
-    workspace["assessment_constraints"] = pending["assessment_constraints"]
+    _apply_scores(pending, scores, "assessment", tau=tau)
+    workspace["assessment_constraints"] = downgrade_constraints + pending["assessment_constraints"]
     for candidate in changed:
         cache[candidate["id"]] = {
             "fingerprint": fingerprints[candidate["id"]],
             "confidence": candidate["confidence"],
             "reason": candidate["assessment"]["reason"],
+            "evidence": {ref["id"]: ref["relation"] for ref in candidate["evidence"]},
         }
 
 
@@ -919,25 +1344,64 @@ def observations(workspace: dict) -> dict:
     }
 
 
+def _calibration_history_payload(item: dict) -> dict:
+    return {
+        "id": item["id"],
+        "observations": [node["value"] for node in item.get("observed_evidence", {}).values()],
+        "ground_truth": item["ground_truth"],
+    }
+
+
+def _calibration_history_fingerprint(payload: dict) -> str:
+    serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
 async def calibrate_workspace(
     workspace: dict, history: list[dict], llm: TrackedLLM, *, tau: float = 1.0,
 ) -> None:
-    """Calibrate once, repair once, then retain the unmodified assessment."""
+    """Reuse negative history reviews and recalibrate every candidate with low reasoning."""
     snapshot = copy.deepcopy(workspace)
+    calibration_cache = {
+        candidate["id"]: {
+            "confidence": candidate["confidence"],
+            "evidence": {ref["id"]: ref["relation"] for ref in candidate["evidence"]},
+        }
+        for candidate in workspace["candidates"]
+    }
+    history_payloads = [_calibration_history_payload(item) for item in history]
+    fingerprints = {
+        payload["id"]: _calibration_history_fingerprint(payload) for payload in history_payloads
+    }
+    previous_reviews = workspace.get("calibration_review_cache", {})
+    pending_history, reused_reviews = [], {}
+    for item, payload in zip(history, history_payloads):
+        cached = previous_reviews.get(item["id"], {})
+        review = cached.get("review", {})
+        if (cached.get("fingerprint") == fingerprints[item["id"]]
+                and review.get("id") == item["id"] and review.get("applicable") is False):
+            reused_reviews[item["id"]] = copy.deepcopy(review)
+        else:
+            pending_history.append(item)
+    pending_ids = {item["id"] for item in pending_history}
     payload = {
         "workspace": _workspace_prompt(workspace),
-        "history": [{"id": item["id"], "observations": [node["value"] for node in item.get("observed_evidence", {}).values()],
-                     "ground_truth": item["ground_truth"]} for item in history],
+        "history": [payload for payload in history_payloads if payload["id"] in pending_ids],
     }
     messages = [
         {"role": "system", "content": (
             "你是独立复核与历史校准器。先用当前证据复核候选，再判断历史症状和证据模式是否适用。"
             "workspace.evidence是全局去重目录，workspace.candidates通过证据id引用；目录观测可能按预算精简。"
-            "历史根因不能替代本轮证据；无历史时仍独立复核。不得新增候选。对每条历史和候选都恰好输出一次。"
-            f"故障类型遵循以下定义：{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}"
+            "历史根因不能替代本轮证据；无待审历史时仍独立复核。不得新增候选。"
+            "history只包含本轮待审历史，已缓存的不适用结论由程序合并；对输入的每条历史和所有候选都恰好输出一次，"
+            "不得输出未输入的历史id。"
+            f"故障类型遵循以下定义：{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}\n{EVIDENCE_SCORING_GUIDELINES}"
             "理由承认无法区分时分数必须体现不确定性。"
-            '只返回JSON：{"history":[{"id":"历史id","applicable":false,"reason":"..."}],'
-            '"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
+            "降分若依据原SUPPORTS证据失效或误归属，必须在invalidated_evidence_ids列出这些旧证据id；"
+            "无降分依据时该数组为空。只返回JSON："
+            '{"history":[{"id":"历史id","applicable":false,"reason":"..."}],'
+            '"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"...",'
+            '"invalidated_evidence_ids":[]}]}。'
         )},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
@@ -951,21 +1415,42 @@ async def calibrate_workspace(
                     {"role": "user", "content": (
                         f"上次校准输出未通过校验：{initial_error}。"
                         "请重新输出完整JSON，修复格式、字段名、候选id、历史id及必填字段；"
-                        "不得新增候选或事实。scores中必须使用candidate_id、confidence、reason。"
+                        "不得新增候选或事实。scores中必须使用candidate_id、confidence、reason和"
+                        "invalidated_evidence_ids。"
                     )},
                 ]
             data = await llm.json(
                 "memory_calibration" if attempt == 0 else "memory_calibration:repair",
-                call_messages, max_tokens=4096, temperature=0.0,
+                call_messages, max_tokens=4096, temperature=0.0, reasoning_effort="low",
             )
-            expected_history = {item["id"] for item in history}
             reviewed = data.get("history")
-            if not isinstance(reviewed, list) or {item.get("id") for item in reviewed if isinstance(item, dict)} != expected_history:
-                raise ValueError("Calibration must review every retrieved history item")
-            if len(reviewed) != len(history) or any(type(item.get("applicable")) is not bool for item in reviewed):
+            if not isinstance(reviewed, list) or {item.get("id") for item in reviewed if isinstance(item, dict)} != pending_ids:
+                raise ValueError("Calibration must review every pending history item exactly once")
+            if len(reviewed) != len(pending_history) or any(type(item.get("applicable")) is not bool for item in reviewed):
                 raise ValueError("Malformed history review")
-            _apply_scores(workspace, data.get("scores"), "calibration", tau=tau, non_increasing=True)
-            workspace["memory_calibration"] = {"history": reviewed, "attempt": attempt + 1}
+            scores, downgrade_constraints = _constrain_assessment_downgrades(
+                workspace["candidates"], data.get("scores"), calibration_cache,
+            )
+            _apply_scores(workspace, scores, "calibration", tau=tau, non_increasing=True)
+            workspace["calibration_constraints"] = (
+                downgrade_constraints + workspace["calibration_constraints"]
+            )
+            reviews = {**reused_reviews, **{item["id"]: item for item in reviewed}}
+            full_review = [reviews[item["id"]] for item in history]
+            review_cache = workspace.setdefault("calibration_review_cache", {})
+            for item in history:
+                review = reviews[item["id"]]
+                if review["applicable"] is False:
+                    review_cache[item["id"]] = {
+                        "fingerprint": fingerprints[item["id"]], "review": copy.deepcopy(review),
+                    }
+                else:
+                    review_cache.pop(item["id"], None)
+            workspace["memory_calibration"] = {
+                "history": full_review, "attempt": attempt + 1,
+                "reused_history_ids": [item["id"] for item in history if item["id"] in reused_reviews],
+                "reviewed_history_ids": [item["id"] for item in pending_history],
+            }
             if initial_error is not None:
                 workspace["memory_calibration"]["initial_error"] = initial_error
             return
@@ -1006,7 +1491,8 @@ async def stop_or_adjust(
 
     gaps = _open_gaps(workspace)
     estimate = {"p_close": 0.0, "delta_p": 0.0, "add_roles": [], "remove_roles": [],
-                "focus_gap_id": None, "focus_owner": None, "reason": "no open gap"}
+                "focus_gap_id": None, "focus_owner": None, "review_candidate_ids": [],
+                "reason": "no open gap"}
     if gaps:
         available = [{"role_id": role.id, "description": role.description} for role in roles]
         data = await llm.json("stop_adjust", [
@@ -1014,12 +1500,14 @@ async def stop_or_adjust(
                 "你是缺口驱动的Stop/Adjust决策器。估计下一轮补齐最高价值缺口的p_close和delta_p（均0到1），"
                 "并从现有专家池选择能增加关键证据的add_roles、已无贡献的remove_roles。"
                 "focus_owner是调整后团队中负责补齐焦点缺口的角色；若新增角色专为该缺口招募，应分配给新角色。"
-                "不得创建角色。focus_gap_id必须是输入缺口id。只返回JSON："
+                "后续默认只续跑focus_owner。仅当候选存在矛盾证据或确实需要其他已有专家独立复核时，"
+                "在review_candidate_ids中列出候选；普通取证缺口只交给focus_owner，不得借此例行唤醒全部专家。"
+                "不得创建角色。focus_gap_id和review_candidate_ids必须来自输入。只返回JSON："
                 '{"p_close":0.0,"delta_p":0.0,"add_roles":[],"remove_roles":[],'
-                '"focus_gap_id":"c1:g1","focus_owner":"role_id","reason":"..."}。'
+                '"focus_gap_id":"c1:g1","focus_owner":"role_id","review_candidate_ids":[],"reason":"..."}。'
             )},
             {"role": "user", "content": json.dumps({
-                "workspace": _workspace_prompt(workspace), "gaps": gaps,
+                "workspace": _workspace_prompt(workspace, detail_ids={top["id"]}), "gaps": gaps,
                 "current_team": [role.id for role in team], "available_roles": available,
                 "max_team_size": config.max_team_size,
             }, ensure_ascii=False)},
@@ -1071,6 +1559,17 @@ async def stop_or_adjust(
         truncated_roles=truncated if config.dynamic_team else [],
         max_team_size=config.max_team_size,
     )
+    review_candidate_ids = estimate.get("review_candidate_ids", [])
+    candidate_ids = {candidate["id"] for candidate in workspace["candidates"]}
+    if (not isinstance(review_candidate_ids, list)
+            or any(not isinstance(item, str) or item not in candidate_ids for item in review_candidate_ids)):
+        raise ValueError("Stop/Adjust selected an unknown review candidate")
+    review_roles = list(dict.fromkeys(
+        agent for candidate in workspace["candidates"] if candidate["id"] in review_candidate_ids
+        for agent in candidate.get("agents", []) if agent in next_ids
+    ))
+    decision["review_candidate_ids"] = review_candidate_ids
+    decision["review_roles"] = review_roles
     focus_id = estimate.get("focus_gap_id")
     if focus_id is not None and focus_id not in {gap["id"] for gap in gaps}:
         raise ValueError("Unknown focus gap")
@@ -1092,13 +1591,19 @@ async def stop_or_adjust(
 
 async def adjudicate_root_cause(
     workspace: dict, scorecards: list[dict], history: list[dict], llm: TrackedLLM,
+    *, tau: float = 0.8,
 ) -> tuple[dict, dict]:
     """Fuse complete expert category scores with verifiable evidence IDs."""
     if not workspace["candidates"] or not scorecards:
         raise ValueError("Adjudication requires workspace candidates and expert scorecards")
     namespace = workspace["candidates"][0]["component"]["namespace"]
+    detail_ids = {
+        candidate["id"] for candidate in workspace["candidates"]
+        if (candidate.get("confidence") or 0.0) >= tau
+        or any(ref["relation"] == "REFUTES" for ref in candidate["evidence"])
+    }
     payload = {
-        "workspace": _workspace_prompt(workspace),
+        "workspace": _workspace_prompt(workspace, detail_ids=detail_ids),
         "expert_scorecards": scorecards,
         "history": [
             {
@@ -1114,6 +1619,7 @@ async def adjudicate_root_cause(
             "你是最终根因裁决器。每个专家已对全部system_level和fault_type独立评分。"
             "结合专家角色、完整评分、SUPPORTS/REFUTES证据引用、开放缺口和历史适用性进行证据感知融合。"
             "workspace.evidence是全局去重证据目录，候选通过evidence中的id引用目录；目录中的观测可能按预算精简。"
+            "所有候选均保留在紧凑排名中，仅高分候选和含REFUTES的候选展开详细证据；未展开不等于候选被排除。"
             "不得简单平均或按多数票决定；直接根因机制优先于下游症状，历史根因不能替代当前证据。"
             "不得新增组件或事实。component必须来自输入；evidence_ids只能包含所选组件候选已经引用的证据ID，"
             "不得复制或改写观测原文，程序会验证ID归属。"
@@ -1207,12 +1713,41 @@ async def diagnose(
     history = memory.retrieve(context=context, services=services, before=now) if memory else []
     team, selection = await select_team(roles, task, history, llm, config)
     rounds, previous_workspace, previous_top, focus_gap = [], None, None, None
+    previous_outputs, previous_team_ids = {}, set()
+    review_roles, review_candidate_ids = set(), []
     low_gain_streak = 0
+    cached_backend = CachedToolBackend(
+        backend, config.tool_output_chars, enabled=config.tool_optimization,
+    )
     for round_num in range(1, config.max_rounds + 1):
+        current_team_ids = {role.id for role in team}
+        team_adjusted = round_num > 1 and current_team_ids != previous_team_ids
+        activation_reasons: dict[str, list[str]] = {}
+        for role in team:
+            reasons = []
+            if round_num == 1:
+                reasons.append("first_round")
+            elif team_adjusted:
+                reasons.append("team_adjustment")
+            else:
+                if focus_gap and focus_gap.get("owner") == role.id:
+                    reasons.append("focus_owner")
+                if role.id in review_roles:
+                    reasons.append("candidate_review")
+                if role.id not in previous_outputs:
+                    reasons.append("missing_previous_output")
+            if reasons:
+                activation_reasons[role.id] = reasons
         outputs, errors, tool_calls, tool_stats = await collect_evidence(
             team, task, namespace, backend, llm, config, previous_workspace, focus_gap,
-            full_category_scores=config.adjudication,
+            full_category_scores=config.adjudication, cached_backend=cached_backend,
+            previous_outputs=previous_outputs, active_role_ids=set(activation_reasons),
         )
+        tool_stats["activation"] = {
+            "team_adjusted": team_adjusted, "reasons": activation_reasons,
+            "review_candidate_ids": review_candidate_ids,
+        }
+        previous_outputs, previous_team_ids = outputs, current_team_ids
         current = build_workspace(outputs)
         workspace = merge_workspace(
             previous_workspace, current,
@@ -1240,6 +1775,10 @@ async def diagnose(
                 role: output["discarded_candidates"] for role, output in outputs.items()
                 if output["discarded_candidates"]
             },
+            "discarded_evidence": {
+                role: output["discarded_evidence"] for role, output in outputs.items()
+                if output["discarded_evidence"]
+            },
             "repairs": {
                 role: output["repair"] for role, output in outputs.items() if output["repair"]
             },
@@ -1252,6 +1791,8 @@ async def diagnose(
         low_gain_streak = decision.get("low_gain_streak", 0)
         if decision["action"] == "stop":
             break
+        review_roles = set(decision.get("review_roles", []))
+        review_candidate_ids = decision.get("review_candidate_ids", [])
         team, previous_workspace, focus_gap = next_team, workspace, next_gap
     final = rounds[-1]["workspace"]
     prediction = ranked(final)[0]
@@ -1263,7 +1804,7 @@ async def diagnose(
         if config.adjudication:
             try:
                 root_causes, adjudication = await adjudicate_root_causes(
-                    final, rounds[-1]["category_scores"], history, llm,
+                    final, rounds[-1]["category_scores"], history, llm, tau=config.tau,
                 )
             except Exception as exc:
                 adjudication = {
@@ -1282,7 +1823,7 @@ async def diagnose(
     elif config.adjudication:
         try:
             prediction, adjudication = await adjudicate_root_cause(
-                final, rounds[-1]["category_scores"], history, llm,
+                final, rounds[-1]["category_scores"], history, llm, tau=config.tau,
             )
         except Exception as exc:
             adjudication = {
@@ -1292,6 +1833,7 @@ async def diagnose(
     result = {
         "prediction": prediction, "workspace": final, "rounds": rounds,
         "team_selection": selection, "adjudication": adjudication,
+        "tool_records": cached_backend.record_snapshot(),
     }
     if root_cause_count == 2:
         result["root_causes"] = root_causes
@@ -1316,10 +1858,13 @@ async def diagnose_vanilla(
 ) -> dict:
     """Fixed-round parallel experts without coordination, memory, or early stopping."""
     rounds = []
+    cached_backend = CachedToolBackend(
+        backend, config.tool_output_chars, enabled=config.tool_optimization,
+    )
     for round_num in range(1, config.max_rounds + 1):
         outputs, errors, tool_calls, tool_stats = await collect_evidence(
             roles, task, namespace, backend, llm, config,
-            previous_workspace=None, focus_gap=None,
+            previous_workspace=None, focus_gap=None, cached_backend=cached_backend,
         )
         workspace = build_workspace(outputs)
         aggregate_vanilla(workspace)
@@ -1329,6 +1874,10 @@ async def diagnose_vanilla(
             "discarded_candidates": {
                 role: output["discarded_candidates"] for role, output in outputs.items()
                 if output["discarded_candidates"]
+            },
+            "discarded_evidence": {
+                role: output["discarded_evidence"] for role, output in outputs.items()
+                if output["discarded_evidence"]
             },
             "repairs": {
                 role: output["repair"] for role, output in outputs.items() if output["repair"]
@@ -1345,4 +1894,5 @@ async def diagnose_vanilla(
     return {
         "prediction": ranked(final)[0], "workspace": final, "rounds": rounds,
         "team_selection": {"method": "static_all", "roles": [role.id for role in roles]},
+        "tool_records": cached_backend.record_snapshot(),
     }

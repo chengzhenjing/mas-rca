@@ -24,6 +24,7 @@ def _root_key(root: dict[str, Any]) -> tuple:
 
 async def adjudicate_root_causes(
     workspace: dict, scorecards: list[dict], history: list[dict], llm: TrackedLLM,
+    *, tau: float = 0.8,
 ) -> tuple[list[dict], dict]:
     """从已有工作区选择一个或多个不同组件根因，不向模型透露真值数量。"""
     from .core import _workspace_prompt, candidate_evidence
@@ -31,8 +32,13 @@ async def adjudicate_root_causes(
     candidates = workspace.get("candidates", [])
     if not candidates:
         raise ValueError("根因裁决需要至少一个工作区候选")
+    detail_ids = {
+        candidate["id"] for candidate in candidates
+        if (candidate.get("confidence") or 0.0) >= tau
+        or any(ref["relation"] == "REFUTES" for ref in candidate["evidence"])
+    }
     payload = {
-        "workspace": _workspace_prompt(workspace),
+        "workspace": _workspace_prompt(workspace, detail_ids=detail_ids),
         "expert_scorecards": scorecards,
         "history": [
             {

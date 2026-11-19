@@ -88,6 +88,7 @@ class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
         result = await run_expert(APP, "task", NAMESPACE, Backend(), llm, ExperimentConfig(max_steps=2))
         self.assertEqual(result["candidates"][0]["fault_type"], "Misconfiguration")
         self.assertIsNone(result["repair"])
+        self.assertEqual(result["discarded_evidence"], [])
 
     async def test_expert_prompt_requires_command_preflight(self):
         llm = FakeLLM([json.dumps({"candidates": [candidate()]})])
@@ -108,7 +109,7 @@ class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
             json.dumps({"candidates": [final]}),
         ])
         backend = ToolBackend(observation)
-        result = await run_expert(APP, "task", NAMESPACE, backend, llm, ExperimentConfig(max_steps=3))
+        result = await run_expert(APP, "task", NAMESPACE, backend, llm, ExperimentConfig(max_steps=4))
         self.assertEqual(result["candidates"][0]["fault_type"], "Misconfiguration")
         self.assertEqual(len(result["protocol_corrections"]), 1)
         self.assertIn("JSONDecodeError", result["protocol_corrections"][0]["error"])
@@ -125,18 +126,31 @@ class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
             for item in llm.calls[1][1] if item["role"] == "user"
         ))
 
-    async def test_invalid_final_output_gets_one_repair(self):
+    async def test_invalid_final_output_gets_one_repair_within_budget(self):
         llm = FakeLLM([
             native_tool_call(), "not-json", json.dumps({"candidates": [candidate()]}),
         ])
         result = await run_expert(
-            APP, "task", NAMESPACE, ToolBackend(), llm, ExperimentConfig(max_steps=2),
+            APP, "task", NAMESPACE, ToolBackend(), llm, ExperimentConfig(max_steps=3),
         )
         self.assertTrue(result["repair"]["recovered"])
         self.assertEqual(result["protocol_corrections"], [])
         self.assertEqual(len(llm.calls), 3)
-        self.assertEqual(llm.calls[-1][0], "expert:app_service:repair")
+        self.assertEqual(llm.calls[-1][0], "expert:app_service:round_step3")
         self.assertEqual(llm.calls[-1][2]["temperature"], 0.0)
+
+    async def test_failed_repair_does_not_exceed_step_budget(self):
+        llm = FakeLLM([native_tool_call(), "not-json", "still-not-json"])
+        with self.assertRaisesRegex(ValueError, "exhausted its 3-step budget"):
+            await run_expert(
+                APP, "task", NAMESPACE, ToolBackend(), llm, ExperimentConfig(max_steps=3),
+            )
+        self.assertEqual(len(llm.calls), 3)
+        self.assertEqual([call[0] for call in llm.calls], [
+            "expert:app_service:round_step1", "expert:app_service:round_step2",
+            "expert:app_service:round_step3",
+        ])
+        self.assertTrue(all(call[2]["tools"] is None for call in llm.calls[1:]))
 
     def test_ansi_evidence_and_candidate_isolation(self):
         evidence = [{"source_id": "app_service:q1", "observation": "Read database URL: mongodb-geo:27777",
@@ -156,6 +170,37 @@ class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["fault_type"], "Misconfiguration")
         self.assertEqual(len(discarded), 1)
+
+    def test_invalid_evidence_is_filtered_without_discarding_candidate(self):
+        valid = "Read database URL: mongodb-geo:27777"
+        tools = {
+            "app_service:q1": {
+                "ok": True, "output": valid,
+                "source": {"tool": "get_logs", "parameters": {}},
+                "time_range": {"start": "a", "end": "b"},
+            },
+            "app_service:q2": {
+                "ok": True, "output": "port: 27017",
+                "source": {"tool": "exec_shell", "parameters": {}},
+                "time_range": {"start": "a", "end": "b"},
+            },
+        }
+        item = candidate(evidence=[
+            {"source_id": "app_service:q1", "observation": valid, "relation": "SUPPORTS"},
+            {"source_id": "app_service:q2", "observation": "port...27017", "relation": "SUPPORTS"},
+        ])
+        discarded, discarded_evidence = [], []
+        result = _parse_expert_output(
+            {"candidates": [item]}, APP, NAMESPACE, tools, Backend(), discarded,
+            discarded_evidence=discarded_evidence,
+        )
+        self.assertEqual(len(result), 1)
+        self.assertEqual([fact["observation"] for fact in result[0]["evidence"]], [valid])
+        self.assertEqual(discarded, [])
+        self.assertEqual(discarded_evidence, [{
+            "candidate_index": 0, "evidence_index": 1, "source_id": "app_service:q2",
+            "error": "ValueError: Evidence observation must quote tool output",
+        }])
 
 
 class AdjudicationTests(unittest.IsolatedAsyncioTestCase):
@@ -430,7 +475,7 @@ class WorkspaceAssessmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(by_id["c1"]["confidence"], 0.41)
         self.assertEqual(by_id["c2"]["confidence"], 0.83)
         self.assertEqual(second["assessment_reuse"], {
-            "version": 1, "assessed_candidate_ids": ["c2"],
+            "version": 2, "assessed_candidate_ids": ["c2"],
             "reused_candidate_ids": ["c1"], "llm_called": True,
         })
         second_payload = json.loads(llm.calls[1][1][1]["content"])
@@ -445,9 +490,82 @@ class WorkspaceAssessmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(by_id["c2"]["confidence"], 0.83)
         self.assertEqual(len(llm.calls), 2)
         self.assertEqual(third["assessment_reuse"], {
-            "version": 1, "assessed_candidate_ids": [],
+            "version": 2, "assessed_candidate_ids": [],
             "reused_candidate_ids": ["c1", "c2"], "llm_called": False,
         })
+
+    async def test_downgrade_without_new_refutation_is_blocked(self):
+        first = merge_workspace(None, self.current(with_gap=True))
+        llm = FakeLLM([
+            {"scores": [
+                {"candidate_id": "c1", "confidence": 0.41, "reason": "首轮c1"},
+                {"candidate_id": "c2", "confidence": 0.62, "reason": "首轮c2"},
+            ]},
+            {"scores": [{"candidate_id": "c2", "confidence": 0.3, "reason": "仍未找到基线"}]},
+        ])
+        await assess_workspace(first, llm)
+        second = merge_workspace(first, self.current(with_gap=False))
+        await assess_workspace(second, llm)
+        by_id = {item["id"]: item for item in second["candidates"]}
+        self.assertEqual(by_id["c2"]["confidence"], 0.62)
+        self.assertEqual(second["assessment_constraints"], [{
+            "candidate_id": "c2", "raw": 0.3, "applied": 0.62,
+            "previous_confidence": 0.62,
+            "rules": ["downgrade_requires_new_refutation_or_invalidated_support"],
+        }])
+        self.assertIn("所有候选采用同等证据标准", llm.calls[0][1][0]["content"])
+
+    async def test_invalid_invalidation_restores_previous_score_instead_of_raising(self):
+        first = merge_workspace(None, self.current(with_gap=True))
+        llm = FakeLLM([
+            {"scores": [
+                {"candidate_id": "c1", "confidence": 0.41, "reason": "首轮c1"},
+                {"candidate_id": "c2", "confidence": 0.62, "reason": "首轮c2"},
+            ]},
+            {"scores": [{
+                "candidate_id": "c2", "confidence": 0.3, "reason": "证据误归属",
+                "invalidated_evidence_ids": [],
+            }]},
+        ])
+        await assess_workspace(first, llm)
+        by_id = {item["id"]: item for item in first["candidates"]}
+        evidence_id = by_id["c2"]["evidence"][0]["id"]
+        llm.responses[0]["scores"][0]["invalidated_evidence_ids"] = [evidence_id]
+
+        second = merge_workspace(first, self.current(with_gap=False))
+        await assess_workspace(second, llm)
+        by_id = {item["id"]: item for item in second["candidates"]}
+        self.assertEqual(by_id["c2"]["confidence"], 0.62)
+        self.assertEqual(second["assessment_constraints"], [{
+            "candidate_id": "c2", "raw": 0.3, "applied": 0.62,
+            "previous_confidence": 0.62,
+            "rules": ["downgrade_requires_new_refutation_or_invalidated_support"],
+            "error": "Invalidated evidence must be former SUPPORTS that is no longer SUPPORTS",
+        }])
+
+    async def test_new_refutation_allows_downgrade(self):
+        first = merge_workspace(None, self.current(with_gap=True))
+        refutation = {
+            **self.evidence(), "source_id": "app_service:q2",
+            "observation": "normal baseline", "relation": "REFUTES",
+        }
+        llm = FakeLLM([
+            {"scores": [
+                {"candidate_id": "c1", "confidence": 0.41, "reason": "首轮c1"},
+                {"candidate_id": "c2", "confidence": 0.62, "reason": "首轮c2"},
+            ]},
+            {"scores": [{"candidate_id": "c2", "confidence": 0.3, "reason": "正常基线反驳异常假设"}]},
+        ])
+        await assess_workspace(first, llm)
+        current = build_workspace({"app_service": {"candidates": [
+            candidate("Code Defect"),
+            candidate("Misconfiguration", evidence=[self.evidence(), refutation], gaps=[gap()]),
+        ]}})
+        second = merge_workspace(first, current)
+        await assess_workspace(second, llm)
+        by_id = {item["id"]: item for item in second["candidates"]}
+        self.assertEqual(by_id["c2"]["confidence"], 0.3)
+        self.assertEqual(second["assessment_constraints"], [])
 
 
 class CoordinationTests(unittest.IsolatedAsyncioTestCase):
@@ -545,6 +663,92 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(workspace["candidates"][0]["confidence"], 0.99)
         self.assertEqual(len(workspace["assessment_constraints"]), 0)
         self.assertEqual(len(workspace["calibration_constraints"]), 0)
+
+    async def test_calibration_downgrade_without_new_refutation_is_blocked(self):
+        workspace = build_workspace({"app_service": {"candidates": [candidate()]}})
+        workspace["candidates"][0]["confidence"] = 0.62
+        llm = FakeLLM([{
+            "history": [],
+            "scores": [{"candidate_id": "c1", "confidence": 0.3, "reason": "仍未找到基线"}],
+        }])
+        await calibrate_workspace(workspace, [], llm, tau=0.8)
+        self.assertEqual(workspace["candidates"][0]["confidence"], 0.62)
+        self.assertEqual(workspace["calibration_constraints"], [{
+            "candidate_id": "c1", "raw": 0.3, "applied": 0.62,
+            "previous_confidence": 0.62,
+            "rules": ["downgrade_requires_new_refutation_or_invalidated_support"],
+        }])
+        self.assertEqual(len(llm.calls), 1)
+
+    async def test_calibration_uses_low_reasoning_and_reuses_negative_history_review(self):
+        workspace = build_workspace({"app_service": {"candidates": [candidate()]}})
+        workspace["candidates"][0]["confidence"] = 0.6
+        history = [{
+            "id": "h1", "observed_evidence": {"e1": {"value": "旧证据"}},
+            "ground_truth": {"entities": ["old-root"]},
+        }]
+        llm = FakeLLM([
+            {
+                "history": [{"id": "h1", "applicable": False, "reason": "机制不同"}],
+                "scores": [{"candidate_id": "c1", "confidence": 0.7, "reason": "首次校准"}],
+            },
+            {
+                "history": [],
+                "scores": [{"candidate_id": "c1", "confidence": 0.8, "reason": "仅更新候选分"}],
+            },
+        ])
+        await calibrate_workspace(workspace, history, llm, tau=0.8)
+        await calibrate_workspace(workspace, history, llm, tau=0.8)
+        self.assertEqual(workspace["candidates"][0]["confidence"], 0.8)
+        self.assertTrue(all(call[2]["reasoning_effort"] == "low" for call in llm.calls))
+        first_payload = json.loads(llm.calls[0][1][1]["content"])
+        second_payload = json.loads(llm.calls[1][1][1]["content"])
+        self.assertEqual([item["id"] for item in first_payload["history"]], ["h1"])
+        self.assertEqual(second_payload["history"], [])
+        self.assertEqual(workspace["memory_calibration"]["history"], [{
+            "id": "h1", "applicable": False, "reason": "机制不同",
+        }])
+        self.assertEqual(workspace["memory_calibration"]["reused_history_ids"], ["h1"])
+        self.assertEqual(workspace["memory_calibration"]["reviewed_history_ids"], [])
+
+    async def test_changed_history_invalidates_negative_review_cache(self):
+        workspace = build_workspace({"app_service": {"candidates": [candidate()]}})
+        workspace["candidates"][0]["confidence"] = 0.6
+        history = [{
+            "id": "h1", "observed_evidence": {"e1": {"value": "旧证据"}},
+            "ground_truth": {"entities": ["old-root"]},
+        }]
+        response = {
+            "history": [{"id": "h1", "applicable": False, "reason": "机制不同"}],
+            "scores": [{"candidate_id": "c1", "confidence": 0.7, "reason": "校准"}],
+        }
+        llm = FakeLLM([response, response])
+        await calibrate_workspace(workspace, history, llm, tau=0.8)
+        changed = [{**history[0], "observed_evidence": {"e1": {"value": "新证据"}}}]
+        await calibrate_workspace(workspace, changed, llm, tau=0.8)
+        second_payload = json.loads(llm.calls[1][1][1]["content"])
+        self.assertEqual([item["observations"] for item in second_payload["history"]], [["新证据"]])
+        self.assertEqual(workspace["memory_calibration"]["reused_history_ids"], [])
+        self.assertEqual(workspace["memory_calibration"]["reviewed_history_ids"], ["h1"])
+
+    async def test_applicable_history_is_not_reused(self):
+        workspace = build_workspace({"app_service": {"candidates": [candidate()]}})
+        workspace["candidates"][0]["confidence"] = 0.6
+        history = [{
+            "id": "h1", "observed_evidence": {"e1": {"value": "相同证据"}},
+            "ground_truth": {"entities": ["same-root"]},
+        }]
+        response = {
+            "history": [{"id": "h1", "applicable": True, "reason": "机制相同"}],
+            "scores": [{"candidate_id": "c1", "confidence": 0.7, "reason": "校准"}],
+        }
+        llm = FakeLLM([response, response])
+        await calibrate_workspace(workspace, history, llm, tau=0.8)
+        await calibrate_workspace(workspace, history, llm, tau=0.8)
+        second_payload = json.loads(llm.calls[1][1][1]["content"])
+        self.assertEqual([item["id"] for item in second_payload["history"]], ["h1"])
+        self.assertEqual(workspace["memory_calibration"]["reused_history_ids"], [])
+        self.assertEqual(workspace["memory_calibration"]["reviewed_history_ids"], ["h1"])
 
     async def test_invalid_calibration_gets_one_repair(self):
         workspace = build_workspace({"app_service": {"candidates": [candidate()]}})
@@ -689,6 +893,363 @@ class ToolBackendTests(unittest.IsolatedAsyncioTestCase):
         await backend.execute_query("exec_shell", {"command": "kubectl get pods"})
         self.assertEqual(raw.calls, 2)
         self.assertEqual(backend.cache_hits, 0)
+
+
+class ContextOptimizationTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def evidence(observation, relation="SUPPORTS"):
+        return {
+            "source_id": "app_service:q1", "observation": observation, "relation": relation,
+            "source": {"tool": "exec_shell", "parameters": {"command": "kubectl get pods"}},
+            "time_range": {"start": "a", "end": "b"},
+        }
+
+    async def test_old_tool_output_becomes_reference_but_raw_evidence_still_validates(self):
+        class RawBackend(ToolBackend):
+            async def execute(self, tool, parameters):
+                self.calls.append((tool, parameters))
+                return "FIRST_RAW_SECRET" if parameters["command"] == "first" else "SECOND_RAW_VISIBLE"
+
+        final = candidate(evidence=[{
+            "source_id": "app_service:q1", "observation": "FIRST_RAW_SECRET", "relation": "SUPPORTS",
+        }])
+        llm = FakeLLM([
+            native_tool_call("first"), native_tool_call("second"),
+            json.dumps({"candidates": [final]}),
+        ])
+        result = await run_expert(
+            APP, "task", NAMESPACE, RawBackend(), llm, ExperimentConfig(max_steps=4),
+        )
+        prompt = llm.calls[2][1]
+        tool_messages = [json.loads(item["content"]) for item in prompt if item["role"] == "tool"]
+        self.assertEqual(len(tool_messages), 2)
+        reference, latest = tool_messages
+        self.assertEqual(reference["source_id"], "app_service:q1")
+        self.assertEqual(reference["query"]["parameters"], {"command": "first"})
+        self.assertIn("time_range", reference)
+        self.assertEqual(reference["extracted_evidence_ids"], [])
+        self.assertNotIn("output", reference)
+        self.assertEqual(latest["output"], "SECOND_RAW_VISIBLE")
+        self.assertNotIn("FIRST_RAW_SECRET", str(prompt))
+        self.assertEqual(result["tool_results"]["app_service:q1"]["output"], "FIRST_RAW_SECRET")
+        self.assertEqual(result["candidates"][0]["evidence"][0]["observation"], "FIRST_RAW_SECRET")
+
+    async def test_incident_cache_reuses_raw_record_and_reports_round_deltas(self):
+        from .core import CachedToolBackend, collect_evidence
+
+        raw = ToolBackend("pod Running")
+        cached = CachedToolBackend(raw, 12000)
+        final = json.dumps({"candidates": [candidate(evidence=[{
+            "source_id": "app_service:q1", "observation": "pod Running", "relation": "SUPPORTS",
+        }])]})
+        llm = FakeLLM([native_tool_call(), final, native_tool_call(), final])
+        config = ExperimentConfig(max_steps=2)
+        _, _, first_calls, first_stats = await collect_evidence(
+            [APP], "task", NAMESPACE, raw, llm, config, cached_backend=cached,
+        )
+        _, _, second_calls, second_stats = await collect_evidence(
+            [APP], "task", NAMESPACE, raw, llm, config, cached_backend=cached,
+        )
+        self.assertEqual((first_calls, second_calls), (1, 0))
+        self.assertEqual((first_stats["executions"], first_stats["cache_hits"]), (1, 0))
+        self.assertEqual((second_stats["executions"], second_stats["cache_hits"]), (0, 1))
+        self.assertEqual(second_stats["cumulative"], {
+            "queries": 2, "executions": 1, "cache_hits": 1, "stored_raw_records": 1,
+        })
+        self.assertEqual(len(raw.calls), 1)
+        snapshot = cached.record_snapshot()
+        self.assertEqual(len(snapshot), 1)
+        self.assertEqual(next(iter(snapshot.values()))["output"], "pod Running")
+
+    async def test_expert_workspace_contains_top_and_owned_candidates_only(self):
+        specs = [
+            ("top1", "container_runtime", 0.9), ("top2", "container_runtime", 0.8),
+            ("top3", "container_runtime", 0.7), ("excluded", "container_runtime", 0.6),
+            ("owned", "app_service", 0.1),
+        ]
+        outputs = {}
+        for name, agent, _ in specs:
+            item = candidate(evidence=[self.evidence(f"OBS_{name}")])
+            item["component"]["name"] = name
+            outputs.setdefault(agent, {"candidates": []})["candidates"].append(item)
+        workspace = build_workspace(outputs)
+        confidence = {name: value for name, _, value in specs}
+        for item in workspace["candidates"]:
+            item["confidence"] = confidence[item["component"]["name"]]
+        llm = FakeLLM([json.dumps({"candidates": [candidate()]})])
+        await run_expert(
+            APP, "task", NAMESPACE, Backend(), llm, ExperimentConfig(max_steps=2),
+            previous_workspace=workspace,
+        )
+        system = llm.calls[0][1][0]["content"]
+        self.assertIn("OBS_top1", system)
+        self.assertIn("OBS_owned", system)
+        self.assertNotIn("OBS_excluded", system)
+
+    async def test_workspace_assessment_filters_unchanged_candidate_evidence(self):
+        from .core import _assessment_fingerprint
+
+        selected = candidate(evidence=[self.evidence("SELECTED_EVIDENCE")])
+        other = candidate("Code Defect", evidence=[self.evidence("OTHER_EVIDENCE")])
+        other["component"]["name"] = "frontend"
+        workspace = build_workspace({"app_service": {"candidates": [selected, other]}})
+        selected = next(item for item in workspace["candidates"] if item["component"]["name"] == "geo")
+        other = next(item for item in workspace["candidates"] if item["component"]["name"] == "frontend")
+        workspace["assessment_cache"] = {other["id"]: {
+            "fingerprint": _assessment_fingerprint(workspace, other), "confidence": 0.4,
+            "reason": "沿用", "evidence": {ref["id"]: ref["relation"] for ref in other["evidence"]},
+        }}
+        llm = FakeLLM([{"scores": [{
+            "candidate_id": selected["id"], "confidence": 0.7, "reason": "重新评估",
+        }]}])
+        await assess_workspace(workspace, llm)
+        payload = json.loads(llm.calls[0][1][1]["content"])
+        self.assertEqual([item["id"] for item in payload["candidates"]], [selected["id"]])
+        self.assertIn("SELECTED_EVIDENCE", payload["evidence"][0]["observation"])
+        self.assertNotIn("OTHER_EVIDENCE", json.dumps(payload))
+
+    async def test_stop_prompt_retains_ranking_but_only_expands_top_evidence(self):
+        top = candidate(evidence=[self.evidence("TOP_EVIDENCE")], gaps=[gap()])
+        other = candidate("Code Defect", evidence=[self.evidence("OTHER_EVIDENCE")], gaps=[gap()])
+        other["component"]["name"] = "frontend"
+        workspace = build_workspace({"app_service": {"candidates": [top, other]}})
+        top = next(item for item in workspace["candidates"] if item["component"]["name"] == "geo")
+        other = next(item for item in workspace["candidates"] if item["component"]["name"] == "frontend")
+        top["confidence"], other["confidence"] = 0.9, 0.2
+        llm = FakeLLM([{
+            "p_close": 0.2, "delta_p": 0.2, "add_roles": [], "remove_roles": [],
+            "focus_gap_id": top["gaps"][0]["id"], "focus_owner": "app_service", "reason": "继续",
+        }])
+        await stop_or_adjust(workspace, [APP], [APP], 1, llm, ExperimentConfig(), None, 0)
+        payload = json.loads(llm.calls[0][1][1]["content"])
+        self.assertEqual(len(payload["workspace"]["candidates"]), 2)
+        self.assertEqual(payload["workspace"]["prompt_scope"]["detailed_candidate_ids"], [top["id"]])
+        self.assertIn("TOP_EVIDENCE", json.dumps(payload))
+        self.assertNotIn("OTHER_EVIDENCE", json.dumps(payload))
+        self.assertEqual(len(payload["gaps"]), 2)
+
+    async def test_final_adjudication_expands_only_high_and_refuted_evidence(self):
+        from .common import FAULT_TYPES, SYSTEM_LEVELS
+        from .core import adjudicate_root_cause
+
+        high = candidate(evidence=[self.evidence("HIGH_EVIDENCE")])
+        low = candidate("Code Defect", evidence=[self.evidence("LOW_EVIDENCE")])
+        low["component"]["name"] = "frontend"
+        refuted = candidate("Operation Error", evidence=[self.evidence("REFUTED_EVIDENCE", "REFUTES")])
+        refuted["component"]["name"] = "cart"
+        workspace = build_workspace({"app_service": {"candidates": [high, low, refuted]}})
+        by_name = {item["component"]["name"]: item for item in workspace["candidates"]}
+        by_name["geo"]["confidence"] = 0.9
+        by_name["frontend"]["confidence"] = 0.2
+        by_name["cart"]["confidence"] = 0.1
+        component = by_name["geo"]["component"]
+        scorecards = [{
+            "agent": "app_service", "component": component,
+            "system_level_scores": {label: 0.1 for label in SYSTEM_LEVELS},
+            "fault_type_scores": {label: 0.1 for label in FAULT_TYPES},
+        }]
+        response = {
+            "component": component,
+            "system_level_scores": {label: 0.1 for label in SYSTEM_LEVELS},
+            "fault_type_scores": {label: 0.1 for label in FAULT_TYPES},
+            "evidence_ids": [], "reason": "保留全部候选并展开关键证据",
+        }
+        llm = FakeLLM([response])
+        await adjudicate_root_cause(workspace, scorecards, [], llm, tau=0.8)
+        payload = json.loads(llm.calls[0][1][1]["content"])
+        self.assertEqual(len(payload["workspace"]["candidates"]), 3)
+        self.assertEqual(set(payload["workspace"]["prompt_scope"]["detailed_candidate_ids"]), {
+            by_name["geo"]["id"], by_name["cart"]["id"],
+        })
+        self.assertIn("HIGH_EVIDENCE", json.dumps(payload))
+        self.assertIn("REFUTED_EVIDENCE", json.dumps(payload))
+        self.assertNotIn("LOW_EVIDENCE", json.dumps(payload))
+
+
+class SelectiveExpertTests(unittest.IsolatedAsyncioTestCase):
+    class SchedulingLLM:
+        def __init__(self, mode, roles):
+            self.mode = mode
+            self.roles = roles
+            self.expert_roles = []
+
+        async def complete(self, stage, messages, **kwargs):
+            role_id = stage.split(":")[1]
+            self.expert_roles.append(role_id)
+            names = {
+                "app_service": "geo", "container_runtime": "frontend",
+                "k8s_control_plane": "cart", "db_middleware": "mongodb",
+            }
+            item = candidate(gaps=[gap()])
+            item["component"]["name"] = names[role_id]
+            return Message(json.dumps({"candidates": [item]}))
+
+        async def json(self, stage, messages, **kwargs):
+            if stage == "team_selection":
+                return {"roles": [role.id for role in self.roles[:3]]}
+            payload = json.loads(messages[1]["content"])
+            if stage == "workspace_assessment":
+                return {"scores": [
+                    {"candidate_id": item["id"], "confidence": 0.7, "reason": "当前证据评估"}
+                    for item in payload["candidates"]
+                ]}
+            if stage == "stop_adjust":
+                candidates = payload["workspace"]["candidates"]
+                focus_candidate = next(item for item in candidates if item["component"]["name"] == "geo")
+                response = {
+                    "p_close": 0.3, "delta_p": 0.3, "add_roles": [], "remove_roles": [],
+                    "focus_gap_id": focus_candidate["gaps"][0]["id"],
+                    "focus_owner": "app_service", "review_candidate_ids": [], "reason": "按需续跑",
+                }
+                if self.mode == "review":
+                    reviewed = next(item for item in candidates if item["component"]["name"] == "frontend")
+                    response["review_candidate_ids"] = [reviewed["id"]]
+                elif self.mode == "team_adjustment":
+                    response["add_roles"] = ["db_middleware"]
+                    response["remove_roles"] = ["container_runtime"]
+                return response
+            raise AssertionError(stage)
+
+    async def run_two_rounds(self, mode):
+        k8s = Role("k8s_control_plane", "Kubernetes")
+        database = Role("db_middleware", "数据库")
+        roles = [APP, RUNTIME, k8s, database]
+        llm = self.SchedulingLLM(mode, roles)
+        from .core import diagnose
+
+        result = await diagnose(
+            "task", NAMESPACE, Backend(), roles, llm,
+            ExperimentConfig(
+                max_rounds=2, max_steps=2, use_memory=False,
+                calibration=False, adjudication=False,
+            ),
+        )
+        return result, llm
+
+    async def test_second_round_only_focus_owner_reruns(self):
+        result, llm = await self.run_two_rounds("default")
+        self.assertEqual(llm.expert_roles, [
+            "app_service", "container_runtime", "k8s_control_plane", "app_service",
+        ])
+        stats = result["rounds"][1]["tool_stats"]
+        self.assertEqual(stats["active_role_ids"], ["app_service"])
+        self.assertEqual(stats["reused_role_ids"], ["container_runtime", "k8s_control_plane"])
+        self.assertEqual(stats["activation"]["reasons"], {"app_service": ["focus_owner"]})
+        self.assertEqual(len(result["workspace"]["candidates"]), 3)
+
+    async def test_team_adjustment_wakes_the_adjusted_team(self):
+        result, llm = await self.run_two_rounds("team_adjustment")
+        self.assertEqual(llm.expert_roles, [
+            "app_service", "container_runtime", "k8s_control_plane",
+            "app_service", "k8s_control_plane", "db_middleware",
+        ])
+        stats = result["rounds"][1]["tool_stats"]
+        self.assertEqual(stats["active_role_ids"], ["app_service", "k8s_control_plane", "db_middleware"])
+        self.assertEqual(stats["reused_role_ids"], [])
+        self.assertTrue(stats["activation"]["team_adjusted"])
+        self.assertTrue(all(
+            reasons == ["team_adjustment"] for reasons in stats["activation"]["reasons"].values()
+        ))
+
+    async def test_candidate_review_wakes_only_related_extra_expert(self):
+        result, llm = await self.run_two_rounds("review")
+        self.assertEqual(llm.expert_roles, [
+            "app_service", "container_runtime", "k8s_control_plane",
+            "app_service", "container_runtime",
+        ])
+        first_decision = result["rounds"][0]["decision"]
+        self.assertEqual(first_decision["review_roles"], ["container_runtime"])
+        stats = result["rounds"][1]["tool_stats"]
+        self.assertEqual(stats["active_role_ids"], ["app_service", "container_runtime"])
+        self.assertEqual(stats["reused_role_ids"], ["k8s_control_plane"])
+        self.assertEqual(stats["activation"]["reasons"], {
+            "app_service": ["focus_owner"], "container_runtime": ["candidate_review"],
+        })
+
+
+class StructuredTelemetryTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def table(columns, rows):
+        widths = [max(len(str(column)), *(len(str(row[index])) for row in rows))
+                  for index, column in enumerate(columns)]
+        return "\n".join(
+            " ".join(str(value).rjust(widths[index]) for index, value in enumerate(row))
+            for row in [columns, *rows]
+        )
+
+    def test_nested_configmap_flattens_and_only_compares_explicit_previous_output(self):
+        from .core import structure_tool_output
+
+        def raw(cart="on"):
+            return json.dumps({
+                "kind": "ConfigMap", "metadata": {"name": "flagd-config"},
+                "data": {"flags": json.dumps({
+                    "cartFailure": {"defaultVariant": cart},
+                    "adHighCpu": {"defaultVariant": "off"},
+                })},
+            })
+
+        first = structure_tool_output("exec_shell", {"command": "kubectl get cm -o json"}, raw())
+        fields = {item["path"]: item["value"] for item in first["fields"]}
+        self.assertEqual(fields["data.flags.cartFailure.defaultVariant"], "on")
+        self.assertEqual(fields["data.flags.adHighCpu.defaultVariant"], "off")
+        self.assertEqual(first["changes"], [])
+        self.assertEqual(first["comparison"], "no_previous_same_query_output")
+        changed = structure_tool_output(
+            "exec_shell", {"command": "kubectl get cm -o json"}, raw(), previous_output=raw("off"),
+        )
+        self.assertEqual(changed["changes"], [{
+            "path": "data.flags.cartFailure.defaultVariant", "before": "off", "after": "on",
+        }])
+
+    def test_logs_are_ansi_cleaned_and_exactly_deduplicated(self):
+        from .core import structure_tool_output
+
+        summary = structure_tool_output(
+            "get_logs", {}, "\x1b[31mERROR failed\x1b[0m\nERROR failed\nWARN other\n",
+        )
+        self.assertEqual(summary["line_count"], 3)
+        self.assertEqual(summary["unique_line_count"], 2)
+        self.assertEqual(summary["lines"][0], {"text": "ERROR failed", "count": 2})
+
+    def test_metrics_are_aggregated_using_real_schema(self):
+        from .core import structure_tool_output
+
+        output = self.table(
+            ["timestamp", "cmdb_id", "kpi_name", "value"],
+            [[100, "10.0.0.1.ad", "cpu", 1.0], [115, "10.0.0.1.ad", "cpu", 3.0]],
+        )
+        summary = structure_tool_output("read_metrics", {"file_path": "cpu.csv"}, output)
+        self.assertEqual(summary["row_count"], 2)
+        self.assertEqual(summary["groups"], [{
+            "cmdb_id": "10.0.0.1.ad", "kpi_name": "cpu", "count": 2,
+            "min": 1.0, "max": 3.0, "mean": 2.0, "first": 1.0, "last": 3.0,
+            "start_timestamp": 100, "end_timestamp": 115,
+        }])
+
+    async def test_trace_call_edges_and_summary_cannot_replace_raw_evidence(self):
+        from .core import CachedToolBackend, structure_tool_output
+
+        columns = [
+            "trace_id", "span_id", "parent_span", "service_name", "operation_name",
+            "start_time", "duration", "has_error", "response",
+        ]
+        output = self.table(columns, [
+            ["t1", "s1", "ROOT", "frontend", "GET", 100, 10, False, 200],
+            ["t1", "s2", "s1", "cart", "update", 101, 5, True, 500],
+        ])
+        summary = structure_tool_output("read_traces", {"file_path": "traces.csv"}, output)
+        self.assertEqual(summary["trace_count"], 1)
+        self.assertEqual(summary["span_count"], 2)
+        self.assertEqual(summary["call_edges"], [{
+            "parent": "frontend/GET", "service_name": "cart", "operation_name": "update",
+            "response": "500", "count": 1, "error_count": 1, "max_duration": 5.0,
+        }])
+        backend = CachedToolBackend(ToolBackend(output), 12000)
+        record = await backend.execute_record("read_traces", {"file_path": "traces.csv"})
+        self.assertEqual(record["output"], output)
+        self.assertFalse(record["structured_summary"]["evidence_quoting_allowed"])
+        self.assertIn("frontend/GET", record["structured_summary"]["serialization"])
 
 
 if __name__ == "__main__":
