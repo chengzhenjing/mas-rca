@@ -45,7 +45,7 @@ episodes:
         case_id: target_port_text
         problem_id: k8s_target_port-misconfig-analysis-2
         namespace: test-social-network
-        component: {kind: Deployment, name: text-service}
+        component: {kind: Service, name: text-service}
         system_level: Virtualization
         fault_type: Misconfiguration
 
@@ -64,7 +64,7 @@ episodes:
         case_id: target_port_text
         problem_id: k8s_target_port-misconfig-analysis-2
         namespace: test-social-network
-        component: {kind: Deployment, name: text-service}
+        component: {kind: Service, name: text-service}
         system_level: Virtualization
         fault_type: Misconfiguration
       - fault_id: scale_user
@@ -90,7 +90,7 @@ episodes:
         case_id: target_port_post_storage
         problem_id: k8s_target_port-misconfig-analysis-3
         namespace: test-social-network
-        component: {kind: Deployment, name: post-storage-service}
+        component: {kind: Service, name: post-storage-service}
         system_level: Virtualization
         fault_type: Misconfiguration
       - fault_id: scale_user

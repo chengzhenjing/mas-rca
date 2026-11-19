@@ -179,7 +179,7 @@ properties:
         additionalProperties: false
         required: [kind, name]
         properties:
-          kind: {type: string, const: Deployment}
+          kind: {type: string, enum: [Deployment, Service]}
           name: {type: string, minLength: 1}
       system_level: {type: string, minLength: 1}
       fault_type: {type: string, minLength: 1}

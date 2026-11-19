@@ -1,4 +1,4 @@
-"""双故障根因集合裁决与评分；单故障 top-1 路径不调用本模块。"""
+"""根因数量未知的双故障真值场景：可变根因集合裁决、回退与评分。"""
 
 from __future__ import annotations
 
@@ -24,16 +24,13 @@ def _root_key(root: dict[str, Any]) -> tuple:
 
 async def adjudicate_root_causes(
     workspace: dict, scorecards: list[dict], history: list[dict], llm: TrackedLLM,
-    *, expected_count: int = 2,
 ) -> tuple[list[dict], dict]:
-    """从已有工作区选择恰好 N 个不同组件，不新增组件、标签或证据。"""
+    """从已有工作区选择一个或多个不同组件根因，不向模型透露真值数量。"""
     from .core import _workspace_prompt, candidate_evidence
 
-    if expected_count != 2:
-        raise ValueError("当前多根因裁决仅支持双故障")
     candidates = workspace.get("candidates", [])
-    if len({_component_key(item["component"]) for item in candidates}) < expected_count:
-        raise ValueError("工作区不足两个不同组件候选")
+    if not candidates:
+        raise ValueError("根因裁决需要至少一个工作区候选")
     payload = {
         "workspace": _workspace_prompt(workspace),
         "expert_scorecards": scorecards,
@@ -48,20 +45,21 @@ async def adjudicate_root_causes(
     }
     data = await llm.json("parallel_root_cause_adjudication", [
         {"role": "system", "content": (
-            "你是双故障最终裁决器。本事故已知恰好包含两个并行独立故障。"
-            "必须从workspace候选中选择恰好两个不同组件的candidate_id；不得合并为一个根因，也不得输出第三个。"
+            "你是并行独立故障的最终根因裁决器。本事故可能有一个或多个独立根因，具体数量未知。"
+            "根据直接证据自行决定输出一个或多个根因；每个根因必须选择不同组件的candidate_id。"
+            "不得为凑数量选择证据不足的候选，也不得因已找到一个根因而忽略其他有直接证据的独立故障。"
             "不得新增组件、标签或事实。每个根因的证据只能引用该候选已经关联的evidence id。"
             "直接根因机制优先于下游症状，历史根因不能替代当前证据，不得按多数票直接裁决。"
-            '只返回JSON：{"root_causes":[{"candidate_id":"c1","evidence_ids":[],"reason":"..."},'
-            '{"candidate_id":"c2","evidence_ids":[],"reason":"..."}]}。'
+            '只返回JSON：{"root_causes":[{"candidate_id":"c1","evidence_ids":[],"reason":"..."}]}。'
+            "root_causes数组可以包含一个或多个对象。"
         )},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ], max_tokens=4096, temperature=0.0)
     if not isinstance(data, dict) or set(data) != {"root_causes"}:
-        raise ValueError("双根因裁决只能包含 root_causes")
+        raise ValueError("根因裁决只能包含 root_causes")
     selected = data["root_causes"]
-    if not isinstance(selected, list) or len(selected) != expected_count:
-        raise ValueError("双根因裁决必须恰好输出两个根因")
+    if not isinstance(selected, list) or not selected:
+        raise ValueError("根因裁决必须输出至少一个根因")
     by_id = {item["id"]: item for item in candidates}
     roots, seen_ids, seen_components, records = [], set(), set(), []
     for item in selected:
@@ -75,7 +73,7 @@ async def adjudicate_root_causes(
         candidate = by_id[candidate_id]
         component = _component_key(candidate["component"])
         if component in seen_components:
-            raise ValueError("两个根因必须指向不同组件")
+            raise ValueError("多个根因必须指向不同组件")
         evidence_ids = item["evidence_ids"]
         available = {ref["id"] for ref in candidate["evidence"]}
         if not isinstance(evidence_ids, list) or len(set(evidence_ids)) != len(evidence_ids) or set(evidence_ids) - available:
@@ -88,68 +86,102 @@ async def adjudicate_root_causes(
         records.append({"candidate_id": candidate_id, "evidence_ids": evidence_ids, "reason": item["reason"]})
         seen_ids.add(candidate_id)
         seen_components.add(component)
-    return roots, {"method": "evidence_aware_parallel_root_selection", "root_causes": records}
+    return roots, {
+        "method": "evidence_aware_parallel_root_selection",
+        "root_count_known_to_agent": False,
+        "root_causes": records,
+    }
 
 
-def workspace_root_causes(workspace: dict, *, expected_count: int = 2) -> list[dict]:
-    """裁决失败时仅从已有候选回退，保持不同组件和确定数量。"""
+def workspace_root_causes(workspace: dict, *, min_confidence: float = 0.8) -> list[dict]:
+    """无裁决时至少保留 top-1，并加入其他达到阈值的不同组件候选。"""
     from .core import ranked
 
-    roots, seen = [], set()
-    for candidate in ranked(workspace):
+    ordered = ranked(workspace)
+    if not ordered:
+        raise ValueError("工作区没有可用于根因回退的候选")
+    roots = [copy.deepcopy(ordered[0])]
+    seen = {_component_key(ordered[0]["component"])}
+    for candidate in ordered[1:]:
+        if (candidate.get("confidence") or 0.0) < min_confidence:
+            continue
         key = _component_key(candidate["component"])
         if key not in seen:
             roots.append(copy.deepcopy(candidate))
             seen.add(key)
-        if len(roots) == expected_count:
-            return roots
-    raise ValueError("工作区不足两个不同组件候选")
+    return roots
+
+
+def _pair_match(expected: dict, actual: dict, truth_index: int, predicted_index: int) -> dict:
+    component_correct = _component_key(expected["component"]) == _component_key(actual["component"])
+    system_correct = str(expected["system_level"]).casefold() == str(actual["system_level"]).casefold()
+    fault_correct = str(expected["fault_type"]).casefold() == str(actual["fault_type"]).casefold()
+    return {
+        "fault_id": expected.get("fault_id"),
+        "truth_index": truth_index,
+        "prediction_index": predicted_index,
+        "component_correct": component_correct,
+        "system_level_correct": system_correct,
+        "fault_type_correct": fault_correct,
+        "exact_match": component_correct and system_correct and fault_correct,
+        "prediction": actual,
+    }
+
+
+def _match_score(matches: list[dict]) -> tuple[int, int, int]:
+    return (
+        sum(item["exact_match"] for item in matches),
+        sum(item["component_correct"] for item in matches),
+        sum(item["system_level_correct"] and item["fault_type_correct"] for item in matches),
+    )
+
+
+def _f1(true_positive: int, predicted_count: int, truth_count: int) -> float:
+    denominator = predicted_count + truth_count
+    return 2 * true_positive / denominator if denominator else 0.0
 
 
 def evaluate_root_causes(predicted: list[dict], truth: list[dict]) -> dict:
-    """一对一匹配预测与真值，分别计算完整根因和组件集合指标。"""
-    if len(predicted) != 2 or len(truth) != 2:
-        raise ValueError("当前双故障评分要求预测和真值都恰好有两个根因")
-    best = None
-    for order in itertools.permutations(range(2)):
-        matches = []
-        for truth_index, predicted_index in enumerate(order):
-            expected, actual = truth[truth_index], predicted[predicted_index]
-            component_correct = _component_key(expected["component"]) == _component_key(actual["component"])
-            system_correct = str(expected["system_level"]).casefold() == str(actual["system_level"]).casefold()
-            fault_correct = str(expected["fault_type"]).casefold() == str(actual["fault_type"]).casefold()
+    """可变预测集合与真值集合的一对一最优匹配，并计算集合 PR/F1。"""
+    if not truth:
+        raise ValueError("根因真值集合不能为空")
+    match_size = min(len(predicted), len(truth))
+    best_matches = None
+    best_score = None
+    for truth_indices in itertools.combinations(range(len(truth)), match_size):
+        for predicted_indices in itertools.permutations(range(len(predicted)), match_size):
+            matches = [
+                _pair_match(truth[truth_index], predicted[predicted_index], truth_index, predicted_index)
+                for truth_index, predicted_index in zip(truth_indices, predicted_indices)
+            ]
+            score = _match_score(matches)
+            if best_score is None or score > best_score:
+                best_matches, best_score = matches, score
+    matches = best_matches or []
+    matched_truth = {item["truth_index"] for item in matches}
+    for truth_index, expected in enumerate(truth):
+        if truth_index not in matched_truth:
             matches.append({
-                "fault_id": expected.get("fault_id"),
-                "truth_index": truth_index,
-                "prediction_index": predicted_index,
-                "component_correct": component_correct,
-                "system_level_correct": system_correct,
-                "fault_type_correct": fault_correct,
-                "exact_match": component_correct and system_correct and fault_correct,
-                "prediction": actual,
+                "fault_id": expected.get("fault_id"), "truth_index": truth_index,
+                "prediction_index": None, "component_correct": False,
+                "system_level_correct": False, "fault_type_correct": False,
+                "exact_match": False, "prediction": None,
             })
-        score = (
-            sum(item["exact_match"] for item in matches),
-            sum(item["component_correct"] for item in matches),
-            sum(item["system_level_correct"] and item["fault_type_correct"] for item in matches),
-        )
-        if best is None or score > best[0]:
-            best = (score, matches)
-    matches = best[1]
+    matches.sort(key=lambda item: item["truth_index"])
+
+    predicted_count, truth_count = len(predicted), len(truth)
     root_tp = sum(item["exact_match"] for item in matches)
     component_tp = sum(item["component_correct"] for item in matches)
-    precision = root_tp / 2
-    recall = root_tp / 2
-    component_precision = component_tp / 2
-    component_recall = component_tp / 2
     return {
-        "root_cause_precision": precision,
-        "root_cause_recall": recall,
-        "root_cause_f1": precision,
-        "root_cause_exact_set": root_tp == 2,
-        "component_set_precision": component_precision,
-        "component_set_recall": component_recall,
-        "component_set_f1": component_precision,
-        "component_exact_set": component_tp == 2,
+        "root_cause_precision": root_tp / predicted_count if predicted_count else 0.0,
+        "root_cause_recall": root_tp / truth_count,
+        "root_cause_f1": _f1(root_tp, predicted_count, truth_count),
+        "root_cause_exact_set": root_tp == truth_count and predicted_count == truth_count,
+        "component_set_precision": component_tp / predicted_count if predicted_count else 0.0,
+        "component_set_recall": component_tp / truth_count,
+        "component_set_f1": _f1(component_tp, predicted_count, truth_count),
+        "component_exact_set": component_tp == truth_count and predicted_count == truth_count,
+        "predicted_root_cause_count": predicted_count,
+        "truth_root_cause_count": truth_count,
         "per_root_cause": matches,
     }

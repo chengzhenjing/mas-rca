@@ -56,15 +56,26 @@ def test_dual_adjudication_selects_two_different_components():
     assert record["method"] == "evidence_aware_parallel_root_selection"
 
 
+def test_dual_adjudication_allows_single_root_when_count_is_unknown():
+    workspace = workspace_with(candidate("a-service"), candidate("b-service"))
+    selected = workspace["candidates"][0]
+    response = {"root_causes": [
+        {"candidate_id": selected["id"], "evidence_ids": [], "reason": "only one supported root"},
+    ]}
+    roots, record = asyncio.run(adjudicate_root_causes(workspace, [], [], AdjudicationLLM(response)))
+    assert len(roots) == 1
+    assert roots[0]["component"]["name"] == "a-service"
+    assert record["root_count_known_to_agent"] is False
+
+
 @pytest.mark.parametrize("selected", [
     [],
-    [{"candidate_id": "c1", "evidence_ids": [], "reason": "only one"}],
     [
         {"candidate_id": "c1", "evidence_ids": [], "reason": "first"},
         {"candidate_id": "unknown", "evidence_ids": [], "reason": "unknown"},
     ],
 ])
-def test_dual_adjudication_rejects_wrong_count_and_unknown_candidate(selected):
+def test_dual_adjudication_rejects_empty_output_and_unknown_candidate(selected):
     workspace = workspace_with(candidate("a-service"), candidate("b-service"))
     with pytest.raises(ValueError):
         asyncio.run(adjudicate_root_causes(
@@ -135,6 +146,29 @@ def test_dual_scoring_gives_half_credit_for_one_exact_root():
     assert metrics["component_exact_set"] is True
 
 
+def test_dual_scoring_scores_one_correct_root_without_count_error():
+    truth = [root("a-service"), root("b-service", "Misconfiguration")]
+    metrics = evaluate_root_causes([root("a-service")], truth)
+    assert metrics["root_cause_precision"] == 1
+    assert metrics["root_cause_recall"] == 0.5
+    assert metrics["root_cause_f1"] == pytest.approx(2 / 3)
+    assert metrics["root_cause_exact_set"] is False
+    assert metrics["predicted_root_cause_count"] == 1
+    assert metrics["truth_root_cause_count"] == 2
+    assert len(metrics["per_root_cause"]) == 2
+
+
+def test_dual_scoring_penalizes_extra_unsupported_root():
+    truth = [root("a-service"), root("b-service", "Misconfiguration")]
+    metrics = evaluate_root_causes(
+        [root("a-service"), root("b-service", "Misconfiguration"), root("c-service")], truth,
+    )
+    assert metrics["root_cause_precision"] == pytest.approx(2 / 3)
+    assert metrics["root_cause_recall"] == 1
+    assert metrics["root_cause_f1"] == 0.8
+    assert metrics["root_cause_exact_set"] is False
+
+
 class Backend:
     tools = [{"type": "function", "function": {"name": "exec_shell", "parameters": {"type": "object"}}}]
 
@@ -184,14 +218,16 @@ class DualDiagnosisLLM:
         ]}))
 
 
-def test_only_dual_diagnosis_exposes_two_formal_roots():
+def test_dual_diagnosis_hides_count_and_uses_variable_root_fallback():
     llm = DualDiagnosisLLM()
     outcome = asyncio.run(diagnose(
         "diagnose", "ns", Backend(), [Role("k8s", "Kubernetes")], llm,
         ExperimentConfig(max_rounds=1, max_steps=2, use_memory=False, calibration=False, adjudication=False),
         root_cause_count=2,
     ))
-    assert len(outcome["root_causes"]) == 2
+    assert len(outcome["root_causes"]) == 1
     assert outcome["prediction"] is outcome["root_causes"][0]
-    assert outcome["adjudication"]["method"] == "workspace_top2"
-    assert any("恰好包含两个并行独立故障" in task for task in llm.tasks)
+    assert outcome["adjudication"]["method"] == "workspace_confidence_threshold"
+    assert outcome["adjudication"]["root_count_known_to_agent"] is False
+    assert any("具体数量未知" in task for task in llm.tasks)
+    assert not any("恰好包含两个" in task for task in llm.tasks)

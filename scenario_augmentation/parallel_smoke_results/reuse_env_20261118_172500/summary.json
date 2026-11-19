@@ -1,0 +1,28 @@
+{
+  "llm_used": false,
+  "environment_mode": "reuse",
+  "total": 2,
+  "passed": 2,
+  "results": [
+    {
+      "episode_id": "parallel_social_port_text__scale_user--r001",
+      "status": "passed",
+      "application_deployed": true,
+      "environment_reset_passed": true,
+      "post_cleanup_passed": null,
+      "error": null,
+      "recovery_error": null,
+      "cleanup_error": null
+    },
+    {
+      "episode_id": "parallel_social_port_post_storage__scale_user--r001",
+      "status": "passed",
+      "application_deployed": false,
+      "environment_reset_passed": null,
+      "post_cleanup_passed": true,
+      "error": null,
+      "recovery_error": null,
+      "cleanup_error": null
+    }
+  ]
+}

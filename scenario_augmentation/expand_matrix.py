@@ -108,7 +108,10 @@ def validate_matrix(matrix: dict[str, Any], repo_root: Path) -> None:
         expected_component = (
             None
             if expected.get("faulty_service") is None
-            else {"kind": "Deployment", "name": expected["faulty_service"]}
+            else {
+                "kind": expected.get("faulty_kind", "Deployment"),
+                "name": expected["faulty_service"],
+            }
         )
         comparisons = {
             "namespace": expected["namespace"],

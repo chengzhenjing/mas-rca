@@ -1,0 +1,157 @@
+{
+  "episode_id": "parallel_social_port_post_storage__scale_user--r001",
+  "started_at": "2026-11-18T09:26:10.134558+00:00",
+  "llm_used": false,
+  "status": "passed",
+  "environment": {
+    "application_deployed": false,
+    "cleanup_after_episode": true
+  },
+  "post_cleanup": {
+    "pod_count": 0,
+    "deployments": [],
+    "jobs": [],
+    "paper_configmaps": []
+  },
+  "post_cleanup_passed": true,
+  "augmentation": {
+    "episode_id": "parallel_social_port_post_storage__scale_user--r001",
+    "mode": "parallel_independent",
+    "repeat": 1,
+    "seed": 778549745,
+    "root_causes": [
+      {
+        "fault_id": "port_post_storage",
+        "case_id": "target_port_post_storage",
+        "problem_id": "k8s_target_port-misconfig-analysis-3",
+        "namespace": "test-social-network",
+        "component": {
+          "kind": "Deployment",
+          "name": "post-storage-service"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      },
+      {
+        "fault_id": "scale_user",
+        "case_id": "scale_pod_zero_user",
+        "problem_id": "scale_pod_zero_social_net-analysis-1",
+        "namespace": "test-social-network",
+        "component": {
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      }
+    ],
+    "ground_truth": {
+      "root_causes": [
+        {
+          "fault_id": "port_post_storage",
+          "case_id": "target_port_post_storage",
+          "problem_id": "k8s_target_port-misconfig-analysis-3",
+          "namespace": "test-social-network",
+          "component": {
+            "kind": "Deployment",
+            "name": "post-storage-service",
+            "namespace": "test-social-network"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        {
+          "fault_id": "scale_user",
+          "case_id": "scale_pod_zero_user",
+          "problem_id": "scale_pod_zero_social_net-analysis-1",
+          "namespace": "test-social-network",
+          "component": {
+            "kind": "Deployment",
+            "name": "user-service",
+            "namespace": "test-social-network"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Operation Error"
+        }
+      ]
+    },
+    "single_fault_controls": [
+      "target_port_post_storage--baseline--r001",
+      "scale_pod_zero_user--baseline--r001"
+    ],
+    "events": {
+      "injection_started:k8s_target_port-misconfig-analysis-3": "2026-11-18T09:26:10.501200+00:00",
+      "injection_returned:k8s_target_port-misconfig-analysis-3": "2026-11-18T09:26:10.553833+00:00",
+      "injection_started:scale_pod_zero_social_net-analysis-1": "2026-11-18T09:26:10.553846+00:00",
+      "injection_returned:scale_pod_zero_social_net-analysis-1": "2026-11-18T09:26:10.598053+00:00",
+      "fault_verification_started": "2026-11-18T09:26:10.598088+00:00",
+      "fault_verification_returned": "2026-11-18T09:26:41.720743+00:00",
+      "workload_started": "2026-11-18T09:26:41.720767+00:00",
+      "workload_returned": "2026-11-18T09:27:01.815501+00:00",
+      "recovery_started:scale_pod_zero_social_net-analysis-1": "2026-11-18T09:27:01.815941+00:00",
+      "recovery_returned:scale_pod_zero_social_net-analysis-1": "2026-11-18T09:27:02.025612+00:00",
+      "recovery_started:k8s_target_port-misconfig-analysis-3": "2026-11-18T09:27:02.025656+00:00",
+      "recovery_returned:k8s_target_port-misconfig-analysis-3": "2026-11-18T09:27:02.092703+00:00"
+    },
+    "fault_verification": [
+      {
+        "problem_id": "k8s_target_port-misconfig-analysis-3",
+        "component": "post-storage-service",
+        "active": true,
+        "passed": true,
+        "detail": {
+          "target_ports": [
+            9999
+          ],
+          "expected": 9999
+        }
+      },
+      {
+        "problem_id": "scale_pod_zero_social_net-analysis-1",
+        "component": "user-service",
+        "active": true,
+        "passed": true,
+        "detail": {
+          "desired": 0,
+          "current": 0,
+          "ready": 0,
+          "observed": true,
+          "remaining_pods": []
+        }
+      }
+    ],
+    "workload": {
+      "profile": "baseline"
+    },
+    "recovery_verification": [
+      {
+        "problem_id": "scale_pod_zero_social_net-analysis-1",
+        "component": "user-service",
+        "active": false,
+        "passed": true,
+        "detail": {
+          "desired": 1,
+          "current": 1,
+          "ready": 1,
+          "observed": true,
+          "remaining_pods": [
+            "user-service-6d5985bd55-jxmqn"
+          ]
+        }
+      },
+      {
+        "problem_id": "k8s_target_port-misconfig-analysis-3",
+        "component": "post-storage-service",
+        "active": false,
+        "passed": true,
+        "detail": {
+          "target_ports": [
+            9090
+          ],
+          "expected": 9090
+        }
+      }
+    ]
+  },
+  "finished_at": "2026-11-18T09:27:40.601845+00:00"
+}

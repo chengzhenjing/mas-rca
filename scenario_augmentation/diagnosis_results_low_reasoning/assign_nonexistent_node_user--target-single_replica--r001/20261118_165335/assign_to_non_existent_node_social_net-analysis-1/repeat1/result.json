@@ -1,0 +1,415 @@
+{
+  "system_level_correct": true,
+  "fault_type_correct": true,
+  "success": true,
+  "TTA": 134.547847032547,
+  "steps": 0,
+  "in_tokens": 301825,
+  "out_tokens": 25157,
+  "method": "ours",
+  "problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+  "repeat": 1,
+  "condition": "no_memory",
+  "provider": "qwen",
+  "model": "qwen3.8-flash",
+  "reasoning_effort": "low",
+  "config": {
+    "max_rounds": 5,
+    "max_steps": 6,
+    "dynamic_team": true,
+    "use_memory": false,
+    "calibration": true,
+    "share_evidence": true,
+    "adjudication": true,
+    "stop_rule": "delta",
+    "tau": 0.8,
+    "epsilon": 0.175,
+    "tool_output_chars": 12000,
+    "tool_optimization": true,
+    "evidence_budget_chars": 30000,
+    "evidence_item_chars": 1200
+  },
+  "prediction": {
+    "id": "adjudicated",
+    "component": {
+      "namespace": "test-social-network",
+      "kind": "Deployment",
+      "name": "user-service-single-replica"
+    },
+    "system_level": "Virtualization",
+    "fault_type": "Dependency Problem",
+    "confidence": 0.8835,
+    "agents": [
+      "app_service",
+      "k8s_control_plane",
+      "network_mesh",
+      "db_middleware"
+    ],
+    "raw_scores": [],
+    "evidence": [
+      {
+        "id": "ev_006776dea06db5c4",
+        "observation": "Node-Selectors:              kubernetes.io/hostname=extra-node",
+        "relation": "SUPPORTS",
+        "agents": [
+          "app_service",
+          "k8s_control_plane",
+          "network_mesh",
+          "db_middleware"
+        ],
+        "source_ids": [
+          "app_service:q3",
+          "k8s_control_plane:q2",
+          "network_mesh:q3",
+          "db_middleware:q2",
+          "app_service:q3",
+          "k8s_control_plane:q2"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl describe pod user-service-single-replica-bcf8f7c56-z78x8 -n test-social-network"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:57:35.047949+00:00",
+          "end": "2026-11-18T08:57:35.048043+00:00"
+        }
+      },
+      {
+        "id": "ev_ffbe654594d286b6",
+        "observation": "Warning  FailedScheduling  31s   default-scheduler  0/2 nodes are available: 1 node(s) didn't match Pod's node affinity/selector, 1 node(s) had untolerated taint {node-role.kubernetes.io/control-plane: }. preemption: 0/2 nodes are available: 2 Preemption is not helpful for scheduling.",
+        "relation": "SUPPORTS",
+        "agents": [
+          "app_service",
+          "k8s_control_plane",
+          "network_mesh",
+          "db_middleware"
+        ],
+        "source_ids": [
+          "app_service:q3",
+          "k8s_control_plane:q2",
+          "network_mesh:q3",
+          "db_middleware:q2"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl describe pod user-service-single-replica-bcf8f7c56-z78x8 -n test-social-network"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:57:35.047949+00:00",
+          "end": "2026-11-18T08:57:35.048043+00:00"
+        }
+      },
+      {
+        "id": "ev_50c1ada3cef1a011",
+        "observation": "kind-control-plane   Ready    control-plane   16d   v1.32.1   172.18.0.2    <none>        Debian GNU/Linux 12 (bookworm)   6.12.76-linuxkit   containerd://2.0.2\nkind-worker          Ready    <none>          16d   v1.32.1   172.18.0.3    <none>        Debian GNU/Linux 12 (bookworm)   6.12.76-linuxkit   containerd://2.0.2",
+        "relation": "SUPPORTS",
+        "agents": [
+          "app_service",
+          "network_mesh",
+          "db_middleware"
+        ],
+        "source_ids": [
+          "app_service:q6",
+          "network_mesh:q8",
+          "db_middleware:q3"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get nodes -o wide"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:57:41.856871+00:00",
+          "end": "2026-11-18T08:57:41.856918+00:00"
+        }
+      },
+      {
+        "id": "ev_49a51ddd23376c61",
+        "observation": "nodeSelector:\n        kubernetes.io/hostname: extra-node",
+        "relation": "SUPPORTS",
+        "agents": [
+          "app_service",
+          "k8s_control_plane",
+          "network_mesh",
+          "db_middleware"
+        ],
+        "source_ids": [
+          "app_service:q8",
+          "k8s_control_plane:q4",
+          "network_mesh:q6",
+          "db_middleware:q4"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get deployment user-service-single-replica -n test-social-network -o yaml | grep -A5 nodeSelector"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:57:53.286710+00:00",
+          "end": "2026-11-18T08:57:53.374657+00:00"
+        }
+      },
+      {
+        "id": "ev_4819cabc067acb5c",
+        "observation": "user-service-single-replica   0/1     1            0           41s     user-service             docker.io/deathstarbench/social-network-microservices:latest   aiopslab.io/episode=3be237664b,service=user-service",
+        "relation": "SUPPORTS",
+        "agents": [
+          "app_service"
+        ],
+        "source_ids": [
+          "app_service:q5"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get deployments -n test-social-network -o wide"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:57:41.739315+00:00",
+          "end": "2026-11-18T08:57:41.856766+00:00"
+        }
+      },
+      {
+        "id": "ev_dbedca0583830a77",
+        "observation": "aiopslab.io/single-replica-episode: assign_nonexistent_node_user--target-single_replica--r001",
+        "relation": "SUPPORTS",
+        "agents": [
+          "k8s_control_plane",
+          "network_mesh",
+          "db_middleware"
+        ],
+        "source_ids": [
+          "k8s_control_plane:q4",
+          "network_mesh:q6",
+          "db_middleware:q4"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get deployment user-service-single-replica -n test-social-network -o yaml 2>&1 | head -80"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:57:38.436288+00:00",
+          "end": "2026-11-18T08:57:38.560932+00:00"
+        }
+      },
+      {
+        "id": "ev_dcc4af4adaf4bfe5",
+        "observation": "{\"kubernetes.io/hostname\":\"extra-node\"}",
+        "relation": "SUPPORTS",
+        "agents": [
+          "app_service",
+          "k8s_control_plane",
+          "network_mesh",
+          "db_middleware"
+        ],
+        "source_ids": [
+          "app_service:q2",
+          "k8s_control_plane:q4",
+          "network_mesh:q3",
+          "network_mesh:q6",
+          "db_middleware:q2"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get deployment user-service-single-replica -n test-social-network -o jsonpath='{.spec.template.spec.nodeSelector}' 2>&1"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:58:42.608653+00:00",
+          "end": "2026-11-18T08:58:42.720449+00:00"
+        }
+      },
+      {
+        "id": "ev_f27fa06467b8d8ce",
+        "observation": "kind-control-plane\nkind-worker",
+        "relation": "SUPPORTS",
+        "agents": [
+          "network_mesh"
+        ],
+        "source_ids": [
+          "network_mesh:q4"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}{\"\\n\"}{end}'"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:58:41.118607+00:00",
+          "end": "2026-11-18T08:58:41.208809+00:00"
+        }
+      },
+      {
+        "id": "ev_0d3df83455be50bb",
+        "observation": "0/2 nodes are available: 1 node(s) didn't match Pod's node affinity/selector, 1 node(s) had untolerated taint {node-role.kubernetes.io/control-plane: }. preemption: 0/2 nodes are available: 2 Preemption is not helpful for scheduling.",
+        "relation": "SUPPORTS",
+        "agents": [
+          "network_mesh"
+        ],
+        "source_ids": [
+          "network_mesh:q5"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get events -n test-social-network --field-selector reason=FailedScheduling --sort-by='.lastTimestamp' | tail -5"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:58:41.208902+00:00",
+          "end": "2026-11-18T08:58:41.306450+00:00"
+        }
+      },
+      {
+        "id": "ev_49061042a0662fb7",
+        "observation": "user-service-single-replica-bcf8f7c56-z78x8   0/1     Pending   0          93s",
+        "relation": "SUPPORTS",
+        "agents": [
+          "db_middleware"
+        ],
+        "source_ids": [
+          "db_middleware:q1"
+        ],
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get pods -n test-social-network -l service=user-service --show-labels 2>/dev/null | head -20"
+          }
+        },
+        "time_range": {
+          "start": "2026-11-18T08:58:33.069083+00:00",
+          "end": "2026-11-18T08:58:33.198830+00:00"
+        }
+      }
+    ],
+    "gaps": []
+  },
+  "ground_truth": {
+    "component": {
+      "namespace": "test-social-network",
+      "kind": "Deployment",
+      "name": "user-service-single-replica"
+    },
+    "system_level": "Virtualization",
+    "fault_type": "Dependency Problem"
+  },
+  "component_correct": true,
+  "pair_at_1": true,
+  "rca_succ_stratus": 100.0,
+  "rounds": 2,
+  "tool_calls": 40,
+  "llm_calls": 49,
+  "failed_llm_calls": 0,
+  "reasoning_tokens": 16048,
+  "llm_seconds": 312.278,
+  "error": null,
+  "episode_id": "assign_nonexistent_node_user--target-single_replica--r001",
+  "pair_id": "assign_nonexistent_node_user--r001",
+  "base_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+  "augmentation": {
+    "episode_id": "assign_nonexistent_node_user--target-single_replica--r001",
+    "pair_id": "assign_nonexistent_node_user--r001",
+    "repeat": 1,
+    "seed": 657089538,
+    "scenario": {
+      "target": {
+        "name": "single_replica",
+        "implementation": "adapter_required",
+        "parameters": {
+          "selection": "native_target",
+          "replica_scope": "single",
+          "compatibility_check": true
+        }
+      },
+      "workload": {
+        "name": "baseline",
+        "implementation": "native",
+        "parameters": {
+          "generator": "wrk",
+          "rate": 10,
+          "dist": "exp",
+          "connections": 2,
+          "threads": 2,
+          "duration_s": "native"
+        }
+      },
+      "timing": {
+        "name": "native",
+        "implementation": "native",
+        "parameters": {
+          "activation": "native",
+          "duration_s": "native"
+        }
+      }
+    },
+    "base_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+    "effective_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+    "ground_truth": {
+      "component": {
+        "namespace": "test-social-network",
+        "kind": "Deployment",
+        "name": "user-service-single-replica"
+      },
+      "system_level": "Virtualization",
+      "fault_type": "Dependency Problem"
+    },
+    "events": {
+      "deployment_complete": "2026-11-18T08:57:00.871800+00:00",
+      "injection_started": "2026-11-18T08:57:00.871820+00:00",
+      "injection_returned": "2026-11-18T08:57:00.924216+00:00",
+      "workload_started": "2026-11-18T08:57:00.924220+00:00",
+      "workload_returned": "2026-11-18T08:57:21.081518+00:00",
+      "recovery_started": "2026-11-18T08:59:35.637312+00:00",
+      "recovery_returned": "2026-11-18T08:59:35.689157+00:00"
+    },
+    "target": {
+      "episode_id": "assign_nonexistent_node_user--target-single_replica--r001",
+      "namespace": "test-social-network",
+      "original_deployment": "user-service",
+      "fault_deployment": "user-service-single-replica",
+      "original_replicas": 1,
+      "normal_replicas": 1,
+      "fault_replicas": 1,
+      "node_selector": {
+        "kubernetes.io/hostname": "extra-node"
+      }
+    },
+    "target_verification": {
+      "episode_id": "assign_nonexistent_node_user--target-single_replica--r001",
+      "passed": true,
+      "checks": {
+        "clone_has_one_replica": true,
+        "clone_targets_nonexistent_node": true,
+        "normal_replicas_ready": true,
+        "fault_pod_exists": true,
+        "fault_pod_unschedulable": true
+      }
+    },
+    "workload": {
+      "profile": "baseline"
+    }
+  },
+  "native_observability": {
+    "backend": "aiopslab_native",
+    "available_actions": [
+      "exec_shell",
+      "get_logs",
+      "get_metrics",
+      "get_traces",
+      "read_metrics",
+      "read_traces",
+      "submit"
+    ]
+  }
+}

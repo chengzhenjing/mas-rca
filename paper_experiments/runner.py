@@ -28,6 +28,7 @@ RESULT_FIELDS = [
     "observability_condition", "masked_actions", "base_problem_id", "repeat", "success", "system_level_correct",
     "fault_type_correct", "component_correct", "pair_at_1", "rca_succ_stratus",
     "root_cause_precision", "root_cause_recall", "root_cause_f1", "root_cause_exact_set",
+    "predicted_root_cause_count", "truth_root_cause_count",
     "component_set_precision", "component_set_recall", "component_set_f1", "component_exact_set", "TTA",
     "rounds", "tool_calls", "llm_calls", "in_tokens", "out_tokens", "reasoning_tokens", "error",
 ]
@@ -156,7 +157,9 @@ async def run_ours_problem(
         if root_cause_count == 2:
             from .multi_root import evaluate_root_causes, workspace_root_causes
 
-            root_causes = outcome.get("root_causes") or workspace_root_causes(outcome["workspace"])
+            root_causes = outcome.get("root_causes") or workspace_root_causes(
+                outcome["workspace"], min_confidence=config.tau,
+            )
             outcome["root_causes"] = root_causes
             submission = {
                 "root_causes": [

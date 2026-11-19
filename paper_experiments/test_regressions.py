@@ -397,6 +397,59 @@ class WorkspaceTests(unittest.TestCase):
         ))
 
 
+class WorkspaceAssessmentTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def evidence():
+        return {
+            "source_id": "app_service:q1", "observation": "port: 27017", "relation": "SUPPORTS",
+            "source": {"tool": "exec_shell", "parameters": {"command": "kubectl get svc"}},
+            "time_range": {"start": "a", "end": "b"},
+        }
+
+    def current(self, *, with_gap: bool, raw_confidence=0.8):
+        return build_workspace({"app_service": {"candidates": [
+            candidate("Code Defect", raw_confidence),
+            candidate("Misconfiguration", raw_confidence, [self.evidence()], [gap()] if with_gap else []),
+        ]}})
+
+    async def test_reuses_unchanged_scores_and_assesses_only_changed_candidates(self):
+        first = merge_workspace(None, self.current(with_gap=True))
+        llm = FakeLLM([
+            {"scores": [
+                {"candidate_id": "c1", "confidence": 0.41, "reason": "首轮c1"},
+                {"candidate_id": "c2", "confidence": 0.62, "reason": "首轮c2"},
+            ]},
+            {"scores": [{"candidate_id": "c2", "confidence": 0.83, "reason": "缺口已闭合"}]},
+        ])
+        await assess_workspace(first, llm)
+        self.assertEqual(llm.calls[0][2]["reasoning_effort"], "low")
+
+        second = merge_workspace(first, self.current(with_gap=False, raw_confidence=0.99))
+        await assess_workspace(second, llm)
+        by_id = {item["id"]: item for item in second["candidates"]}
+        self.assertEqual(by_id["c1"]["confidence"], 0.41)
+        self.assertEqual(by_id["c2"]["confidence"], 0.83)
+        self.assertEqual(second["assessment_reuse"], {
+            "version": 1, "assessed_candidate_ids": ["c2"],
+            "reused_candidate_ids": ["c1"], "llm_called": True,
+        })
+        second_payload = json.loads(llm.calls[1][1][1]["content"])
+        self.assertEqual([item["id"] for item in second_payload["candidates"]], ["c2"])
+
+        by_id["c2"]["confidence"] = 0.99
+        by_id["c2"]["calibration"] = {"reason": "历史校准分不应污染评估缓存"}
+        third = merge_workspace(second, self.current(with_gap=False, raw_confidence=0.7))
+        await assess_workspace(third, llm)
+        by_id = {item["id"]: item for item in third["candidates"]}
+        self.assertEqual(by_id["c1"]["confidence"], 0.41)
+        self.assertEqual(by_id["c2"]["confidence"], 0.83)
+        self.assertEqual(len(llm.calls), 2)
+        self.assertEqual(third["assessment_reuse"], {
+            "version": 1, "assessed_candidate_ids": [],
+            "reused_candidate_ids": ["c1", "c2"], "llm_called": False,
+        })
+
+
 class CoordinationTests(unittest.IsolatedAsyncioTestCase):
     async def test_new_expert_receives_focus_gap(self):
         workspace = build_workspace({"app_service": {"candidates": [candidate(gaps=[gap()])]}})

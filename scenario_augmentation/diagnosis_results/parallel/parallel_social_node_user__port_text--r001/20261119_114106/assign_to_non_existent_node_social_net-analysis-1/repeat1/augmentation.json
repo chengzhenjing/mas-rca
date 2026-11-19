@@ -1,0 +1,68 @@
+{
+  "episode_id": "parallel_social_node_user__port_text--r001",
+  "mode": "parallel_independent",
+  "repeat": 1,
+  "seed": 714343842,
+  "root_causes": [
+    {
+      "fault_id": "node_user",
+      "case_id": "assign_nonexistent_node_user",
+      "problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+      "namespace": "test-social-network",
+      "component": {
+        "kind": "Deployment",
+        "name": "user-service"
+      },
+      "system_level": "Virtualization",
+      "fault_type": "Dependency Problem"
+    },
+    {
+      "fault_id": "port_text",
+      "case_id": "target_port_text",
+      "problem_id": "k8s_target_port-misconfig-analysis-2",
+      "namespace": "test-social-network",
+      "component": {
+        "kind": "Deployment",
+        "name": "text-service"
+      },
+      "system_level": "Virtualization",
+      "fault_type": "Misconfiguration"
+    }
+  ],
+  "ground_truth": {
+    "root_causes": [
+      {
+        "fault_id": "node_user",
+        "case_id": "assign_nonexistent_node_user",
+        "problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+        "namespace": "test-social-network",
+        "component": {
+          "kind": "Deployment",
+          "name": "user-service",
+          "namespace": "test-social-network"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Dependency Problem"
+      },
+      {
+        "fault_id": "port_text",
+        "case_id": "target_port_text",
+        "problem_id": "k8s_target_port-misconfig-analysis-2",
+        "namespace": "test-social-network",
+        "component": {
+          "kind": "Deployment",
+          "name": "text-service",
+          "namespace": "test-social-network"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    ]
+  },
+  "single_fault_controls": [
+    "assign_nonexistent_node_user--baseline--r001",
+    "target_port_text--baseline--r001"
+  ],
+  "events": {},
+  "recovery_verification": []
+}

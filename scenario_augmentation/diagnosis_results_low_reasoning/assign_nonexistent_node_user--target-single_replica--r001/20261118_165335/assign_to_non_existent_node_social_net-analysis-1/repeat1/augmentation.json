@@ -1,0 +1,83 @@
+{
+  "episode_id": "assign_nonexistent_node_user--target-single_replica--r001",
+  "pair_id": "assign_nonexistent_node_user--r001",
+  "repeat": 1,
+  "seed": 657089538,
+  "scenario": {
+    "target": {
+      "name": "single_replica",
+      "implementation": "adapter_required",
+      "parameters": {
+        "selection": "native_target",
+        "replica_scope": "single",
+        "compatibility_check": true
+      }
+    },
+    "workload": {
+      "name": "baseline",
+      "implementation": "native",
+      "parameters": {
+        "generator": "wrk",
+        "rate": 10,
+        "dist": "exp",
+        "connections": 2,
+        "threads": 2,
+        "duration_s": "native"
+      }
+    },
+    "timing": {
+      "name": "native",
+      "implementation": "native",
+      "parameters": {
+        "activation": "native",
+        "duration_s": "native"
+      }
+    }
+  },
+  "base_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+  "effective_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+  "ground_truth": {
+    "component": {
+      "namespace": "test-social-network",
+      "kind": "Deployment",
+      "name": "user-service-single-replica"
+    },
+    "system_level": "Virtualization",
+    "fault_type": "Dependency Problem"
+  },
+  "events": {
+    "deployment_complete": "2026-11-18T08:57:00.871800+00:00",
+    "injection_started": "2026-11-18T08:57:00.871820+00:00",
+    "injection_returned": "2026-11-18T08:57:00.924216+00:00",
+    "workload_started": "2026-11-18T08:57:00.924220+00:00",
+    "workload_returned": "2026-11-18T08:57:21.081518+00:00",
+    "recovery_started": "2026-11-18T08:59:35.637312+00:00",
+    "recovery_returned": "2026-11-18T08:59:35.689157+00:00"
+  },
+  "target": {
+    "episode_id": "assign_nonexistent_node_user--target-single_replica--r001",
+    "namespace": "test-social-network",
+    "original_deployment": "user-service",
+    "fault_deployment": "user-service-single-replica",
+    "original_replicas": 1,
+    "normal_replicas": 1,
+    "fault_replicas": 1,
+    "node_selector": {
+      "kubernetes.io/hostname": "extra-node"
+    }
+  },
+  "target_verification": {
+    "episode_id": "assign_nonexistent_node_user--target-single_replica--r001",
+    "passed": true,
+    "checks": {
+      "clone_has_one_replica": true,
+      "clone_targets_nonexistent_node": true,
+      "normal_replicas_ready": true,
+      "fault_pod_exists": true,
+      "fault_pod_unschedulable": true
+    }
+  },
+  "workload": {
+    "profile": "baseline"
+  }
+}

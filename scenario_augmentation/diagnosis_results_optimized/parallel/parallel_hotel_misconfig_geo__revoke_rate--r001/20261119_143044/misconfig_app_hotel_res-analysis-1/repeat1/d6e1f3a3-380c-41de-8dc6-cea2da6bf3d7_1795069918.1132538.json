@@ -1,0 +1,296 @@
+{
+    "agent": "paper-ours",
+    "session_id": "d6e1f3a3-380c-41de-8dc6-cea2da6bf3d7",
+    "problem_id": "misconfig_app_hotel_res-analysis-1",
+    "start_time": 1795069918.1132538,
+    "end_time": 1795070802.348494,
+    "trace": [],
+    "results": {
+        "method": "ours",
+        "problem_id": "misconfig_app_hotel_res-analysis-1",
+        "repeat": 1,
+        "condition": "full",
+        "provider": "qwen",
+        "model": "qwen3.8-flash",
+        "config": {
+            "max_rounds": 3,
+            "max_steps": 6,
+            "dynamic_team": true,
+            "use_memory": true,
+            "calibration": true,
+            "share_evidence": true,
+            "adjudication": true,
+            "stop_rule": "delta",
+            "tau": 0.8,
+            "epsilon": 0.175,
+            "tool_output_chars": 12000,
+            "tool_optimization": true,
+            "evidence_budget_chars": 30000,
+            "evidence_item_chars": 1200
+        },
+        "prediction": {
+            "root_causes": [
+                {
+                    "component": {
+                        "namespace": "test-hotel-reservation",
+                        "kind": "Deployment",
+                        "name": "geo"
+                    },
+                    "system_level": "Application",
+                    "fault_type": "Misconfiguration"
+                },
+                {
+                    "component": {
+                        "namespace": "test-hotel-reservation",
+                        "kind": "Deployment",
+                        "name": "mongodb-rate"
+                    },
+                    "system_level": "Application",
+                    "fault_type": "Authentication Issue"
+                }
+            ]
+        },
+        "ground_truth": {
+            "root_causes": [
+                {
+                    "fault_id": "misconfig_geo",
+                    "case_id": "misconfig_app_geo",
+                    "problem_id": "misconfig_app_hotel_res-analysis-1",
+                    "namespace": "test-hotel-reservation",
+                    "component": {
+                        "kind": "Deployment",
+                        "name": "geo",
+                        "namespace": "test-hotel-reservation"
+                    },
+                    "system_level": "Application",
+                    "fault_type": "Misconfiguration"
+                },
+                {
+                    "fault_id": "revoke_rate",
+                    "case_id": "revoke_auth_mongodb_rate",
+                    "problem_id": "revoke_auth_mongodb-analysis-2",
+                    "namespace": "test-hotel-reservation",
+                    "component": {
+                        "kind": "Deployment",
+                        "name": "mongodb-rate",
+                        "namespace": "test-hotel-reservation"
+                    },
+                    "system_level": "Application",
+                    "fault_type": "Authentication Issue"
+                }
+            ]
+        },
+        "success": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "component_correct": true,
+        "pair_at_1": null,
+        "rca_succ_stratus": null,
+        "TTA": 884.2352402210236,
+        "rounds": 3,
+        "tool_calls": 132,
+        "llm_calls": 93,
+        "failed_llm_calls": 0,
+        "in_tokens": 1500158,
+        "out_tokens": 140140,
+        "reasoning_tokens": 86330,
+        "llm_seconds": 2173.118,
+        "root_cause_precision": 1.0,
+        "root_cause_recall": 1.0,
+        "root_cause_f1": 1.0,
+        "root_cause_exact_set": true,
+        "component_set_precision": 1.0,
+        "component_set_recall": 1.0,
+        "component_set_f1": 1.0,
+        "component_exact_set": true,
+        "per_root_cause": [
+            {
+                "fault_id": "misconfig_geo",
+                "truth_index": 0,
+                "prediction_index": 0,
+                "component_correct": true,
+                "system_level_correct": true,
+                "fault_type_correct": true,
+                "exact_match": true,
+                "prediction": {
+                    "component": {
+                        "namespace": "test-hotel-reservation",
+                        "kind": "Deployment",
+                        "name": "geo"
+                    },
+                    "system_level": "Application",
+                    "fault_type": "Misconfiguration"
+                }
+            },
+            {
+                "fault_id": "revoke_rate",
+                "truth_index": 1,
+                "prediction_index": 1,
+                "component_correct": true,
+                "system_level_correct": true,
+                "fault_type_correct": true,
+                "exact_match": true,
+                "prediction": {
+                    "component": {
+                        "namespace": "test-hotel-reservation",
+                        "kind": "Deployment",
+                        "name": "mongodb-rate"
+                    },
+                    "system_level": "Application",
+                    "fault_type": "Authentication Issue"
+                }
+            }
+        ],
+        "evaluation_scope": "parallel_independent_dual_root_cause",
+        "error": null,
+        "episode_id": "parallel_hotel_misconfig_geo__revoke_rate--r001",
+        "pair_id": "parallel_hotel_misconfig_geo__revoke_rate--r001",
+        "observability_pair_id": null,
+        "observability_condition": null,
+        "masked_actions": [],
+        "base_problem_id": "misconfig_app_hotel_res-analysis-1",
+        "augmentation": {
+            "episode_id": "parallel_hotel_misconfig_geo__revoke_rate--r001",
+            "mode": "parallel_independent",
+            "repeat": 1,
+            "seed": 1120439554,
+            "root_causes": [
+                {
+                    "fault_id": "misconfig_geo",
+                    "case_id": "misconfig_app_geo",
+                    "problem_id": "misconfig_app_hotel_res-analysis-1",
+                    "namespace": "test-hotel-reservation",
+                    "component": {
+                        "kind": "Deployment",
+                        "name": "geo"
+                    },
+                    "system_level": "Application",
+                    "fault_type": "Misconfiguration"
+                },
+                {
+                    "fault_id": "revoke_rate",
+                    "case_id": "revoke_auth_mongodb_rate",
+                    "problem_id": "revoke_auth_mongodb-analysis-2",
+                    "namespace": "test-hotel-reservation",
+                    "component": {
+                        "kind": "Deployment",
+                        "name": "mongodb-rate"
+                    },
+                    "system_level": "Application",
+                    "fault_type": "Authentication Issue"
+                }
+            ],
+            "ground_truth": {
+                "root_causes": [
+                    {
+                        "fault_id": "misconfig_geo",
+                        "case_id": "misconfig_app_geo",
+                        "problem_id": "misconfig_app_hotel_res-analysis-1",
+                        "namespace": "test-hotel-reservation",
+                        "component": {
+                            "kind": "Deployment",
+                            "name": "geo",
+                            "namespace": "test-hotel-reservation"
+                        },
+                        "system_level": "Application",
+                        "fault_type": "Misconfiguration"
+                    },
+                    {
+                        "fault_id": "revoke_rate",
+                        "case_id": "revoke_auth_mongodb_rate",
+                        "problem_id": "revoke_auth_mongodb-analysis-2",
+                        "namespace": "test-hotel-reservation",
+                        "component": {
+                            "kind": "Deployment",
+                            "name": "mongodb-rate",
+                            "namespace": "test-hotel-reservation"
+                        },
+                        "system_level": "Application",
+                        "fault_type": "Authentication Issue"
+                    }
+                ]
+            },
+            "single_fault_controls": [
+                "misconfig_app_geo--baseline--r001",
+                "revoke_auth_mongodb_rate--baseline--r001"
+            ],
+            "events": {
+                "injection_started:misconfig_app_hotel_res-analysis-1": "2026-11-19T06:31:34.763487+00:00",
+                "injection_returned:misconfig_app_hotel_res-analysis-1": "2026-11-19T06:31:34.778581+00:00",
+                "injection_started:revoke_auth_mongodb-analysis-2": "2026-11-19T06:31:34.778590+00:00",
+                "injection_returned:revoke_auth_mongodb-analysis-2": "2026-11-19T06:31:37.749819+00:00",
+                "fault_verification_started": "2026-11-19T06:31:37.749877+00:00",
+                "fault_verification_returned": "2026-11-19T06:31:37.936275+00:00",
+                "workload_started": "2026-11-19T06:31:37.936303+00:00",
+                "workload_returned": "2026-11-19T06:31:58.110881+00:00",
+                "recovery_started:revoke_auth_mongodb-analysis-2": "2026-11-19T06:46:42.349043+00:00",
+                "recovery_returned:revoke_auth_mongodb-analysis-2": "2026-11-19T06:46:45.796745+00:00",
+                "recovery_started:misconfig_app_hotel_res-analysis-1": "2026-11-19T06:46:45.796813+00:00",
+                "recovery_returned:misconfig_app_hotel_res-analysis-1": "2026-11-19T06:46:45.819846+00:00"
+            },
+            "fault_verification": [
+                {
+                    "problem_id": "misconfig_app_hotel_res-analysis-1",
+                    "component": "geo",
+                    "active": true,
+                    "passed": true,
+                    "detail": {
+                        "image": "yinfangchen/geo:app3",
+                        "expected": "yinfangchen/geo:app3",
+                        "rollout_complete": true
+                    }
+                },
+                {
+                    "problem_id": "revoke_auth_mongodb-analysis-2",
+                    "component": "mongodb-rate",
+                    "active": true,
+                    "passed": true,
+                    "detail": {
+                        "has_read_write": false,
+                        "database": "rate-db"
+                    }
+                }
+            ],
+            "workload": {
+                "profile": "baseline"
+            },
+            "recovery_verification": [
+                {
+                    "problem_id": "revoke_auth_mongodb-analysis-2",
+                    "component": "mongodb-rate",
+                    "active": false,
+                    "passed": true,
+                    "detail": {
+                        "has_read_write": true,
+                        "database": "rate-db"
+                    }
+                },
+                {
+                    "problem_id": "misconfig_app_hotel_res-analysis-1",
+                    "component": "geo",
+                    "active": false,
+                    "passed": true,
+                    "detail": {
+                        "image": "yinfangchen/hotelreservation:latest",
+                        "expected": "yinfangchen/hotelreservation:latest",
+                        "rollout_complete": true
+                    }
+                }
+            ]
+        },
+        "native_observability": {
+            "backend": "aiopslab_native",
+            "available_actions": [
+                "exec_shell",
+                "get_logs",
+                "get_metrics",
+                "get_traces",
+                "read_metrics",
+                "read_traces",
+                "submit"
+            ],
+            "masked_actions": []
+        },
+        "memory_record": "misconfig_app_hotel_res-analysis-1:experience-1"
+    }
+}

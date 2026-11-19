@@ -106,7 +106,11 @@ def ground_truth_for(problem_id: str) -> dict:
     row = GROUND_TRUTH[problem_id]
     service = row.get("faulty_service")
     component = (
-        {"namespace": row["namespace"], "kind": "Deployment", "name": service}
+        {
+            "namespace": row["namespace"],
+            "kind": row.get("faulty_kind", "Deployment"),
+            "name": service,
+        }
         if service else None
     )
     return {
@@ -187,6 +191,7 @@ class TrackedLLM:
         json_mode: bool = False,
         max_tokens: int = 4096,
         temperature: float = 0.2,
+        reasoning_effort: str | None = None,
     ):
         request = {
             "model": self.model,
@@ -195,8 +200,9 @@ class TrackedLLM:
             "max_tokens": max_tokens,
             "timeout": 180,
         }
-        if self.reasoning_effort:
-            request["reasoning_effort"] = self.reasoning_effort
+        effective_reasoning_effort = reasoning_effort or self.reasoning_effort
+        if effective_reasoning_effort:
+            request["reasoning_effort"] = effective_reasoning_effort
         if tools:
             request.update(tools=tools, tool_choice="auto")
         if json_mode:

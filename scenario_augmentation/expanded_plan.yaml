@@ -2120,7 +2120,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2128,7 +2128,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2210,7 +2210,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2218,7 +2218,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2302,7 +2302,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2310,7 +2310,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2395,7 +2395,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2403,7 +2403,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2486,7 +2486,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2494,7 +2494,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2580,7 +2580,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2588,7 +2588,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2672,7 +2672,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2680,7 +2680,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2766,7 +2766,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2774,7 +2774,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2861,7 +2861,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2869,7 +2869,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2954,7 +2954,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -2962,7 +2962,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: user-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3046,7 +3046,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3054,7 +3054,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3136,7 +3136,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3144,7 +3144,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3228,7 +3228,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3236,7 +3236,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3321,7 +3321,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3329,7 +3329,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3412,7 +3412,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3420,7 +3420,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3506,7 +3506,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3514,7 +3514,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3598,7 +3598,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3606,7 +3606,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3692,7 +3692,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3700,7 +3700,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3787,7 +3787,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3795,7 +3795,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3880,7 +3880,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3888,7 +3888,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3972,7 +3972,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -3980,7 +3980,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4062,7 +4062,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4070,7 +4070,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4154,7 +4154,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4162,7 +4162,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4247,7 +4247,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4255,7 +4255,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4338,7 +4338,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4346,7 +4346,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4432,7 +4432,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4440,7 +4440,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4524,7 +4524,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4532,7 +4532,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4618,7 +4618,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4626,7 +4626,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4713,7 +4713,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4721,7 +4721,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4806,7 +4806,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration
@@ -4814,7 +4814,7 @@ episodes:
     namespace: test-social-network
     application: Social Network
     component:
-      kind: Deployment
+      kind: Service
       name: post-storage-service
     system_level: Virtualization
     fault_type: Misconfiguration

@@ -1,0 +1,2841 @@
+[
+  {
+    "id": "misconfig_app_hotel_res-analysis-1:experience-1",
+    "round_id": "misconfig_app_hotel_res-analysis-1:experience-1",
+    "problem_id": "misconfig_app_hotel_res-analysis-1",
+    "schema_version": 2,
+    "context": {
+      "application": "hotel-reservation",
+      "namespace": "test-hotel-reservation",
+      "symptom": "Hotel Reservation 服务异常"
+    },
+    "services": {
+      "consul": {
+        "present": true,
+        "version": "k8s-config:97231ff034913815d95c358f6fa577c22e5c77d8497cd62ce0d85541292d10cf",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "consul": "hashicorp/consul:latest"
+        },
+        "resolved_image_ids": {
+          "consul": [
+            "docker.io/hashicorp/consul@sha256:259fd02f2544fe1aa03fa49efd3b105c8dd67106d710a72f5e898110266356f7"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "consul"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "consul"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "consul",
+                    "image": "hashicorp/consul:latest",
+                    "ports": [
+                      {
+                        "containerPort": 8300,
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 8400,
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 8500,
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 53,
+                        "protocol": "UDP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "consul": {
+              "selector": {
+                "io.kompose.service": "consul"
+              },
+              "ports": [
+                {
+                  "name": "8300",
+                  "port": 8300,
+                  "protocol": "TCP",
+                  "targetPort": 8300
+                },
+                {
+                  "name": "8400",
+                  "port": 8400,
+                  "protocol": "TCP",
+                  "targetPort": 8400
+                },
+                {
+                  "name": "8500",
+                  "port": 8500,
+                  "protocol": "TCP",
+                  "targetPort": 8500
+                },
+                {
+                  "name": "8600",
+                  "port": 8600,
+                  "protocol": "UDP",
+                  "targetPort": 53
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "frontend": {
+        "present": true,
+        "version": "k8s-config:1fae18e7ab1ee2997bb55724d15ed39ad53a58a04008069de75eacd2059056bb",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-frontend": "yinfangchen/hotelreservation:latest"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-frontend": [
+            "docker.io/yinfangchen/hotelreservation@sha256:c46c018d412ab466c4cb3ae93b1aaf1a373968e2fafc2767f15539f50cd1683a"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "frontend"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "frontend"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-frontend",
+                    "image": "yinfangchen/hotelreservation:latest",
+                    "command": [
+                      "frontend"
+                    ],
+                    "env": [
+                      {
+                        "name": "JAEGER_SAMPLE_RATIO",
+                        "value": "1"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 5000,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "frontend": {
+              "selector": {
+                "io.kompose.service": "frontend"
+              },
+              "ports": [
+                {
+                  "name": "5000",
+                  "port": 5000,
+                  "protocol": "TCP",
+                  "targetPort": 5000
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "geo": {
+        "present": true,
+        "version": "k8s-config:b1297e32dcebf83e5b7e6df79c44a9fa2a96e711d068b33997b1ba75ae6a56d9",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-geo": "yinfangchen/hotelreservation:latest"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-geo": [
+            "docker.io/yinfangchen/geo@sha256:bc56ea15136b8d1330e9433bd7cba225882e635e5e4ee071be6ad9510032bb39",
+            "docker.io/yinfangchen/hotelreservation@sha256:c46c018d412ab466c4cb3ae93b1aaf1a373968e2fafc2767f15539f50cd1683a"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "geo"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "geo"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-geo",
+                    "image": "yinfangchen/hotelreservation:latest",
+                    "command": [
+                      "geo"
+                    ],
+                    "env": [
+                      {
+                        "name": "JAEGER_SAMPLE_RATIO",
+                        "value": "1"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 8083,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "geo": {
+              "selector": {
+                "io.kompose.service": "geo"
+              },
+              "ports": [
+                {
+                  "name": "8083",
+                  "port": 8083,
+                  "protocol": "TCP",
+                  "targetPort": 8083
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "jaeger": {
+        "present": true,
+        "version": "k8s-config:84b51b2f4b8c8b9a0f3254fd60dd3330af6d7300bedd3d41fa72c707303b1f53",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-jaeger": "jaegertracing/all-in-one:1.57"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-jaeger": [
+            "docker.io/jaegertracing/all-in-one@sha256:8f165334f418ca53691ce358c19b4244226ed35c5d18408c5acf305af2065fb9"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "jaeger"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "jaeger"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-jaeger",
+                    "image": "jaegertracing/all-in-one:1.57",
+                    "ports": [
+                      {
+                        "containerPort": 14269,
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 5778,
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 14268,
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 14267,
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 16686,
+                        "protocol": "TCP"
+                      },
+                      {
+                        "containerPort": 5775,
+                        "protocol": "UDP"
+                      },
+                      {
+                        "containerPort": 6831,
+                        "protocol": "UDP"
+                      },
+                      {
+                        "containerPort": 6832,
+                        "protocol": "UDP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "jaeger": {
+              "selector": {
+                "io.kompose.service": "jaeger"
+              },
+              "ports": [
+                {
+                  "name": "14269",
+                  "port": 14269,
+                  "protocol": "TCP",
+                  "targetPort": 14269
+                },
+                {
+                  "name": "5778",
+                  "port": 5778,
+                  "protocol": "TCP",
+                  "targetPort": 5778
+                },
+                {
+                  "name": "14268",
+                  "port": 14268,
+                  "protocol": "TCP",
+                  "targetPort": 14268
+                },
+                {
+                  "name": "14267",
+                  "port": 14267,
+                  "protocol": "TCP",
+                  "targetPort": 14267
+                },
+                {
+                  "name": "16686",
+                  "port": 16686,
+                  "protocol": "TCP",
+                  "targetPort": 16686
+                },
+                {
+                  "name": "5775",
+                  "port": 5775,
+                  "protocol": "UDP",
+                  "targetPort": 5775
+                },
+                {
+                  "name": "6831",
+                  "port": 6831,
+                  "protocol": "UDP",
+                  "targetPort": 6831
+                },
+                {
+                  "name": "6832",
+                  "port": 6832,
+                  "protocol": "UDP",
+                  "targetPort": 6832
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            },
+            "jaeger-out": {
+              "selector": {
+                "io.kompose.service": "jaeger"
+              },
+              "ports": [
+                {
+                  "port": 16686,
+                  "protocol": "TCP",
+                  "targetPort": 16686
+                }
+              ],
+              "type": "NodePort",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "memcached-profile": {
+        "present": true,
+        "version": "k8s-config:c380115f103b9f466a453a5e9825a8e61a77a8438623a94835648b5035bb776c",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-profile-mmc": "memcached"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-profile-mmc": [
+            "docker.io/library/memcached@sha256:aea0d81d101a9b64fe30cf2cf2f96144e284f8e9552bb084a03f4e12e9043bab"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "memcached-profile"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "memcached-profile"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-profile-mmc",
+                    "image": "memcached",
+                    "env": [
+                      {
+                        "name": "MEMCACHED_CACHE_SIZE",
+                        "value": "128"
+                      },
+                      {
+                        "name": "MEMCACHED_THREADS",
+                        "value": "2"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 11211,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "memcached-profile": {
+              "selector": {
+                "io.kompose.service": "memcached-profile"
+              },
+              "ports": [
+                {
+                  "name": "memcached-profile",
+                  "port": 11211,
+                  "protocol": "TCP",
+                  "targetPort": 11211
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "memcached-rate": {
+        "present": true,
+        "version": "k8s-config:0c80ad4c337352f1124bbe07e629911bd3aaa6c4ba2a1f77f4c27f2f473e4e1d",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-rate-mmc": "memcached"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-rate-mmc": [
+            "docker.io/library/memcached@sha256:aea0d81d101a9b64fe30cf2cf2f96144e284f8e9552bb084a03f4e12e9043bab"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "memcached-rate"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "memcached-rate"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-rate-mmc",
+                    "image": "memcached",
+                    "env": [
+                      {
+                        "name": "MEMCACHED_CACHE_SIZE",
+                        "value": "128"
+                      },
+                      {
+                        "name": "MEMCACHED_THREADS",
+                        "value": "2"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 11211,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "memcached-rate": {
+              "selector": {
+                "io.kompose.service": "memcached-rate"
+              },
+              "ports": [
+                {
+                  "name": "memcached-rate",
+                  "port": 11211,
+                  "protocol": "TCP",
+                  "targetPort": 11211
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "memcached-reserve": {
+        "present": true,
+        "version": "k8s-config:b72f7122ab0774048af58202fe00f701e245ce227cc46e981377ca771e8b83c4",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-reservation-mmc": "memcached"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-reservation-mmc": [
+            "docker.io/library/memcached@sha256:aea0d81d101a9b64fe30cf2cf2f96144e284f8e9552bb084a03f4e12e9043bab"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "memcached-reserve"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "memcached-reserve"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-reservation-mmc",
+                    "image": "memcached",
+                    "env": [
+                      {
+                        "name": "MEMCACHED_CACHE_SIZE",
+                        "value": "128"
+                      },
+                      {
+                        "name": "MEMCACHED_THREADS",
+                        "value": "2"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 11211,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "memcached-reserve": {
+              "selector": {
+                "io.kompose.service": "memcached-reserve"
+              },
+              "ports": [
+                {
+                  "name": "memcached-reserve",
+                  "port": 11211,
+                  "protocol": "TCP",
+                  "targetPort": 11211
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "mongodb-geo": {
+        "present": true,
+        "version": "k8s-config:b033c1baa11c8ae545c82cf0e2009a738237abedbd7ef56207ffa9cc442235c1",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-geo-mongo": "mongo:4.4.6"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-geo-mongo": [
+            "docker.io/library/mongo@sha256:6efa052039903e731e4a5550c68a13c4869ddc93742c716332883fd9c77eb79b"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "mongodb-geo"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "mongodb-geo"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-geo-mongo",
+                    "image": "mongo:4.4.6",
+                    "args": [
+                      "--auth"
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 27017,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "mongodb-geo": {
+              "selector": {
+                "io.kompose.service": "mongodb-geo"
+              },
+              "ports": [
+                {
+                  "name": "mongodb-geo",
+                  "port": 27017,
+                  "protocol": "TCP",
+                  "targetPort": 27017
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "mongodb-profile": {
+        "present": true,
+        "version": "k8s-config:bfc998f3f7545af7533cbdf11f6083b42587847a4ea25163eb649c79e09fc647",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-profile-mongo": "mongo:4.4.6"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-profile-mongo": [
+            "docker.io/library/mongo@sha256:6efa052039903e731e4a5550c68a13c4869ddc93742c716332883fd9c77eb79b"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "mongodb-profile"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "mongodb-profile"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-profile-mongo",
+                    "image": "mongo:4.4.6",
+                    "ports": [
+                      {
+                        "containerPort": 27017,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "mongodb-profile": {
+              "selector": {
+                "io.kompose.service": "mongodb-profile"
+              },
+              "ports": [
+                {
+                  "name": "mongodb-profile",
+                  "port": 27017,
+                  "protocol": "TCP",
+                  "targetPort": 27017
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "mongodb-rate": {
+        "present": true,
+        "version": "k8s-config:48902c5acd36a131c1ea48ac731f3d7e83d3f23127825c749e8fb8060ab57ff9",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-rate-mongo": "mongo:4.4.6"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-rate-mongo": [
+            "docker.io/library/mongo@sha256:6efa052039903e731e4a5550c68a13c4869ddc93742c716332883fd9c77eb79b"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "mongodb-rate"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "mongodb-rate"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-rate-mongo",
+                    "image": "mongo:4.4.6",
+                    "args": [
+                      "--auth"
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 27017,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "mongodb-rate": {
+              "selector": {
+                "io.kompose.service": "mongodb-rate"
+              },
+              "ports": [
+                {
+                  "name": "mongodb-rate",
+                  "port": 27017,
+                  "protocol": "TCP",
+                  "targetPort": 27017
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "mongodb-recommendation": {
+        "present": true,
+        "version": "k8s-config:fcc0b19b88695738cbc544c3eeac67a08201218e807db60aaccc2f96d1332e91",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-recommendation-mongo": "mongo:4.4.6"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-recommendation-mongo": [
+            "docker.io/library/mongo@sha256:6efa052039903e731e4a5550c68a13c4869ddc93742c716332883fd9c77eb79b"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "mongodb-recommendation"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "mongodb-recommendation"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-recommendation-mongo",
+                    "image": "mongo:4.4.6",
+                    "ports": [
+                      {
+                        "containerPort": 27017,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "mongodb-recommendation": {
+              "selector": {
+                "io.kompose.service": "mongodb-recommendation"
+              },
+              "ports": [
+                {
+                  "name": "mongodb-recommendation",
+                  "port": 27017,
+                  "protocol": "TCP",
+                  "targetPort": 27017
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "mongodb-reservation": {
+        "present": true,
+        "version": "k8s-config:76db970f204d28ec10f8f279f5c24950b6b41564ed2425a78df8b81e6a57b579",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-reservation-mongo": "mongo:4.4.6"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-reservation-mongo": [
+            "docker.io/library/mongo@sha256:6efa052039903e731e4a5550c68a13c4869ddc93742c716332883fd9c77eb79b"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "mongodb-reservation"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "mongodb-reservation"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-reservation-mongo",
+                    "image": "mongo:4.4.6",
+                    "ports": [
+                      {
+                        "containerPort": 27017,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "mongodb-reservation": {
+              "selector": {
+                "io.kompose.service": "mongodb-reservation"
+              },
+              "ports": [
+                {
+                  "name": "mongodb-reservation",
+                  "port": 27017,
+                  "protocol": "TCP",
+                  "targetPort": 27017
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "mongodb-user": {
+        "present": true,
+        "version": "k8s-config:d12c1e7edf3fbdc6d9a2acfcaafefb41ea5cacb85911e1514c21a3a256eedede",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-user-mongo": "mongo:4.4.6"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-user-mongo": [
+            "docker.io/library/mongo@sha256:6efa052039903e731e4a5550c68a13c4869ddc93742c716332883fd9c77eb79b"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "mongodb-user"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "mongodb-user"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-user-mongo",
+                    "image": "mongo:4.4.6",
+                    "ports": [
+                      {
+                        "containerPort": 27017,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "mongodb-user": {
+              "selector": {
+                "io.kompose.service": "mongodb-user"
+              },
+              "ports": [
+                {
+                  "name": "mongodb-user",
+                  "port": 27017,
+                  "protocol": "TCP",
+                  "targetPort": 27017
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "profile": {
+        "present": true,
+        "version": "k8s-config:723c4657d4d603adaeeb7b6ad909da4d3a09cb18c20c983dc42920ad9ea5c4b0",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-profile": "yinfangchen/hotelreservation:latest"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-profile": [
+            "docker.io/yinfangchen/hotelreservation@sha256:c46c018d412ab466c4cb3ae93b1aaf1a373968e2fafc2767f15539f50cd1683a"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "profile"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "profile"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-profile",
+                    "image": "yinfangchen/hotelreservation:latest",
+                    "command": [
+                      "profile"
+                    ],
+                    "env": [
+                      {
+                        "name": "JAEGER_SAMPLE_RATIO",
+                        "value": "1"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 8081,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "profile": {
+              "selector": {
+                "io.kompose.service": "profile"
+              },
+              "ports": [
+                {
+                  "name": "8081",
+                  "port": 8081,
+                  "protocol": "TCP",
+                  "targetPort": 8081
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "rate": {
+        "present": true,
+        "version": "k8s-config:85c17ad4ca9dbe1e7188db8a084d326de34f7ec1819bb406739e2ab2b492cec7",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-rate": "yinfangchen/hotelreservation:latest"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-rate": [
+            "docker.io/yinfangchen/hotelreservation@sha256:c46c018d412ab466c4cb3ae93b1aaf1a373968e2fafc2767f15539f50cd1683a"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "rate"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "rate"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-rate",
+                    "image": "yinfangchen/hotelreservation:latest",
+                    "command": [
+                      "rate"
+                    ],
+                    "env": [
+                      {
+                        "name": "JAEGER_SAMPLE_RATIO",
+                        "value": "1"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 8084,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "rate": {
+              "selector": {
+                "io.kompose.service": "rate"
+              },
+              "ports": [
+                {
+                  "name": "8084",
+                  "port": 8084,
+                  "protocol": "TCP",
+                  "targetPort": 8084
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "recommendation": {
+        "present": true,
+        "version": "k8s-config:8d204c7e1c50b1e7ccab73e432806ff236bc23c331f1daa1eea22e32d219ac4f",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-recommendation": "yinfangchen/hotelreservation:latest"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-recommendation": [
+            "docker.io/yinfangchen/hotelreservation@sha256:c46c018d412ab466c4cb3ae93b1aaf1a373968e2fafc2767f15539f50cd1683a"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "recommendation"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "recommendation"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-recommendation",
+                    "image": "yinfangchen/hotelreservation:latest",
+                    "command": [
+                      "recommendation"
+                    ],
+                    "env": [
+                      {
+                        "name": "JAEGER_SAMPLE_RATIO",
+                        "value": "1"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 8085,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "recommendation": {
+              "selector": {
+                "io.kompose.service": "recommendation"
+              },
+              "ports": [
+                {
+                  "name": "8085",
+                  "port": 8085,
+                  "protocol": "TCP",
+                  "targetPort": 8085
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "reservation": {
+        "present": true,
+        "version": "k8s-config:b11bf3302f1f26b9aec73f25067f66cc18e3410a611d51da66de76c44b1e7cb7",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-reservation": "yinfangchen/hotelreservation:latest"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-reservation": [
+            "docker.io/yinfangchen/hotelreservation@sha256:c46c018d412ab466c4cb3ae93b1aaf1a373968e2fafc2767f15539f50cd1683a"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "reservation"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "reservation"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-reservation",
+                    "image": "yinfangchen/hotelreservation:latest",
+                    "command": [
+                      "reservation"
+                    ],
+                    "env": [
+                      {
+                        "name": "JAEGER_SAMPLE_RATIO",
+                        "value": "1"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 8087,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "reservation": {
+              "selector": {
+                "io.kompose.service": "reservation"
+              },
+              "ports": [
+                {
+                  "name": "8087",
+                  "port": 8087,
+                  "protocol": "TCP",
+                  "targetPort": 8087
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "search": {
+        "present": true,
+        "version": "k8s-config:36d8703c37e2f979087ed1efe0b97b5b6abc7e087670f1575253134e8ccde7ea",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-search": "yinfangchen/hotelreservation:latest"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-search": [
+            "docker.io/yinfangchen/hotelreservation@sha256:c46c018d412ab466c4cb3ae93b1aaf1a373968e2fafc2767f15539f50cd1683a"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "search"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "search"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-search",
+                    "image": "yinfangchen/hotelreservation:latest",
+                    "command": [
+                      "search"
+                    ],
+                    "env": [
+                      {
+                        "name": "JAEGER_SAMPLE_RATIO",
+                        "value": "1"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 8082,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "search": {
+              "selector": {
+                "io.kompose.service": "search"
+              },
+              "ports": [
+                {
+                  "name": "8082",
+                  "port": 8082,
+                  "protocol": "TCP",
+                  "targetPort": 8082
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      },
+      "user": {
+        "present": true,
+        "version": "k8s-config:b7eb01923db086a50ceada6584d5a401638be46855661157302870df22f1aaf3",
+        "version_source": "kubernetes_configuration",
+        "declared_version": null,
+        "images": {
+          "hotel-reserv-user": "yinfangchen/hotelreservation:latest"
+        },
+        "resolved_image_ids": {
+          "hotel-reserv-user": [
+            "docker.io/yinfangchen/hotelreservation@sha256:c46c018d412ab466c4cb3ae93b1aaf1a373968e2fafc2767f15539f50cd1683a"
+          ]
+        },
+        "snapshot": {
+          "deployment_spec": {
+            "replicas": 1,
+            "selector": {
+              "matchLabels": {
+                "io.kompose.service": "user"
+              }
+            },
+            "template": {
+              "metadata": {
+                "labels": {
+                  "io.kompose.service": "user"
+                }
+              },
+              "spec": {
+                "containers": [
+                  {
+                    "name": "hotel-reserv-user",
+                    "image": "yinfangchen/hotelreservation:latest",
+                    "command": [
+                      "user"
+                    ],
+                    "env": [
+                      {
+                        "name": "JAEGER_SAMPLE_RATIO",
+                        "value": "1"
+                      }
+                    ],
+                    "ports": [
+                      {
+                        "containerPort": 8086,
+                        "protocol": "TCP"
+                      }
+                    ],
+                    "resources": {
+                      "limits": {
+                        "cpu": "1"
+                      },
+                      "requests": {
+                        "cpu": "100m"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "service_specs": {
+            "user": {
+              "selector": {
+                "io.kompose.service": "user"
+              },
+              "ports": [
+                {
+                  "name": "8086",
+                  "port": 8086,
+                  "protocol": "TCP",
+                  "targetPort": 8086
+                }
+              ],
+              "type": "ClusterIP",
+              "sessionAffinity": "None"
+            }
+          }
+        },
+        "change_set": null,
+        "baseline_round_id": null
+      }
+    },
+    "started_at": "2026-11-19T06:31:58.113466+00:00",
+    "recorded_at": "2026-11-19T06:46:47.055366+00:00",
+    "observed_evidence": {
+      "e1": {
+        "value": "Read database URL: mongodb-rate:27017",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO LOGS (current) ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --tail=50 2>&1; echo \"=== GEO LOGS (previous) ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --previous --tail=50 2>&1; echo \"=== RATE LOGS (current) ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --tail=50 2>&1; echo \"=== RATE LOGS (previous) ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --previous --tail=50 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e2": {
+        "value": "not authorized on rate-db to execute command { count: \"inventory\", query: { hotelId: \"1\" }, $db: \"rate-db\" }",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm -c hotel-reserv-geo --previous --tail=40; echo \"=== RATE ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 -c hotel-reserv-rate --previous --tail=40"
+          }
+        }
+      },
+      "e3": {
+        "value": "not authorized on rate-db to execute command",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO CURRENT ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --tail=60 2>&1; echo \"=== GEO PREVIOUS ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --previous --tail=60 2>&1; echo \"=== RATE CURRENT ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --tail=60 2>&1; echo \"=== RATE PREVIOUS ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --previous --tail=60 2>&1"
+          }
+        }
+      },
+      "e4": {
+        "value": "[\"--auth\"]",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get svc,ep mongodb-geo mongodb-rate -n test-hotel-reservation -o yaml | grep -A12 -E \"spec:|endpoints:\" | head -80; echo \"=====CM/SECRET=====\"; kubectl get cm,secret -n test-hotel-reservation; echo \"=====MONGO-RATE DEPLOY=====\"; kubectl get deploy mongodb-rate -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[*].env}{\"\\n\"}{.spec.template.spec.containers[*].args}{\"\\n\"}{.spec.template.spec.containers[*].command}{\"\\n\"}'",
+            "timeout": 60
+          }
+        }
+      },
+      "e5": {
+        "value": "Authentication succeeded",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== MONGO-RATE POD SPEC ===\"; kubectl get pod -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -o jsonpath='{.spec.containers[0]}' 2>&1; echo; echo \"=== MONGO-RATE LOGS ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=40 2>&1"
+          }
+        }
+      },
+      "e6": {
+        "value": "revoke-admin-rate-mongo.sh",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "for c in mongo-geo-script mongo-rate-script failure-admin-geo failure-admin-rate; do echo \"===== $c =====\"; kubectl get cm $c -n test-hotel-reservation -o jsonpath='{.data}' ; echo; done",
+            "timeout": 60
+          }
+        }
+      },
+      "e7": {
+        "value": "Checking authorization failed",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== MONGO-RATE POD SPEC ===\"; kubectl get pod -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -o jsonpath='{.spec.containers[0]}' 2>&1; echo; echo \"=== MONGO-RATE LOGS ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=40 2>&1"
+          }
+        }
+      },
+      "e8": {
+        "value": "FTL cmd/rate/db.go:45 > not authorized on rate-db to execute command { count: \"inventory\", query: { hotelId: \"1\" }, $db: \"rate-db\" }",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== RATE CURRENT ===\"; kubectl -n test-hotel-reservation logs rate-7bdc978679-c7jj6 -c hotel-reserv-rate --tail=40 2>&1; echo \"=== RATE PREVIOUS ===\"; kubectl -n test-hotel-reservation logs rate-7bdc978679-c7jj6 -c hotel-reserv-rate --previous --tail=40 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e9": {
+        "value": "\"msg\":\"Checking authorization failed\",\"attr\":{\"error\":{\"code\":13,\"codeName\":\"Unauthorized\",\"errmsg\":\"not authorized on rate-db to execute command",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get deploy mongodb-rate -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[0].env}{\"\\n\"}{.spec.template.spec.containers[0].args}{\"\\n\"}{.spec.template.spec.containers[0].command}{\"\\n\"}'; echo \"=== MONGO-RATE POD LOGS ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=25; echo \"=== MONGO-RATE CURRENT LOGS geo ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --tail=15"
+          }
+        }
+      },
+      "e10": {
+        "value": "\"msg\":\"Checking authorization failed\",\"attr\":{\"error\":{\"code\":13,\"codeName\":\"Unauthorized\",\"errmsg\":\"not authorized on rate-db to execute command { count: \\\"inventory\\\", query: { hotelId: \\\"1\\\" }, $db: \\\"rate-db\\\" }\"}}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongodb-rate pod spec ===\"; kubectl get pod mongodb-rate-56cc8659c9-z2mfn -n test-hotel-reservation -o jsonpath='{.spec.containers[*].name}{\"\\n\"}{.spec.containers[0].args}{\"\\n\"}{.spec.containers[0].command}{\"\\n\"}{.spec.volumes}{\"\\n\"}'; echo \"=== mongodb-geo pod spec ===\"; kubectl get pod mongodb-geo-5ff578bcb8-qxrp2 -n test-hotel-reservation -o jsonpath='{.spec.containers[0].args}{\"\\n\"}{.spec.containers[0].command}{\"\\n\"}{.spec.volumes}{\"\\n\"}'; echo \"=== mongodb-rate logs tail ===\"; kubectl logs mongodb-rate-56cc8659c9-z2mfn -n test-hotel-reservation --tail=40",
+            "timeout": 90
+          }
+        }
+      },
+      "e11": {
+        "value": "createCollection",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== MONGO-RATE POD SPEC ===\"; kubectl get pod -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -o jsonpath='{.spec.containers[0]}' 2>&1; echo; echo \"=== MONGO-RATE LOGS ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=40 2>&1"
+          }
+        }
+      },
+      "e12": {
+        "value": "\"args\":[\"--auth\"]",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get deploy mongodb-rate -n test-hotel-reservation -o yaml | sed -n '1,200p'"
+          }
+        }
+      },
+      "e13": {
+        "value": "failure-admin-rate",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== CM LIST ===\"; kubectl get cm -n test-hotel-reservation 2>&1; echo \"=== RATE MONGO VOLUMES ===\"; kubectl get pod -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -o jsonpath='{.spec.volumes}' 2>&1; echo; echo \"=== PROFILE MONGO VOLUMES ===\"; kubectl get pod -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg -o jsonpath='{.spec.containers[0].args}{\"\\n\"}{.spec.volumes}' 2>&1"
+          }
+        }
+      },
+      "e14": {
+        "value": "rate-mongo authz fails: 7",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo -n \"rate-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"profile-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"user-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-user-969c6c449-2g8t4 2>/dev/null | grep -c \"Checking authorization failed\"; echo \"=== geo-mongo conns from geo pod 10.244.1.92 ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep \"Connection accepted\" | grep -c \"10.244.1.92\"; echo \"=== geo-mongo auth failures ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep -c \"Authentication failed\"; echo \"=== rate-mongo auth succeeded from 10.244.1.94 ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep \"Authentication succeeded\" | grep -c \"10.244.1.94\"",
+            "timeout": 90
+          }
+        }
+      },
+      "e15": {
+        "value": "mongodb-profile-758cb77f9f-wbhgg: 0",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "for p in mongodb-rate-56cc8659c9-z2mfn mongodb-profile-758cb77f9f-wbhgg mongodb-geo-5ff578bcb8-qxrp2 mongodb-reservation-5994859869-9lcvh mongodb-user-969c6c449-2g8t4; do echo -n \"$p args: \"; kubectl get pod -n test-hotel-reservation $p -o jsonpath='{.spec.containers[0].args}'; echo; done; echo \"=== authz failures in other mongos ===\"; for p in mongodb-profile-758cb77f9f-wbhgg mongodb-geo-5ff578bcb8-qxrp2 mongodb-user-969c6c449-2g8t4; do echo -n \"$p: \"; kubectl logs -n test-hotel-reservation $p | grep -c \"Checking authorization failed\"; done; echo \"=== rate: listDatabases / dbinfo attempts count ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn | grep -iE \"Unauthorized|not authorized\" | grep -v \"count: \\\"inventory\\\"\" | head -10",
+            "timeout": 60
+          }
+        }
+      },
+      "e16": {
+        "value": "mongodb-rate   10.244.1.84:27017   66s",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== SVC mongodb-geo ===\"; kubectl get svc -n test-hotel-reservation mongodb-geo -o yaml 2>&1 | sed -n '1,60p'; echo \"=== EP mongodb-geo ===\"; kubectl get endpoints -n test-hotel-reservation mongodb-geo mongodb-rate 2>&1"
+          }
+        }
+      },
+      "e17": {
+        "value": "mongodb-rate   10.244.1.84:27017   10m",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "for p in mongodb-rate-56cc8659c9-z2mfn mongodb-geo-5ff578bcb8-qxrp2 mongodb-profile-758cb77f9f-wbhgg; do echo \"=== $p ===\"; kubectl get pod $p -n test-hotel-reservation -o jsonpath='{range .spec.containers[*]}{.name}{\" args=\"}{.args}{\" command=\"}{.command}{\"\\n\"}{end}'; done; echo; echo \"=== endpoints geo/rate ===\"; kubectl get endpoints mongodb-geo mongodb-rate -n test-hotel-reservation -o wide",
+            "timeout": 60
+          }
+        }
+      },
+      "e18": {
+        "value": "mongodb-rate   10.244.1.84:27017   7m10s",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get ep mongodb-geo geo rate mongodb-rate -n test-hotel-reservation; echo \"=====GEO CURRENT LOGS=====\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --tail=15 2>&1 | tail -15; echo \"=====SEARCH/FRONTEND ERR=====\"; kubectl logs -n test-hotel-reservation search-5c64c8f5bc-dqr8d --tail=15 2>&1 | tail -15",
+            "timeout": 60
+          }
+        }
+      },
+      "e19": {
+        "value": "mongodb-rate   10.244.1.84:27017   6m40s",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== ENDPOINTS geo/rate mongo ===\"; kubectl get endpoints mongodb-geo mongodb-rate -n test-hotel-reservation -o wide; echo \"=== mongodb-geo logs (auth/conn) ===\"; kubectl logs mongodb-geo-5ff578bcb8-qxrp2 -n test-hotel-reservation --tail=25 | grep -E 'ACCESS|error|Waiting|listening|port' | tail -15; echo \"=== geo svc ===\"; kubectl get svc geo mongodb-geo -n test-hotel-reservation -o jsonpath='{range .items[*]}{.metadata.name}{\": \"}{.spec.ports}{\"\\n\"}{end}'",
+            "timeout": 60
+          }
+        }
+      },
+      "e20": {
+        "value": "mongodb-rate             10.244.1.84:27017",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get pods -n test-hotel-reservation -o wide; echo \"=== SVC ===\"; kubectl get svc -n test-hotel-reservation -o wide; echo \"=== EP ===\"; kubectl get endpoints -n test-hotel-reservation -o wide; echo \"=== EVENTS ===\"; kubectl get events -n test-hotel-reservation --sort-by=.lastTimestamp | tail -40",
+            "timeout": 60
+          }
+        }
+      },
+      "e21": {
+        "value": "mongodb-rate-56cc8659c9-z2mfn args: [\"--auth\"]",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "for p in mongodb-rate-56cc8659c9-z2mfn mongodb-profile-758cb77f9f-wbhgg mongodb-geo-5ff578bcb8-qxrp2 mongodb-reservation-5994859869-9lcvh mongodb-user-969c6c449-2g8t4; do echo -n \"$p args: \"; kubectl get pod -n test-hotel-reservation $p -o jsonpath='{.spec.containers[0].args}'; echo; done; echo \"=== authz failures in other mongos ===\"; for p in mongodb-profile-758cb77f9f-wbhgg mongodb-geo-5ff578bcb8-qxrp2 mongodb-user-969c6c449-2g8t4; do echo -n \"$p: \"; kubectl logs -n test-hotel-reservation $p | grep -c \"Checking authorization failed\"; done; echo \"=== rate: listDatabases / dbinfo attempts count ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn | grep -iE \"Unauthorized|not authorized\" | grep -v \"count: \\\"inventory\\\"\" | head -10",
+            "timeout": 60
+          }
+        }
+      },
+      "e22": {
+        "value": "SCRAM authentication failed, storedKey mismatch",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongodb-rate pod spec env/args ===\"; kubectl get pod -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -o jsonpath='{.spec.containers[0].name}{\"\\n\"}{.spec.containers[0].args}{\"\\n\"}{.spec.containers[0].command}{\"\\n\"}{.spec.containers[0].env}{\"\\n\"}{.spec.containers[0].image}{\"\\n\"}'; echo; echo \"=== mongodb-rate logs ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=40 | grep -iE \"auth|user|role|denied|unauthorized|command\" | tail -25; echo \"=== mongodb-rate full tail ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=15",
+            "timeout": 60
+          }
+        }
+      },
+      "e23": {
+        "value": "hotel-reserv-rate-mongo args=[\"--auth\"] command=",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "for p in mongodb-rate-56cc8659c9-z2mfn mongodb-geo-5ff578bcb8-qxrp2 mongodb-profile-758cb77f9f-wbhgg; do echo \"=== $p ===\"; kubectl get pod $p -n test-hotel-reservation -o jsonpath='{range .spec.containers[*]}{.name}{\" args=\"}{.args}{\" command=\"}{.command}{\"\\n\"}{end}'; done; echo; echo \"=== endpoints geo/rate ===\"; kubectl get endpoints mongodb-geo mongodb-rate -n test-hotel-reservation -o wide",
+            "timeout": 60
+          }
+        }
+      },
+      "e24": {
+        "value": "[ { \"role\" : \"userAdminAnyDatabase\", \"db\" : \"admin\" } ]",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl exec -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -c hotel-reserv-rate-mongo -- mongo admin -u root -p root --authenticationDatabase admin --quiet --eval \"db.getUser('admin').roles\" 2>&1 | tail -20; echo \"=====GEO-MONGO=====\"; kubectl exec -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 -c hotel-reserv-geo-mongo -- mongo admin -u root -p root --authenticationDatabase admin --quiet --eval \"db.getUser('admin').roles\" 2>&1 | tail -20",
+            "timeout": 90
+          }
+        }
+      },
+      "e25": {
+        "value": "('hotel-reserv-rate-mongo', 'mongo:4.4.6', [], ['--auth'])",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get pods -n test-hotel-reservation -o json 2>&1 | python3 -c \"\nimport json,sys\nd=json.load(sys.stdin)\nfor p in d['items']:\n    cs=[(c['name'], c.get('image'), list(c.get('command',[]) or []), c.get('args')) for c in p['spec']['containers']]\n    st=p.get('status',{})\n    print(p['metadata']['name'], p['status'].get('phase'), p['spec'].get('nodeName'))\n    for c in cs: print('   ', c)\n\" 2>&1 | head -80",
+            "timeout": 60
+          }
+        }
+      },
+      "e26": {
+        "value": "revokeRolesFromUser('$ADMIN_USER', [{role: 'readWrite', db: '$TARGET_DB'}])",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get cm failure-admin-geo failure-admin-rate mongo-rate-script mongo-geo-script -n test-hotel-reservation -o jsonpath='{range .items[*]}{.metadata.name}{\" data-keys=\"}{.data}{\"\\n\\n\"}{end}' | head -120"
+          }
+        }
+      },
+      "e27": {
+        "value": "db.revokeRolesFromUser('$ADMIN_USER', [{role: 'readWrite', db: '$TARGET_DB'}]);",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== CM failure-admin-geo ===\"; kubectl -n test-hotel-reservation get cm failure-admin-geo -o jsonpath='{.data}{\"\\n\"}' 2>&1 | head -c 3000; echo; echo \"=== CM failure-admin-rate ===\"; kubectl -n test-hotel-reservation get cm failure-admin-rate -o jsonpath='{.data}{\"\\n\"}' 2>&1 | head -c 3000",
+            "timeout": 60
+          }
+        }
+      },
+      "e28": {
+        "value": "{\"configMap\":{\"defaultMode\":420,\"name\":\"failure-admin-rate\"},\"name\":\"failure-script\"}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongodb-rate pod spec ===\"; kubectl get pod mongodb-rate-56cc8659c9-z2mfn -n test-hotel-reservation -o jsonpath='{.spec.containers[*].name}{\"\\n\"}{.spec.containers[0].args}{\"\\n\"}{.spec.containers[0].command}{\"\\n\"}{.spec.volumes}{\"\\n\"}'; echo \"=== mongodb-geo pod spec ===\"; kubectl get pod mongodb-geo-5ff578bcb8-qxrp2 -n test-hotel-reservation -o jsonpath='{.spec.containers[0].args}{\"\\n\"}{.spec.containers[0].command}{\"\\n\"}{.spec.volumes}{\"\\n\"}'; echo \"=== mongodb-rate logs tail ===\"; kubectl logs mongodb-rate-56cc8659c9-z2mfn -n test-hotel-reservation --tail=40",
+            "timeout": 90
+          }
+        }
+      },
+      "e29": {
+        "value": "pod/rate-7bdc978679-c7jj6                     0/1     CrashLoopBackOff   5 (104s ago)   4m38s",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get pods,svc,ep,deploy -n test-hotel-reservation -o wide",
+            "timeout": 60
+          }
+        }
+      },
+      "e30": {
+        "value": "pod/rate-7bdc978679-c7jj6                     0/1     Error     2 (29s ago)   30s   10.244.1.94   kind-worker",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get all -n test-hotel-reservation -o wide | head -80"
+          }
+        }
+      },
+      "e31": {
+        "value": "\u001b[90m2026-11-19T06:37:13Z\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mcmd/rate/db.go:39\u001b[0m\u001b[36m >\u001b[0m \u001b[1mNew session successfull...\u001b[0m",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl logs rate-7bdc978679-c7jj6 -n test-hotel-reservation -c hotel-reserv-rate --previous --tail=40; echo \"=== CURRENT ===\"; kubectl logs rate-7bdc978679-c7jj6 -n test-hotel-reservation -c hotel-reserv-rate --tail=40",
+            "timeout": 30
+          }
+        }
+      },
+      "e32": {
+        "value": "mongodb-rate-56cc8659c9-z2mfn             1/1     Running            0              4m53s   10.244.1.84   kind-worker",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get pods -n test-hotel-reservation -o wide; echo \"=== SVC ===\"; kubectl get svc -n test-hotel-reservation -o wide; echo \"=== EP ===\"; kubectl get endpoints -n test-hotel-reservation -o wide; echo \"=== EVENTS ===\"; kubectl get events -n test-hotel-reservation --sort-by=.lastTimestamp | tail -40",
+            "timeout": 60
+          }
+        }
+      },
+      "e33": {
+        "value": "pod/rate-7bdc978679-c7jj6                     0/1     CrashLoopBackOff   6 (4m28s ago)   10m   10.244.1.94   kind-worker",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get all -n test-hotel-reservation -o wide 2>&1 | head -80; echo \"=== EVENTS ===\"; kubectl get events -n test-hotel-reservation --sort-by=.lastTimestamp 2>&1 | tail -40",
+            "timeout": 60
+          }
+        }
+      },
+      "e34": {
+        "value": "cmd/rate/db.go:45 > not authorized on rate-db to execute command { count: \"inventory\", query: { hotelId: \"1\" }, $db: \"rate-db\" }",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== RATE CURRENT ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 -c hotel-reserv-rate --tail=40 2>&1; echo \"=== RATE PREVIOUS ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 -c hotel-reserv-rate --previous --tail=40 2>&1; echo \"=== GEO CURRENT ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm -c hotel-reserv-geo --tail=40 2>&1; echo \"=== GEO PREVIOUS ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm -c hotel-reserv-geo --previous --tail=40 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e35": {
+        "value": "mongodb-rate-56cc8659c9-z2mfn             1/1     Running            0               10m   10.244.1.84   kind-worker   <none>           <none>",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get pods -n test-hotel-reservation -o wide",
+            "timeout": 30
+          }
+        }
+      },
+      "e36": {
+        "value": "\"msg\":\"Authentication succeeded\",\"attr\":{\"mechanism\":\"SCRAM-SHA-1\",\"speculative\":false,\"principalName\":\"admin\",\"authenticationDatabase\":\"admin\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get deploy mongodb-rate -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[0].env}{\"\\n\"}{.spec.template.spec.containers[0].args}{\"\\n\"}{.spec.template.spec.containers[0].command}{\"\\n\"}'; echo \"=== MONGO-RATE POD LOGS ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=25; echo \"=== MONGO-RATE CURRENT LOGS geo ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --tail=15"
+          }
+        }
+      },
+      "e37": {
+        "value": "{\n\t\"user\" : \"admin\",\n\t\"roles\" : [\n\t\t{\n\t\t\t\"role\" : \"userAdminAnyDatabase\",\n\t\t\t\"db\" : \"admin\"\n\t\t}\n\t],\n\t\"mechanisms\" : [\n\t\t\"SCRAM-SHA-1\",\n\t\t\"SCRAM-SHA-256\"\n\t]\n}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl exec mongodb-rate-56cc8659c9-z2mfn -n test-hotel-reservation -c hotel-reserv-rate-mongo -- mongo admin -u root -p root --authenticationDatabase admin --quiet --eval 'var u=db.getUser(\"admin\"); printjson({user:u.user,roles:u.roles,mechanisms:u.mechanisms})' 2>&1 | tail -40",
+            "timeout": 40
+          }
+        }
+      },
+      "e38": {
+        "value": "Authentication succeeded\",\"attr\":{\"mechanism\":\"SCRAM-SHA-1\",\"speculative\":false,\"principalName\":\"admin\",\"authenticationDatabase\":\"admin\",\"remote\":\"10.244.1.94:38326\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=40; echo \"=====MONGO-GEO LOGS=====\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 --tail=25",
+            "timeout": 60
+          }
+        }
+      },
+      "e39": {
+        "value": "\"msg\":\"Authentication succeeded\",\"attr\":{\"mechanism\":\"SCRAM-SHA-1\",\"speculative\":false,\"principalName\":\"admin\",\"authenticationDatabase\":\"admin\",\"remote\":\"10.244.1.94:46734\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== rate mongo log (auth lines) ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=200 2>&1 | grep -iE \"auth|unauthorized|not authorized|command\" | tail -25",
+            "timeout": 60
+          }
+        }
+      },
+      "e40": {
+        "value": "msg\":\"Authentication succeeded\",\"attr\":{\"mechanism\":\"SCRAM-SHA-1\",\"speculative\":false,\"principalName\":\"admin\",\"authenticationDatabase\":\"admin\",\"remote\":\"10.244.1.94:55502\",\"extraInfo\":{}}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongodb-rate logs (auth) ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -c hotel-reserv-rate-mongo --tail=60 2>&1 | grep -iE \"auth|unauthor|role|revoke|denied\" | tail -25; echo \"=== rate deploy full ===\"; kubectl get deploy rate -n test-hotel-reservation -o yaml 2>&1 | sed -n '/containers:/,/dnsPolicy/p'; echo \"=== mongodb-geo logs tail ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 -c hotel-reserv-geo-mongo --tail=15 2>&1",
+            "timeout": 90
+          }
+        }
+      },
+      "e41": {
+        "value": "\"msg\":\"Authentication succeeded\",\"attr\":{\"mechanism\":\"SCRAM-SHA-1\",\"speculative\":false,\"principalName\":\"admin\",\"authenticationDatabase\":\"admin\",\"remote\":\"10.244.1.94:46734\",\"extraInfo\":{}}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== MONGO-RATE LOGS ===\"; kubectl -n test-hotel-reservation logs mongodb-rate-56cc8659c9-z2mfn -c hotel-reserv-rate-mongo --tail=60 2>&1 | grep -Ei \"auth|role|user|revoke|grant\" | tail -30; echo \"=== MONGO-RATE ARGS ===\"; kubectl -n test-hotel-reservation get pod mongodb-rate-56cc8659c9-z2mfn -o jsonpath='{.spec.containers[*].name}{\"\\n\"}{.spec.containers[0].args}{\"\\n\"}{.spec.containers[0].command}{\"\\n\"}' 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e42": {
+        "value": "\"msg\":\"Authentication succeeded\",\"attr\":{\"mechanism\":\"SCRAM-SHA-1\",\"speculative\":false,\"principalName\":\"admin\",\"authenticationDatabase\":\"admin\",\"remote\":\"10.244.1.94:38326\",\"extraInfo\":{}}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongodb-rate pod spec ===\"; kubectl get pod mongodb-rate-56cc8659c9-z2mfn -n test-hotel-reservation -o jsonpath='{.spec.containers[*].name}{\"\\n\"}{.spec.containers[0].args}{\"\\n\"}{.spec.containers[0].command}{\"\\n\"}{.spec.volumes}{\"\\n\"}'; echo \"=== mongodb-geo pod spec ===\"; kubectl get pod mongodb-geo-5ff578bcb8-qxrp2 -n test-hotel-reservation -o jsonpath='{.spec.containers[0].args}{\"\\n\"}{.spec.containers[0].command}{\"\\n\"}{.spec.volumes}{\"\\n\"}'; echo \"=== mongodb-rate logs tail ===\"; kubectl logs mongodb-rate-56cc8659c9-z2mfn -n test-hotel-reservation --tail=40",
+            "timeout": 90
+          }
+        }
+      },
+      "e43": {
+        "value": "Checking authorization failed\",\"attr\":{\"error\":{\"code\":13,\"codeName\":\"Unauthorized\",\"errmsg\":\"not authorized on rate-db to execute command { count: \\\"inventory\\\", query: { hotelId: \\\"1\\\" }, $db: \\\"rate-db\\\" }\"}}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --tail=40; echo \"=====MONGO-GEO LOGS=====\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 --tail=25",
+            "timeout": 60
+          }
+        }
+      },
+      "e44": {
+        "value": "\"Checking authorization failed\",\"attr\":{\"error\":{\"code\":13,\"codeName\":\"Unauthorized\",\"errmsg\":\"not authorized on rate-db to execute command { count: \\\"inventory\\\", query: { hotelId: \\\"1\\\" }, $db: \\\"rate-db\\\" }\"}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== RATE DEPLOY YAML ===\"; kubectl get deploy rate -n test-hotel-reservation -o yaml | sed -n '1,200p'; echo \"=== MONGODB-RATE LOGS ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --all-containers 2>&1 | tail -30",
+            "timeout": 60
+          }
+        }
+      },
+      "e45": {
+        "value": "msg\":\"Checking authorization failed\",\"attr\":{\"error\":{\"code\":13,\"codeName\":\"Unauthorized\",\"errmsg\":\"not authorized on rate-db to execute command { count: \\\"inventory\\\", query: { hotelId: \\\"1\\\" }, $db: \\\"rate-db\\\" }\"}}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongodb-rate logs (auth) ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -c hotel-reserv-rate-mongo --tail=60 2>&1 | grep -iE \"auth|unauthor|role|revoke|denied\" | tail -25; echo \"=== rate deploy full ===\"; kubectl get deploy rate -n test-hotel-reservation -o yaml 2>&1 | sed -n '/containers:/,/dnsPolicy/p'; echo \"=== mongodb-geo logs tail ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 -c hotel-reserv-geo-mongo --tail=15 2>&1",
+            "timeout": 90
+          }
+        }
+      },
+      "e46": {
+        "value": "13s         Warning   BackOff                 pod/rate-7bdc978679-c7jj6                      Back-off restarting failed container hotel-reserv-rate in pod rate-7bdc978679-c7jj6_test-hotel-reservation(e2a530c0-fdd4-4d68-99c3-baf695502387)",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get events -n test-hotel-reservation --sort-by=.lastTimestamp 2>&1 | tail -60"
+          }
+        }
+      },
+      "e47": {
+        "value": "    echo \"Downgrading admin user privileges...\"\n\n    # Connect to MongoDB and revoke roles\n    mongo admin -u $ADMIN_USER -p $ADMIN_PWD --authenticationDatabase admin \\\n         --eval \"db.revokeRolesFromUser('$ADMIN_USER', [{role: 'readWrite', db: '$TARGET_DB'}]);\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongo-geo-script ===\"; kubectl get cm mongo-geo-script -n test-hotel-reservation -o jsonpath='{.data}'; echo; echo \"=== mongo-rate-script ===\"; kubectl get cm mongo-rate-script -n test-hotel-reservation -o jsonpath='{.data}'; echo; echo \"=== failure-admin-geo ===\"; kubectl get cm failure-admin-geo -n test-hotel-reservation -o yaml; echo \"=== failure-admin-rate ===\"; kubectl get cm failure-admin-rate -n test-hotel-reservation -o yaml",
+            "timeout": 60
+          }
+        }
+      },
+      "e48": {
+        "value": "revoke-admin-rate-mongo.sh: |\n      #!/bin/bash\n      # Copyright (c) Microsoft Corporation.\n      # Licensed under the MIT License.\n\n\n      ADMIN_USER=\"admin\"\n      ADMIN_PWD=\"admin\"\n      TARGET_DB=\"rate-db\"\n      # TARGET_DB=\"geo-db\"\n\n      echo \"Downgrading admin user privileges...\"\n\n      # Connect to MongoDB and revoke roles\n      mongo admin -u $ADMIN_USER -p $ADMIN_PWD --authenticationDatabase admin \\\n           --eval \"db.revokeRolesFromUser('$ADMIN_USER', [{role: 'readWrite', db: '$TARGET_DB'}]);\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get configmap failure-admin-geo failure-admin-rate -n test-hotel-reservation -o yaml | sed -n '1,120p'",
+            "timeout": 30
+          }
+        }
+      },
+      "e49": {
+        "value": "Read database URL: mongodb-geo:27777",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm -c hotel-reserv-geo --previous --tail=40; echo \"=== RATE ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 -c hotel-reserv-rate --previous --tail=40"
+          }
+        }
+      },
+      "e50": {
+        "value": "panic: no reachable servers",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO CURRENT ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --tail=60 2>&1; echo \"=== GEO PREVIOUS ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --previous --tail=60 2>&1; echo \"=== RATE CURRENT ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --tail=60 2>&1; echo \"=== RATE PREVIOUS ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --previous --tail=60 2>&1"
+          }
+        }
+      },
+      "e51": {
+        "value": "[{\"name\":\"mongodb-geo\",\"port\":27017,\"protocol\":\"TCP\",\"targetPort\":27017}]",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn | grep -iE \"revoke|dropUser|createUser|grantRoles|authorization (added|removed|skipping)|Privileges|downgraded|Exception on client\" | head -20; echo \"=== svc mongodb-geo ===\"; kubectl get svc mongodb-geo -n test-hotel-reservation -o jsonpath='{.spec.ports}{\"\\n\"}{.spec.selector}{\"\\n\"}'; kubectl get endpoints mongodb-geo -n test-hotel-reservation -o wide"
+          }
+        }
+      },
+      "e52": {
+        "value": "image: yinfangchen/geo:app3",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO DEPLOY ===\"; kubectl get deploy geo -n test-hotel-reservation -o yaml 2>&1 | grep -A40 \"spec:\" | head -80; echo \"=== RATE DEPLOY ===\"; kubectl get deploy rate -n test-hotel-reservation -o yaml 2>&1 | grep -A40 \"spec:\" | head -80",
+            "timeout": 60
+          }
+        }
+      },
+      "e53": {
+        "value": "mongodb-geo   10.244.1.86:27017",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn | grep -iE \"revoke|dropUser|createUser|grantRoles|authorization (added|removed|skipping)|Privileges|downgraded|Exception on client\" | head -20; echo \"=== svc mongodb-geo ===\"; kubectl get svc mongodb-geo -n test-hotel-reservation -o jsonpath='{.spec.ports}{\"\\n\"}{.spec.selector}{\"\\n\"}'; kubectl get endpoints mongodb-geo -n test-hotel-reservation -o wide"
+          }
+        }
+      },
+      "e54": {
+        "value": "no reachable servers\npanic: no reachable servers",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO previous logs ===\"; kubectl logs geo-c47ff745-tdjxm -n test-hotel-reservation -c hotel-reserv-geo --previous --tail=60; echo \"=== GEO current logs ===\"; kubectl logs geo-c47ff745-tdjxm -n test-hotel-reservation -c hotel-reserv-geo --tail=60; echo \"=== RATE previous logs ===\"; kubectl logs rate-7bdc978679-c7jj6 -n test-hotel-reservation -c hotel-reserv-rate --previous --tail=60; echo \"=== RATE current logs ===\"; kubectl logs rate-7bdc978679-c7jj6 -n test-hotel-reservation -c hotel-reserv-rate --tail=60",
+            "timeout": 90
+          }
+        }
+      },
+      "e55": {
+        "value": "  - name: mongodb-geo\n    port: 27017\n    protocol: TCP\n    targetPort: 27017",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== SVC mongodb-geo ===\"; kubectl get svc -n test-hotel-reservation mongodb-geo -o yaml 2>&1 | sed -n '1,60p'; echo \"=== EP mongodb-geo ===\"; kubectl get endpoints -n test-hotel-reservation mongodb-geo mongodb-rate 2>&1"
+          }
+        }
+      },
+      "e56": {
+        "value": "        env:\n        - name: JAEGER_SAMPLE_RATIO\n          value: \"1\"\n        image: yinfangchen/geo:app3",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "C2=$(kubectl get pod -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg -o jsonpath='{.spec.containers[*].name}'); echo \"profile-mongo container: $C2\"; echo \"=== profile-db users ===\"; kubectl exec -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg -c \"$C2\" -- mongo -u admin -p password --authenticationDatabase admin --quiet --eval 'JSON.stringify(db.getSiblingDB(\"profile-db\").getUsers())' 2>&1 | head -20; echo \"=== profile app DB URL log ===\"; kubectl logs -n test-hotel-reservation profile-8b6dd7c6c-jks6v 2>&1 | grep -i \"database URL\" | head -5; echo \"=== user app DB URL log ===\"; kubectl logs -n test-hotel-reservation user-66d5d6f874-bv79n 2>&1 | grep -i \"database URL\" | head -5; echo \"=== GEO DEPLOY full ===\"; kubectl get deploy geo -n test-hotel-reservation -o yaml | sed -n '/spec:/,$p' | head -60",
+            "timeout": 90
+          }
+        }
+      },
+      "e57": {
+        "value": "no reachable servers",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm -c hotel-reserv-geo --previous --tail=40; echo \"=== RATE ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 -c hotel-reserv-rate --previous --tail=40"
+          }
+        }
+      },
+      "e58": {
+        "value": "yinfangchen/hotelreservation:latest",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get deploy geo -n test-hotel-reservation -o jsonpath='{.metadata.annotations}{\"\\n\"}'; echo \"=== RS geo-84fbc958c7 image ===\"; kubectl get rs geo-84fbc958c7 -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[0].image}{\"\\n\"}'; echo \"=== geo svc ===\"; kubectl get svc geo -n test-hotel-reservation -o jsonpath='{.spec.ports}{\"\\n\"}'"
+          }
+        }
+      },
+      "e59": {
+        "value": "deployment.kubernetes.io/revision: \"2\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO DEPLOY ===\"; kubectl get deploy -n test-hotel-reservation geo -o yaml 2>&1 | grep -vE \"^ +creationTimestamp|^ +uid|^ +resourceVersion|^ +generation|managedFields\" | head -80; echo \"=== RATE DEPLOY ===\"; kubectl get deploy -n test-hotel-reservation rate -o yaml 2>&1 | grep -vE \"^ +creationTimestamp|^ +uid|^ +resourceVersion|^ +generation|managedFields\" | head -80"
+          }
+        }
+      },
+      "e60": {
+        "value": "Read database URL: mongodb-profile:27017",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "C2=$(kubectl get pod -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg -o jsonpath='{.spec.containers[*].name}'); echo \"profile-mongo container: $C2\"; echo \"=== profile-db users ===\"; kubectl exec -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg -c \"$C2\" -- mongo -u admin -p password --authenticationDatabase admin --quiet --eval 'JSON.stringify(db.getSiblingDB(\"profile-db\").getUsers())' 2>&1 | head -20; echo \"=== profile app DB URL log ===\"; kubectl logs -n test-hotel-reservation profile-8b6dd7c6c-jks6v 2>&1 | grep -i \"database URL\" | head -5; echo \"=== user app DB URL log ===\"; kubectl logs -n test-hotel-reservation user-66d5d6f874-bv79n 2>&1 | grep -i \"database URL\" | head -5; echo \"=== GEO DEPLOY full ===\"; kubectl get deploy geo -n test-hotel-reservation -o yaml | sed -n '/spec:/,$p' | head -60",
+            "timeout": 90
+          }
+        }
+      },
+      "e61": {
+        "value": "\"msg\":\"Waiting for connections\",\"attr\":{\"port\":27017,\"ssl\":\"off\"}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== ENDPOINTS geo/rate mongo ===\"; kubectl get endpoints mongodb-geo mongodb-rate -n test-hotel-reservation -o wide; echo \"=== mongodb-geo logs (auth/conn) ===\"; kubectl logs mongodb-geo-5ff578bcb8-qxrp2 -n test-hotel-reservation --tail=25 | grep -E 'ACCESS|error|Waiting|listening|port' | tail -15; echo \"=== geo svc ===\"; kubectl get svc geo mongodb-geo -n test-hotel-reservation -o jsonpath='{range .items[*]}{.metadata.name}{\": \"}{.spec.ports}{\"\\n\"}{end}'",
+            "timeout": 60
+          }
+        }
+      },
+      "e62": {
+        "value": "{\"name\":\"mongodb-geo\",\"port\":27017,\"protocol\":\"TCP\",\"targetPort\":27017}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== SVC mongodb-geo ===\"; kubectl get svc -n test-hotel-reservation mongodb-geo -o jsonpath='{.spec.ports}' 2>&1; echo; echo \"=== EP mongodb-geo ===\"; kubectl get endpoints -n test-hotel-reservation mongodb-geo 2>&1; echo \"=== MONGO-GEO authz failures ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>&1 | grep -icE \"Checking authorization failed\"; echo \"=== MONGO-GEO accepted conns ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>&1 | grep -oE \"remote\\\":\\\"10\\.244\\.1\\.[0-9]+:[0-9]+\" | tail -5; echo \"=== CM failure-admin-geo keys ===\"; kubectl get cm -n test-hotel-reservation failure-admin-geo -o jsonpath='{.data}' 2>&1 | head -c 600"
+          }
+        }
+      },
+      "e63": {
+        "value": "{ \"ok\" : 1 }",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl exec mongodb-geo-5ff578bcb8-qxrp2 -n test-hotel-reservation -c hotel-reserv-geo-mongo -- mongo admin --quiet --eval 'printjson(db.runCommand({ping:1}))' 2>&1 | tail -10; echo \"=== geo args/config file check ===\"; kubectl get pod geo-c47ff745-tdjxm -n test-hotel-reservation -o jsonpath='{.spec.containers[0].image}{\"\\n\"}{.spec.containers[0].args}{\"\\n\"}{.spec.volumes}{\"\\n\"}'",
+            "timeout": 40
+          }
+        }
+      },
+      "e64": {
+        "value": "---CFG---\nNOCFG",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl delete pod geo-cfg-dump2 -n test-hotel-reservation --wait=false >/dev/null 2>&1; kubectl run geo-cfg-dump3 -n test-hotel-reservation --image=yinfangchen/geo:app3 --restart=Never --command -- sh -c \"ls /; echo ---BIN---; which geo; ls -l \\$PWD; echo ---CFG---; cat ./config/default.json 2>/dev/null || cat /config/default.json 2>/dev/null || echo NOCFG\" 2>&1 | head -3; sleep 30; kubectl logs geo-cfg-dump3 -n test-hotel-reservation 2>&1 | head -60; kubectl delete pod geo-cfg-dump3 -n test-hotel-reservation --wait=false >/dev/null 2>&1",
+            "timeout": 120
+          }
+        }
+      },
+      "e65": {
+        "value": "10.244.1.86:27017",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get svc,ep -n test-hotel-reservation -o wide; echo \"=== DEPLOY ===\"; kubectl get deploy -n test-hotel-reservation -o wide",
+            "timeout": 60
+          }
+        }
+      },
+      "e66": {
+        "value": "geo                2m42s",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO POD STATE ===\"; kubectl get pod -n test-hotel-reservation geo-c47ff745-tdjxm -o jsonpath='{.status.containerStatuses[0].lastState}{\"\\n\"}{.status.containerStatuses[0].restartCount}{\"\\n\"}' 2>&1; echo \"=== RATE POD STATE ===\"; kubectl get pod -n test-hotel-reservation rate-7bdc978679-c7jj6 -o jsonpath='{.status.containerStatuses[0].lastState}{\"\\n\"}' 2>&1; echo \"=== GEO SVC EP (empty=downstream) ===\"; kubectl get endpoints geo rate -n test-hotel-reservation 2>&1",
+            "timeout": 90
+          }
+        }
+      },
+      "e67": {
+        "value": "geo: yinfangchen/geo:app3",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get deploy geo rate -n test-hotel-reservation -o jsonpath='{range .items[*]}{.metadata.name}{\": \"}{.spec.template.spec.containers[0].image}{\" env=\"}{.spec.template.spec.containers[0].env}{\" cmd=\"}{.spec.template.spec.containers[0].command}{\" args=\"}{.spec.template.spec.containers[0].args}{\"\\n\"}{end}'; echo; kubectl describe pod rate-7bdc978679-c7jj6 -n test-hotel-reservation | tail -30"
+          }
+        }
+      },
+      "e68": {
+        "value": "\"image\": \"yinfangchen/geo:app3\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO DEPLOY FULL ===\"; kubectl -n test-hotel-reservation get deploy geo -o json 2>&1 | python3 -c \"import json,sys; d=json.load(sys.stdin); print(json.dumps(d['spec']['template']['spec'], indent=1))\" 2>&1 | head -60; echo \"=== MONGO-GEO SCRIPT CM ===\"; kubectl -n test-hotel-reservation get cm mongo-geo-script -o jsonpath='{.data}{\"\\n\"}' 2>&1 | head -c 2000",
+            "timeout": 60
+          }
+        }
+      },
+      "e69": {
+        "value": "mongodb-geo-5ff578bcb8-qxrp2: 0",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "for p in mongodb-rate-56cc8659c9-z2mfn mongodb-profile-758cb77f9f-wbhgg mongodb-geo-5ff578bcb8-qxrp2 mongodb-reservation-5994859869-9lcvh mongodb-user-969c6c449-2g8t4; do echo -n \"$p args: \"; kubectl get pod -n test-hotel-reservation $p -o jsonpath='{.spec.containers[0].args}'; echo; done; echo \"=== authz failures in other mongos ===\"; for p in mongodb-profile-758cb77f9f-wbhgg mongodb-geo-5ff578bcb8-qxrp2 mongodb-user-969c6c449-2g8t4; do echo -n \"$p: \"; kubectl logs -n test-hotel-reservation $p | grep -c \"Checking authorization failed\"; done; echo \"=== rate: listDatabases / dbinfo attempts count ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn | grep -iE \"Unauthorized|not authorized\" | grep -v \"count: \\\"inventory\\\"\" | head -10",
+            "timeout": 60
+          }
+        }
+      },
+      "e70": {
+        "value": "=== geo-mongo auth failures ===\n0",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo -n \"rate-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"profile-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"user-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-user-969c6c449-2g8t4 2>/dev/null | grep -c \"Checking authorization failed\"; echo \"=== geo-mongo conns from geo pod 10.244.1.92 ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep \"Connection accepted\" | grep -c \"10.244.1.92\"; echo \"=== geo-mongo auth failures ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep -c \"Authentication failed\"; echo \"=== rate-mongo auth succeeded from 10.244.1.94 ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep \"Authentication succeeded\" | grep -c \"10.244.1.94\"",
+            "timeout": 90
+          }
+        }
+      },
+      "e71": {
+        "value": "=== MONGO-GEO authz failures ===\n0",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== SVC mongodb-geo ===\"; kubectl get svc -n test-hotel-reservation mongodb-geo -o jsonpath='{.spec.ports}' 2>&1; echo; echo \"=== EP mongodb-geo ===\"; kubectl get endpoints -n test-hotel-reservation mongodb-geo 2>&1; echo \"=== MONGO-GEO authz failures ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>&1 | grep -icE \"Checking authorization failed\"; echo \"=== MONGO-GEO accepted conns ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>&1 | grep -oE \"remote\\\":\\\"10\\.244\\.1\\.[0-9]+:[0-9]+\" | tail -5; echo \"=== CM failure-admin-geo keys ===\"; kubectl get cm -n test-hotel-reservation failure-admin-geo -o jsonpath='{.data}' 2>&1 | head -c 600"
+          }
+        }
+      },
+      "e72": {
+        "value": "Image:         yinfangchen/geo:app3",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO POD DESCRIBE ===\"; kubectl describe pod -n test-hotel-reservation geo-c47ff745-tdjxm 2>&1 | tail -50; echo \"=== RATE POD DESCRIBE ===\"; kubectl describe pod -n test-hotel-reservation rate-7bdc978679-c7jj6 2>&1 | tail -50"
+          }
+        }
+      },
+      "e73": {
+        "value": "geo-c47ff745\t1\t1\tyinfangchen/geo:app3",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== deploy mongodb-rate ===\"; kubectl get deploy mongodb-rate -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[0].image}{\"\\n\"}ARGS={.spec.template.spec.containers[0].args}{\"\\n\"}COMMAND={.spec.template.spec.containers[0].command}{\"\\n\"}ENV={.spec.template.spec.containers[0].env}{\"\\n\"}LASTAPPLIED={.metadata.annotations.kubectl\\\\.kubernetes\\\\.io/last-applied-configuration}{\"\\n\"}REV={.metadata.annotations.deployment\\\\.kubernetes\\\\.io/revision}{\"\\n\"}' 2>&1; echo; echo \"=== deploy geo last-applied image vs now ===\"; kubectl get deploy geo -n test-hotel-reservation -o jsonpath='{range .metadata.annotations}{\"ANN: \"}{.}{\"\\n\"}{end}' 2>&1 | grep -o '\"image\":\"[^\"]*\"' ; echo \"=== rs geo images ===\"; kubectl get rs -n test-hotel-reservation -o jsonpath='{range .items[?(@.metadata.labels.io\\.kompose\\.service==\"geo\")]}{.metadata.name}{\"\\t\"}{.spec.replicas}{\"\\t\"}{.status.replicas}{\"\\t\"}{.spec.template.spec.containers[0].image}{\"\\n\"}{end}' 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e74": {
+        "value": "Read database URL: mongodb-user:27017",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "C2=$(kubectl get pod -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg -o jsonpath='{.spec.containers[*].name}'); echo \"profile-mongo container: $C2\"; echo \"=== profile-db users ===\"; kubectl exec -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg -c \"$C2\" -- mongo -u admin -p password --authenticationDatabase admin --quiet --eval 'JSON.stringify(db.getSiblingDB(\"profile-db\").getUsers())' 2>&1 | head -20; echo \"=== profile app DB URL log ===\"; kubectl logs -n test-hotel-reservation profile-8b6dd7c6c-jks6v 2>&1 | grep -i \"database URL\" | head -5; echo \"=== user app DB URL log ===\"; kubectl logs -n test-hotel-reservation user-66d5d6f874-bv79n 2>&1 | grep -i \"database URL\" | head -5; echo \"=== GEO DEPLOY full ===\"; kubectl get deploy geo -n test-hotel-reservation -o yaml | sed -n '/spec:/,$p' | head -60",
+            "timeout": 90
+          }
+        }
+      },
+      "e75": {
+        "value": "mongodb-geo    10.244.1.86:27017   10m",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "for p in mongodb-rate-56cc8659c9-z2mfn mongodb-geo-5ff578bcb8-qxrp2 mongodb-profile-758cb77f9f-wbhgg; do echo \"=== $p ===\"; kubectl get pod $p -n test-hotel-reservation -o jsonpath='{range .spec.containers[*]}{.name}{\" args=\"}{.args}{\" command=\"}{.command}{\"\\n\"}{end}'; done; echo; echo \"=== endpoints geo/rate ===\"; kubectl get endpoints mongodb-geo mongodb-rate -n test-hotel-reservation -o wide",
+            "timeout": 60
+          }
+        }
+      },
+      "e76": {
+        "value": "mongodb-geo    10.244.1.86:27017   66s",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== SVC mongodb-geo ===\"; kubectl get svc -n test-hotel-reservation mongodb-geo -o yaml 2>&1 | sed -n '1,60p'; echo \"=== EP mongodb-geo ===\"; kubectl get endpoints -n test-hotel-reservation mongodb-geo mongodb-rate 2>&1"
+          }
+        }
+      },
+      "e77": {
+        "value": "mongodb-geo    10.244.1.86:27017   6m40s",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== ENDPOINTS geo/rate mongo ===\"; kubectl get endpoints mongodb-geo mongodb-rate -n test-hotel-reservation -o wide; echo \"=== mongodb-geo logs (auth/conn) ===\"; kubectl logs mongodb-geo-5ff578bcb8-qxrp2 -n test-hotel-reservation --tail=25 | grep -E 'ACCESS|error|Waiting|listening|port' | tail -15; echo \"=== geo svc ===\"; kubectl get svc geo mongodb-geo -n test-hotel-reservation -o jsonpath='{range .items[*]}{.metadata.name}{\": \"}{.spec.ports}{\"\\n\"}{end}'",
+            "timeout": 60
+          }
+        }
+      },
+      "e78": {
+        "value": "[{\"name\":\"JAEGER_SAMPLE_RATIO\",\"value\":\"1\"}]",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO DEPLOY ENV ===\"; kubectl -n test-hotel-reservation get deploy geo -o jsonpath='{.spec.template.spec.containers[0].env}{\"\\n\"}' 2>&1; echo; echo \"=== GEO CM ===\"; kubectl -n test-hotel-reservation get cm -o name 2>&1; echo \"=== GEO SVC PORTS ===\"; kubectl -n test-hotel-reservation get svc mongodb-geo -o jsonpath='{.spec.ports}{\"\\n\"}' 2>&1; echo \"=== GEO ENDPOINTS ===\"; kubectl -n test-hotel-reservation get endpoints mongodb-geo -o jsonpath='{.subsets}{\"\\n\"}' 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e79": {
+        "value": "\"image\":\"yinfangchen/hotelreservation:latest\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO deploy ===\"; kubectl get deploy geo -n test-hotel-reservation -o yaml 2>&1 | grep -vE \"^\\s*(transition|lastProbe|lastTransition|managed|resourceVersion|uid|generation|creationTimestamp|selfLink)\" | head -70; echo \"=== RATE deploy env ===\"; kubectl get deploy rate -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[0].image}{\"\\n\"}{.spec.template.spec.containers[0].env}{\"\\n\"}{.spec.template.spec.containers[0].args}{\"\\n\"}{.spec.template.spec.containers[0].command}{\"\\n\"}' 2>&1; echo \"=== GEO svc endpoints ===\"; kubectl get endpoints geo rate -n test-hotel-reservation 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e80": {
+        "value": "mongodb-geo-5ff578bcb8-qxrp2 args=[\"--auth\"] env=",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== ALL MONGO ARGS/ENV ===\"; kubectl get pods -n test-hotel-reservation -l 'io.kompose.service in (mongodb-geo,mongodb-rate,mongodb-profile,mongodb-reservation,mongodb-user,mongodb-recommendation)' -o jsonpath='{range .items[*]}{.metadata.name}{\" args=\"}{.spec.containers[0].args}{\" env=\"}{.spec.containers[0].env}{\"\\n\"}{end}' 2>&1; echo; echo \"=== RATE MONGO USERS ===\"; kubectl exec -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -c hotel-reserv-rate-mongo -- sh -c 'mongo admin --quiet --eval \"db.getSiblingDB(\\\"admin\\\").system.users.find({},{_id:1,user:1,db:1,roles:1,mechanisms:1}).forEach(printjson)\"' 2>&1 | head -60",
+            "timeout": 90
+          }
+        }
+      },
+      "e81": {
+        "value": "=== geo-mongo conns from geo pod 10.244.1.92 ===\n0",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo -n \"rate-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"profile-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"user-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-user-969c6c449-2g8t4 2>/dev/null | grep -c \"Checking authorization failed\"; echo \"=== geo-mongo conns from geo pod 10.244.1.92 ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep \"Connection accepted\" | grep -c \"10.244.1.92\"; echo \"=== geo-mongo auth failures ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep -c \"Authentication failed\"; echo \"=== rate-mongo auth succeeded from 10.244.1.94 ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep \"Authentication succeeded\" | grep -c \"10.244.1.94\"",
+            "timeout": 90
+          }
+        }
+      },
+      "e82": {
+        "value": "Back-off restarting failed container hotel-reserv-geo",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get pods -n test-hotel-reservation -o wide; echo \"=== EVENTS ===\"; kubectl get events -n test-hotel-reservation --sort-by=.lastTimestamp | tail -40",
+            "timeout": 60
+          }
+        }
+      },
+      "e83": {
+        "value": "-rw-rw-r--  1 root root  730 Jul 31  2024 config.json",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl delete pod geo-cfg-dump2 -n test-hotel-reservation --wait=false >/dev/null 2>&1; kubectl run geo-cfg-dump3 -n test-hotel-reservation --image=yinfangchen/geo:app3 --restart=Never --command -- sh -c \"ls /; echo ---BIN---; which geo; ls -l \\$PWD; echo ---CFG---; cat ./config/default.json 2>/dev/null || cat /config/default.json 2>/dev/null || echo NOCFG\" 2>&1 | head -3; sleep 30; kubectl logs geo-cfg-dump3 -n test-hotel-reservation 2>&1 | head -60; kubectl delete pod geo-cfg-dump3 -n test-hotel-reservation --wait=false >/dev/null 2>&1",
+            "timeout": 120
+          }
+        }
+      },
+      "e84": {
+        "value": "geo-84fbc958c7\t0\t0\tyinfangchen/hotelreservation:latest",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== deploy mongodb-rate ===\"; kubectl get deploy mongodb-rate -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[0].image}{\"\\n\"}ARGS={.spec.template.spec.containers[0].args}{\"\\n\"}COMMAND={.spec.template.spec.containers[0].command}{\"\\n\"}ENV={.spec.template.spec.containers[0].env}{\"\\n\"}LASTAPPLIED={.metadata.annotations.kubectl\\\\.kubernetes\\\\.io/last-applied-configuration}{\"\\n\"}REV={.metadata.annotations.deployment\\\\.kubernetes\\\\.io/revision}{\"\\n\"}' 2>&1; echo; echo \"=== deploy geo last-applied image vs now ===\"; kubectl get deploy geo -n test-hotel-reservation -o jsonpath='{range .metadata.annotations}{\"ANN: \"}{.}{\"\\n\"}{end}' 2>&1 | grep -o '\"image\":\"[^\"]*\"' ; echo \"=== rs geo images ===\"; kubectl get rs -n test-hotel-reservation -o jsonpath='{range .items[?(@.metadata.labels.io\\.kompose\\.service==\"geo\")]}{.metadata.name}{\"\\t\"}{.spec.replicas}{\"\\t\"}{.status.replicas}{\"\\t\"}{.spec.template.spec.containers[0].image}{\"\\n\"}{end}' 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e85": {
+        "value": "hotel-reserv-geo: [{\"name\":\"JAEGER_SAMPLE_RATIO\",\"value\":\"1\"}]",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO DEPLOY ENV ===\"; kubectl -n test-hotel-reservation get deploy geo -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{\": \"}{.env}{\"\\n\"}{end}'; echo; echo \"=== RATE DEPLOY ENV ===\"; kubectl -n test-hotel-reservation get deploy rate -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{\": \"}{.env}{\"\\n\"}{end}'; echo; echo \"=== PROFILE DEPLOY ENV (baseline) ===\"; kubectl -n test-hotel-reservation get deploy profile -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{\": \"}{.env}{\"\\n\"}{end}'"
+          }
+        }
+      },
+      "e86": {
+        "value": "PNC cmd/geo/db.go:26 > no reachable servers\npanic: no reachable servers",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO CURRENT ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --tail=40 2>&1; echo \"=== GEO PREVIOUS ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --previous --tail=40 2>&1; echo \"=== RATE CURRENT ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --tail=40 2>&1; echo \"=== RATE PREVIOUS ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --previous --tail=40 2>&1"
+          }
+        }
+      },
+      "e87": {
+        "value": "NAME          ENDPOINTS           AGE\nmongodb-geo   10.244.1.86:27017   10m",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get svc mongodb-geo -n test-hotel-reservation -o yaml | sed -n '1,200p'; echo \"=== EP ===\"; kubectl get endpoints mongodb-geo -n test-hotel-reservation -o wide; echo \"=== GEO DEPLOY ENV ===\"; kubectl get deploy geo -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[*].name}{\"\\n\"}{.spec.template.spec.containers[*].env}{\"\\n\"}{.spec.template.spec.containers[*].args}{\"\\n\"}{.spec.template.spec.containers[*].command}{\"\\n\"}'",
+            "timeout": 30
+          }
+        }
+      },
+      "e88": {
+        "value": "geo-c47ff745-tdjxm\tkind-worker\tRunning\trestarts=6\timgs=yinfangchen/geo:app3",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get pods -n test-hotel-reservation -o jsonpath='{range .items[*]}{.metadata.name}{\"\\t\"}{.spec.nodeName}{\"\\t\"}{.status.phase}{\"\\t\"}restarts={.status.containerStatuses[*].restartCount}{\"\\t\"}imgs={.spec.containers[*].image}{\"\\t\"}args={.spec.containers[*].args}{\"\\n\"}{end}' 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e89": {
+        "value": "geo-c47ff745-tdjxm                        0/1     CrashLoopBackOff   5 (52s ago)",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl -n test-hotel-reservation get pods -o wide"
+          }
+        }
+      },
+      "e90": {
+        "value": "\"env\":[{\"name\":\"JAEGER_SAMPLE_RATIO\",\"value\":\"1\"}],\"image\":\"yinfangchen/geo:app3\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== rate deployment full env/config ===\"; kubectl get deploy -n test-hotel-reservation rate -o jsonpath='{.spec.template.spec.containers[0]}{\"\\n\"}'; echo; echo \"=== geo deployment full env/config ===\"; kubectl get deploy -n test-hotel-reservation geo -o jsonpath='{.spec.template.spec.containers[0]}{\"\\n\"}'; echo; echo \"=== rate-db user check via mongo shell in mongodb-rate ===\"; kubectl exec -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -c hotel-reserv-rate-mongo -- sh -c 'which mongo || ls /usr/bin | head -20' 2>&1 | head -25",
+            "timeout": 60
+          }
+        }
+      },
+      "e91": {
+        "value": "geo-c47ff745-tdjxm   0/1     Error    3 (45s ago)   92s   10.244.1.92   kind-worker",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== MONGO-RATE LOGS head (auth/user creation) ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>&1 | grep -iE \"auth|user|role|Access|not authorized|unauthorized\" | head -40; echo \"=== GEO POD STATUS NOW ===\"; kubectl get pod -n test-hotel-reservation -l io.kompose.service=geo -o wide 2>&1; echo \"=== RATE POD STATUS NOW ===\"; kubectl get pod -n test-hotel-reservation -l io.kompose.service=rate -o wide 2>&1; echo \"=== GEO LOGS NOW ===\"; kubectl logs -n test-hotel-reservation -l io.kompose.service=geo --tail=15 2>&1"
+          }
+        }
+      },
+      "e92": {
+        "value": "mongodb-geo: [{\"name\":\"mongodb-geo\",\"port\":27017,\"protocol\":\"TCP\",\"targetPort\":27017}]",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== ENDPOINTS geo/rate mongo ===\"; kubectl get endpoints mongodb-geo mongodb-rate -n test-hotel-reservation -o wide; echo \"=== mongodb-geo logs (auth/conn) ===\"; kubectl logs mongodb-geo-5ff578bcb8-qxrp2 -n test-hotel-reservation --tail=25 | grep -E 'ACCESS|error|Waiting|listening|port' | tail -15; echo \"=== geo svc ===\"; kubectl get svc geo mongodb-geo -n test-hotel-reservation -o jsonpath='{range .items[*]}{.metadata.name}{\": \"}{.spec.ports}{\"\\n\"}{end}'",
+            "timeout": 60
+          }
+        }
+      },
+      "e93": {
+        "value": "  ports:\n  - name: mongodb-geo\n    port: 27017\n    protocol: TCP\n    targetPort: 27017",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get svc mongodb-geo -n test-hotel-reservation -o yaml | sed -n '1,200p'; echo \"=== EP ===\"; kubectl get endpoints mongodb-geo -n test-hotel-reservation -o wide; echo \"=== GEO DEPLOY ENV ===\"; kubectl get deploy geo -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[*].name}{\"\\n\"}{.spec.template.spec.containers[*].env}{\"\\n\"}{.spec.template.spec.containers[*].args}{\"\\n\"}{.spec.template.spec.containers[*].command}{\"\\n\"}'",
+            "timeout": 30
+          }
+        }
+      },
+      "e94": {
+        "value": "mongodb-geo-bgwwl              IPv4          27017                          10.244.1.86   10m",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== geo deploy env/cmd ===\"; kubectl get deploy geo -n test-hotel-reservation -o yaml 2>&1 | grep -A30 \"containers:\"; echo \"=== mongodb-geo svc ===\"; kubectl get svc mongodb-geo -n test-hotel-reservation -o yaml 2>&1 | grep -A15 \"spec:\"; echo \"=== geo endpoints ===\"; kubectl get endpointslices -n test-hotel-reservation -o wide 2>&1 | grep -i geo",
+            "timeout": 60
+          }
+        }
+      },
+      "e95": {
+        "value": "principalName\":\"root\",\"authenticationDatabase\":\"admin\",\"remote\":\"127.0.0.1:55094\",\"extraInfo\":{}}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongodb-rate logs (auth) ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn -c hotel-reserv-rate-mongo --tail=60 2>&1 | grep -iE \"auth|unauthor|role|revoke|denied\" | tail -25; echo \"=== rate deploy full ===\"; kubectl get deploy rate -n test-hotel-reservation -o yaml 2>&1 | sed -n '/containers:/,/dnsPolicy/p'; echo \"=== mongodb-geo logs tail ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 -c hotel-reserv-geo-mongo --tail=15 2>&1",
+            "timeout": 90
+          }
+        }
+      },
+      "e96": {
+        "value": "\"command\":[\"geo\"],\"env\":[{\"name\":\"JAEGER_SAMPLE_RATIO\",\"value\":\"1\"}],\"image\":\"yinfangchen/geo:app3\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== MONGO-PROFILE INIT baseline ===\"; kubectl -n test-hotel-reservation logs mongodb-profile-758cb77f9f-wbhgg --all-containers 2>&1 | head -60; echo \"=== rate deploy full env/cmd ===\"; kubectl -n test-hotel-reservation get deploy rate -o jsonpath='{.spec.template.spec}'; echo; echo \"=== geo deploy full spec ===\"; kubectl -n test-hotel-reservation get deploy geo -o jsonpath='{.spec.template.spec.containers}'"
+          }
+        }
+      },
+      "e97": {
+        "value": "Back-off restarting failed container hotel-reserv-geo in pod geo-c47ff745-tdjxm_test-hotel-reservation",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get events -n test-hotel-reservation --sort-by=.lastTimestamp | tail -50",
+            "timeout": 60
+          }
+        }
+      },
+      "e98": {
+        "value": "geo-c47ff745-tdjxm                        0/1     CrashLoopBackOff   5 (54s ago)    4m41s   10.244.1.92",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get pods -n test-hotel-reservation -o wide; echo \"=== SVC ===\"; kubectl get svc -n test-hotel-reservation -o wide; echo \"=== EP ===\"; kubectl get endpoints -n test-hotel-reservation -o wide; echo \"=== EVENTS ===\"; kubectl get events -n test-hotel-reservation --sort-by=.lastTimestamp | tail -40",
+            "timeout": 60
+          }
+        }
+      },
+      "e99": {
+        "value": "geo-c47ff745                        1         yinfangchen/geo:app3                  2026-11-19T06:31:34Z",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO RS HISTORY ===\"; kubectl get rs -n test-hotel-reservation -o custom-columns=NAME:.metadata.name,DESIRED:.spec.replicas,IMAGE:.spec.template.spec.containers[0].image,CREATION:.metadata.creationTimestamp 2>&1 | grep -E \"geo|rate|NAME\"; echo \"=== GEO RS 84fbc958c7 image ===\"; kubectl get rs geo-84fbc958c7 -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[0].image}{\"\\n\"}' 2>&1; echo \"=== GEO deploy annotations ===\"; kubectl get deploy geo -n test-hotel-reservation -o jsonpath='{.metadata.annotations}{\"\\n\"}{.spec.template.spec.containers[0].env}{\"\\n\"}' 2>&1; echo \"=== MONGO-GEO SVC ===\"; kubectl get svc mongodb-geo -n test-hotel-reservation -o jsonpath='{.spec.ports}{\"\\n\"}' 2>&1; echo \"=== RATE env in pod ===\"; kubectl get pod rate-7bdc978679-c7jj6 -n test-hotel-reservation -o jsonpath='{.spec.containers[0].env}{\"\\n\"}' 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e100": {
+        "value": "        image: yinfangchen/geo:app3\n        imagePullPolicy: IfNotPresent\n        name: hotel-reserv-geo",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO DEPLOY ===\"; kubectl get deploy -n test-hotel-reservation geo -o yaml 2>&1 | grep -vE \"^ +creationTimestamp|^ +uid|^ +resourceVersion|^ +generation|managedFields\" | head -80; echo \"=== RATE DEPLOY ===\"; kubectl get deploy -n test-hotel-reservation rate -o yaml 2>&1 | grep -vE \"^ +creationTimestamp|^ +uid|^ +resourceVersion|^ +generation|managedFields\" | head -80"
+          }
+        }
+      },
+      "e101": {
+        "value": "geo-84fbc958c7 => image: yinfangchen/hotelreservation:latest\ngeo-c47ff745 => image: yinfangchen/geo:app3",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== MONGO-GEO POD SPEC ===\"; kubectl get pod -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 -o jsonpath='{.spec.containers[0]}' 2>&1; echo; echo \"=== GEO DEPLOY LAST APPLIED / RS diff ===\"; kubectl get rs -n test-hotel-reservation geo-84fbc958c7 geo-c47ff745 -o jsonpath='{range .items[*]}{.metadata.name}{\" => image: \"}{.spec.template.spec.containers[0].image}{\"\\n\"}{end}' 2>&1; echo \"=== GEO DEPLOY YAML (image + annotations) ===\"; kubectl get deploy -n test-hotel-reservation geo -o jsonpath='{.metadata.annotations}{\"\\n\"}' 2>&1"
+          }
+        }
+      },
+      "e102": {
+        "value": "geo-84fbc958c7                      0         yinfangchen/hotelreservation:latest   2026-11-19T06:31:22Z",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO RS HISTORY ===\"; kubectl get rs -n test-hotel-reservation -o custom-columns=NAME:.metadata.name,DESIRED:.spec.replicas,IMAGE:.spec.template.spec.containers[0].image,CREATION:.metadata.creationTimestamp 2>&1 | grep -E \"geo|rate|NAME\"; echo \"=== GEO RS 84fbc958c7 image ===\"; kubectl get rs geo-84fbc958c7 -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[0].image}{\"\\n\"}' 2>&1; echo \"=== GEO deploy annotations ===\"; kubectl get deploy geo -n test-hotel-reservation -o jsonpath='{.metadata.annotations}{\"\\n\"}{.spec.template.spec.containers[0].env}{\"\\n\"}' 2>&1; echo \"=== MONGO-GEO SVC ===\"; kubectl get svc mongodb-geo -n test-hotel-reservation -o jsonpath='{.spec.ports}{\"\\n\"}' 2>&1; echo \"=== RATE env in pod ===\"; kubectl get pod rate-7bdc978679-c7jj6 -n test-hotel-reservation -o jsonpath='{.spec.containers[0].env}{\"\\n\"}' 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e103": {
+        "value": "pod/geo-c47ff745-tdjxm                        0/1     Error     1 (21s ago)   32s   10.244.1.92   kind-worker",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get all -n test-hotel-reservation -o wide | head -80"
+          }
+        }
+      },
+      "e104": {
+        "value": "pod/geo-c47ff745-tdjxm                        0/1     CrashLoopBackOff   6 (3m21s ago)   10m   10.244.1.92   kind-worker",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get all -n test-hotel-reservation -o wide 2>&1 | head -80; echo \"=== EVENTS ===\"; kubectl get events -n test-hotel-reservation --sort-by=.lastTimestamp 2>&1 | tail -40",
+            "timeout": 60
+          }
+        }
+      },
+      "e105": {
+        "value": "\"addresses\":[{\"ip\":\"10.244.1.86\",\"nodeName\":\"kind-worker\",\"targetRef\":{\"kind\":\"Pod\",\"name\":\"mongodb-geo-5ff578bcb8-qxrp2\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongodb-geo svc ports ===\"; kubectl -n test-hotel-reservation get svc mongodb-geo -o jsonpath='{.spec.ports}'; echo; echo \"=== mongodb-geo endpoints ===\"; kubectl -n test-hotel-reservation get endpoints mongodb-geo -o jsonpath='{.subsets}'; echo; echo \"=== mongodb-rate endpoints ===\"; kubectl -n test-hotel-reservation get endpoints mongodb-rate -o jsonpath='{.subsets}'; echo; echo \"=== MONGO-RATE LOGS (authz) ===\"; kubectl -n test-hotel-reservation logs mongodb-rate-56cc8659c9-z2mfn --all-containers 2>&1 | grep -iE \"auth|unauthor|role|user|command\" | tail -30"
+          }
+        }
+      },
+      "e106": {
+        "value": "[{\"notReadyAddresses\":[{\"ip\":\"10.244.1.92\",\"nodeName\":\"kind-worker\",\"targetRef\":{\"kind\":\"Pod\",\"name\":\"geo-c47ff745-tdjxm\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "for p in geo-cfg-dump geo-cfg-dump2 geo-cfg-dump3; do echo \"=== $p ===\"; kubectl logs -n test-hotel-reservation $p --all-containers --tail=25 2>&1 | head -30; done; echo \"=== mongodb-geo svc port ===\"; kubectl get svc mongodb-geo -n test-hotel-reservation -o jsonpath='{.spec.ports}{\"\\n\"}' 2>&1; echo \"=== geo endpoints ===\"; kubectl get endpoints geo -n test-hotel-reservation -o jsonpath='{.subsets}{\"\\n\"}' 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e107": {
+        "value": "main.initializeDatabase({0xc0001481e0, 0xc00011ddd0})\n\t/go/src/github.com/harlow/go-micro-services/cmd/geo/db.go:26 +0x167",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== RATE current logs ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 -c hotel-reserv-rate --tail=40 2>&1; echo \"=== RATE previous logs ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 -c hotel-reserv-rate --previous --tail=40 2>&1; echo \"=== GEO current logs ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm -c hotel-reserv-geo --tail=40 2>&1; echo \"=== GEO previous logs ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm -c hotel-reserv-geo --previous --tail=40 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e108": {
+        "value": "\"msg\":\"Authentication succeeded\",\"attr\":{\"mechanism\":\"SCRAM-SHA-1\",\"speculative\":false,\"principalName\":\"admin\",\"authenticationDatabase\":\"admin\",\"remote\":\"10.244.1.69:58322\",\"extraInfo\":{}}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== ENDPOINTS geo/rate mongo ===\"; kubectl get endpoints mongodb-geo mongodb-rate -n test-hotel-reservation -o wide; echo \"=== mongodb-geo logs (auth/conn) ===\"; kubectl logs mongodb-geo-5ff578bcb8-qxrp2 -n test-hotel-reservation --tail=25 | grep -E 'ACCESS|error|Waiting|listening|port' | tail -15; echo \"=== geo svc ===\"; kubectl get svc geo mongodb-geo -n test-hotel-reservation -o jsonpath='{range .items[*]}{.metadata.name}{\": \"}{.spec.ports}{\"\\n\"}{end}'",
+            "timeout": 60
+          }
+        }
+      },
+      "e109": {
+        "value": "{\"terminated\":{\"containerID\":\"containerd://4f3ce789059361948cfce8e5f6ad9e8c6bd61e35aaeb0b20ee1ac702a29c40f0\",\"exitCode\":2,\"finishedAt\":\"2026-11-19T06:33:48Z\",\"reason\":\"Error\",\"startedAt\":\"2026-11-19T06:33:37Z\"}}",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO POD STATE ===\"; kubectl get pod -n test-hotel-reservation geo-c47ff745-tdjxm -o jsonpath='{.status.containerStatuses[0].lastState}{\"\\n\"}{.status.containerStatuses[0].restartCount}{\"\\n\"}' 2>&1; echo \"=== RATE POD STATE ===\"; kubectl get pod -n test-hotel-reservation rate-7bdc978679-c7jj6 -o jsonpath='{.status.containerStatuses[0].lastState}{\"\\n\"}' 2>&1; echo \"=== GEO SVC EP (empty=downstream) ===\"; kubectl get endpoints geo rate -n test-hotel-reservation 2>&1",
+            "timeout": 90
+          }
+        }
+      },
+      "e110": {
+        "value": "9s          Warning   BackOff                 pod/geo-c47ff745-tdjxm                        Back-off restarting failed container hotel-reserv-geo in pod geo-c47ff745-tdjxm_test-hotel-reservation(7c470e07-6cc2-4fe6-b6d4-67adb16cf0f9)",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl get events -n test-hotel-reservation --sort-by=.lastTimestamp 2>&1 | tail -60"
+          }
+        }
+      },
+      "e111": {
+        "value": "\u001b[90m2026-11-19T06:38:09Z\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mcmd/geo/main.go:36\u001b[0m\u001b[36m >\u001b[0m \u001b[1mRead database URL: mongodb-geo:27777\u001b[0m\n\u001b[90m2026-11-19T06:38:09Z\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mcmd/geo/main.go:37\u001b[0m\u001b[36m >\u001b[0m \u001b[1mInitializing DB connection...\u001b[0m\n\u001b[90m2026-11-19T06:38:20Z\u001b[0m \u001b[31mPNC\u001b[0m \u001b[1mcmd/geo/db.go:26\u001b[0m\u001b[36m >\u001b[0m \u001b[1mno reachable servers\u001b[0m",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "kubectl logs geo-c47ff745-tdjxm -n test-hotel-reservation -c hotel-reserv-geo --previous --tail=40; echo \"=== CURRENT ===\"; kubectl logs geo-c47ff745-tdjxm -n test-hotel-reservation -c hotel-reserv-geo --tail=40",
+            "timeout": 30
+          }
+        }
+      },
+      "e112": {
+        "value": "rate               2m42s",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO POD STATE ===\"; kubectl get pod -n test-hotel-reservation geo-c47ff745-tdjxm -o jsonpath='{.status.containerStatuses[0].lastState}{\"\\n\"}{.status.containerStatuses[0].restartCount}{\"\\n\"}' 2>&1; echo \"=== RATE POD STATE ===\"; kubectl get pod -n test-hotel-reservation rate-7bdc978679-c7jj6 -o jsonpath='{.status.containerStatuses[0].lastState}{\"\\n\"}' 2>&1; echo \"=== GEO SVC EP (empty=downstream) ===\"; kubectl get endpoints geo rate -n test-hotel-reservation 2>&1",
+            "timeout": 90
+          }
+        }
+      },
+      "e113": {
+        "value": "user-mongo authz fails: 0",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo -n \"rate-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"profile-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"user-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-user-969c6c449-2g8t4 2>/dev/null | grep -c \"Checking authorization failed\"; echo \"=== geo-mongo conns from geo pod 10.244.1.92 ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep \"Connection accepted\" | grep -c \"10.244.1.92\"; echo \"=== geo-mongo auth failures ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep -c \"Authentication failed\"; echo \"=== rate-mongo auth succeeded from 10.244.1.94 ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep \"Authentication succeeded\" | grep -c \"10.244.1.94\"",
+            "timeout": 90
+          }
+        }
+      },
+      "e114": {
+        "value": "New session successfull...",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO LOGS (current) ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --tail=50 2>&1; echo \"=== GEO LOGS (previous) ===\"; kubectl logs -n test-hotel-reservation geo-c47ff745-tdjxm --previous --tail=50 2>&1; echo \"=== RATE LOGS (current) ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --tail=50 2>&1; echo \"=== RATE LOGS (previous) ===\"; kubectl logs -n test-hotel-reservation rate-7bdc978679-c7jj6 --previous --tail=50 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e115": {
+        "value": "profile-mongo authz fails: 0",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo -n \"rate-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"profile-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"user-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-user-969c6c449-2g8t4 2>/dev/null | grep -c \"Checking authorization failed\"; echo \"=== geo-mongo conns from geo pod 10.244.1.92 ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep \"Connection accepted\" | grep -c \"10.244.1.92\"; echo \"=== geo-mongo auth failures ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep -c \"Authentication failed\"; echo \"=== rate-mongo auth succeeded from 10.244.1.94 ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep \"Authentication succeeded\" | grep -c \"10.244.1.94\"",
+            "timeout": 90
+          }
+        }
+      },
+      "e116": {
+        "value": "Reason:       CrashLoopBackOff",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== events geo/rate/mongo-rate ===\"; kubectl -n test-hotel-reservation get events --sort-by=.lastTimestamp 2>&1 | grep -iE \"geo|rate\" | tail -25; echo \"=== rate pod describe (last state) ===\"; kubectl -n test-hotel-reservation describe pod rate-7bdc978679-c7jj6 2>&1 | sed -n '1,60p'"
+          }
+        }
+      },
+      "e117": {
+        "value": "        image: yinfangchen/hotelreservation:latest",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== RATE DEPLOY YAML ===\"; kubectl get deploy rate -n test-hotel-reservation -o yaml | sed -n '1,200p'; echo \"=== MONGODB-RATE LOGS ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --all-containers 2>&1 | tail -30",
+            "timeout": 60
+          }
+        }
+      },
+      "e118": {
+        "value": "=== rate-mongo auth succeeded from 10.244.1.94 ===\n7",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo -n \"rate-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"profile-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-profile-758cb77f9f-wbhgg 2>/dev/null | grep -c \"Checking authorization failed\"; echo -n \"user-mongo authz fails: \"; kubectl logs -n test-hotel-reservation mongodb-user-969c6c449-2g8t4 2>/dev/null | grep -c \"Checking authorization failed\"; echo \"=== geo-mongo conns from geo pod 10.244.1.92 ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep \"Connection accepted\" | grep -c \"10.244.1.92\"; echo \"=== geo-mongo auth failures ===\"; kubectl logs -n test-hotel-reservation mongodb-geo-5ff578bcb8-qxrp2 2>/dev/null | grep -c \"Authentication failed\"; echo \"=== rate-mongo auth succeeded from 10.244.1.94 ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn 2>/dev/null | grep \"Authentication succeeded\" | grep -c \"10.244.1.94\"",
+            "timeout": 90
+          }
+        }
+      },
+      "e119": {
+        "value": "    State:          Waiting\n      Reason:       CrashLoopBackOff",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== rate pod describe (last state) ===\"; kubectl describe pod -n test-hotel-reservation rate-7bdc978679-c7jj6 | sed -n '/State/,/Events/p' | head -30; echo \"=== geo svc endpoints ===\"; kubectl get endpoints geo rate -n test-hotel-reservation -o wide; echo \"=== frontend logs (downstream errors) ===\"; kubectl logs -n test-hotel-reservation frontend-7fc7ddc9db-tw5zz 2>&1 | tail -15; echo \"=== search logs ===\"; kubectl logs -n test-hotel-reservation search-5c64c8f5bc-dqr8d 2>&1 | tail -10",
+            "timeout": 90
+          }
+        }
+      },
+      "e120": {
+        "value": "\"Checking authorization failed\",\"attr\":{\"error\":{\"code\":13,\"codeName\":\"Unauthorized\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== RATE DEPLOY YAML ===\"; kubectl get deploy rate -n test-hotel-reservation -o yaml | sed -n '1,200p'; echo \"=== MONGODB-RATE LOGS ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --all-containers 2>&1 | tail -30",
+            "timeout": 60
+          }
+        }
+      },
+      "e121": {
+        "value": "rate-7bdc978679                     1         yinfangchen/hotelreservation:latest   2026-11-19T06:31:22Z",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== GEO RS HISTORY ===\"; kubectl get rs -n test-hotel-reservation -o custom-columns=NAME:.metadata.name,DESIRED:.spec.replicas,IMAGE:.spec.template.spec.containers[0].image,CREATION:.metadata.creationTimestamp 2>&1 | grep -E \"geo|rate|NAME\"; echo \"=== GEO RS 84fbc958c7 image ===\"; kubectl get rs geo-84fbc958c7 -n test-hotel-reservation -o jsonpath='{.spec.template.spec.containers[0].image}{\"\\n\"}' 2>&1; echo \"=== GEO deploy annotations ===\"; kubectl get deploy geo -n test-hotel-reservation -o jsonpath='{.metadata.annotations}{\"\\n\"}{.spec.template.spec.containers[0].env}{\"\\n\"}' 2>&1; echo \"=== MONGO-GEO SVC ===\"; kubectl get svc mongodb-geo -n test-hotel-reservation -o jsonpath='{.spec.ports}{\"\\n\"}' 2>&1; echo \"=== RATE env in pod ===\"; kubectl get pod rate-7bdc978679-c7jj6 -n test-hotel-reservation -o jsonpath='{.spec.containers[0].env}{\"\\n\"}' 2>&1",
+            "timeout": 60
+          }
+        }
+      },
+      "e122": {
+        "value": "[{\"ip\":\"10.244.1.84\",\"nodeName\":\"kind-worker\",\"targetRef\":{\"kind\":\"Pod\",\"name\":\"mongodb-rate-56cc8659c9-z2mfn\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== mongodb-geo svc ports ===\"; kubectl -n test-hotel-reservation get svc mongodb-geo -o jsonpath='{.spec.ports}'; echo; echo \"=== mongodb-geo endpoints ===\"; kubectl -n test-hotel-reservation get endpoints mongodb-geo -o jsonpath='{.subsets}'; echo; echo \"=== mongodb-rate endpoints ===\"; kubectl -n test-hotel-reservation get endpoints mongodb-rate -o jsonpath='{.subsets}'; echo; echo \"=== MONGO-RATE LOGS (authz) ===\"; kubectl -n test-hotel-reservation logs mongodb-rate-56cc8659c9-z2mfn --all-containers 2>&1 | grep -iE \"auth|unauthor|role|user|command\" | tail -30"
+          }
+        }
+      },
+      "e123": {
+        "value": "\"command\":[\"rate\"],\"env\":[{\"name\":\"JAEGER_SAMPLE_RATIO\",\"value\":\"1\"}],\"image\":\"yinfangchen/hotelreservation:latest\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== MONGO-PROFILE INIT baseline ===\"; kubectl -n test-hotel-reservation logs mongodb-profile-758cb77f9f-wbhgg --all-containers 2>&1 | head -60; echo \"=== rate deploy full env/cmd ===\"; kubectl -n test-hotel-reservation get deploy rate -o jsonpath='{.spec.template.spec}'; echo; echo \"=== geo deploy full spec ===\"; kubectl -n test-hotel-reservation get deploy geo -o jsonpath='{.spec.template.spec.containers}'"
+          }
+        }
+      },
+      "e124": {
+        "value": "\"Authentication succeeded\",\"attr\":{\"mechanism\":\"SCRAM-SHA-1\",\"speculative\":false,\"principalName\":\"admin\",\"authenticationDatabase\":\"admin\",\"remote\":\"10.244.1.94:38326\"",
+        "source": {
+          "tool": "exec_shell",
+          "parameters": {
+            "command": "echo \"=== RATE DEPLOY YAML ===\"; kubectl get deploy rate -n test-hotel-reservation -o yaml | sed -n '1,200p'; echo \"=== MONGODB-RATE LOGS ===\"; kubectl logs -n test-hotel-reservation mongodb-rate-56cc8659c9-z2mfn --all-containers 2>&1 | tail -30",
+            "timeout": 60
+          }
+        }
+      }
+    },
+    "ground_truth": {
+      "root_causes": [
+        {
+          "fault_id": "misconfig_geo",
+          "case_id": "misconfig_app_geo",
+          "problem_id": "misconfig_app_hotel_res-analysis-1",
+          "namespace": "test-hotel-reservation",
+          "component": {
+            "kind": "Deployment",
+            "name": "geo",
+            "namespace": "test-hotel-reservation"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        {
+          "fault_id": "revoke_rate",
+          "case_id": "revoke_auth_mongodb_rate",
+          "problem_id": "revoke_auth_mongodb-analysis-2",
+          "namespace": "test-hotel-reservation",
+          "component": {
+            "kind": "Deployment",
+            "name": "mongodb-rate",
+            "namespace": "test-hotel-reservation"
+          },
+          "system_level": "Application",
+          "fault_type": "Authentication Issue"
+        }
+      ]
+    }
+  }
+]

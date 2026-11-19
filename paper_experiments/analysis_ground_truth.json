@@ -18,21 +18,24 @@
     "fault_type": "Misconfiguration",
     "namespace": "test-social-network",
     "application": "Social Network",
-    "faulty_service": "user-service"
+    "faulty_service": "user-service",
+    "faulty_kind": "Service"
   },
   "k8s_target_port-misconfig-analysis-2": {
     "system_level": "Virtualization",
     "fault_type": "Misconfiguration",
     "namespace": "test-social-network",
     "application": "Social Network",
-    "faulty_service": "text-service"
+    "faulty_service": "text-service",
+    "faulty_kind": "Service"
   },
   "k8s_target_port-misconfig-analysis-3": {
     "system_level": "Virtualization",
     "fault_type": "Misconfiguration",
     "namespace": "test-social-network",
     "application": "Social Network",
-    "faulty_service": "post-storage-service"
+    "faulty_service": "post-storage-service",
+    "faulty_kind": "Service"
   },
   "misconfig_app_hotel_res-analysis-1": {
     "system_level": "Application",

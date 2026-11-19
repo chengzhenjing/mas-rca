@@ -143,7 +143,7 @@ cases:
     ground_truth:
       namespace: test-social-network
       application: Social Network
-      component: {kind: Deployment, name: user-service}
+      component: {kind: Service, name: user-service}
       system_level: Virtualization
       fault_type: Misconfiguration
     matrix_overrides:
@@ -155,7 +155,7 @@ cases:
     ground_truth:
       namespace: test-social-network
       application: Social Network
-      component: {kind: Deployment, name: text-service}
+      component: {kind: Service, name: text-service}
       system_level: Virtualization
       fault_type: Misconfiguration
     matrix_overrides: {}
@@ -166,7 +166,7 @@ cases:
     ground_truth:
       namespace: test-social-network
       application: Social Network
-      component: {kind: Deployment, name: post-storage-service}
+      component: {kind: Service, name: post-storage-service}
       system_level: Virtualization
       fault_type: Misconfiguration
     matrix_overrides: {}

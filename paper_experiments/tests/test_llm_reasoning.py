@@ -37,3 +37,19 @@ def test_reasoning_effort_is_explicit_and_optional():
     asyncio.run(run())
     assert completions.requests[0]["reasoning_effort"] == "low"
     assert "reasoning_effort" not in completions.requests[1]
+
+
+def test_per_call_reasoning_effort_overrides_without_changing_global_default():
+    completions = FakeCompletions()
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    llm = TrackedLLM("qwen", "qwen3.8-flash", client, reasoning_effort="high")
+
+    async def run():
+        await llm.complete(
+            "workspace_assessment", [{"role": "user", "content": "score"}], reasoning_effort="low",
+        )
+        await llm.complete("root_cause_adjudication", [{"role": "user", "content": "decide"}])
+
+    asyncio.run(run())
+    assert completions.requests[0]["reasoning_effort"] == "low"
+    assert completions.requests[1]["reasoning_effort"] == "high"

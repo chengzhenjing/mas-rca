@@ -820,13 +820,71 @@ def _apply_scores(
     workspace[f"{field}_constraints"] = constraints
 
 
+ASSESSMENT_CACHE_VERSION = 1
+
+
+def _assessment_fingerprint(workspace: dict, candidate: dict) -> str:
+    """Hash only evidence semantics and open gaps, ignoring expert order and prior scores."""
+    registry = {item["id"]: item for item in workspace.get("evidence", [])}
+    evidence = []
+    for ref in candidate["evidence"]:
+        record = registry[ref["id"]]
+        evidence.append({
+            "id": ref["id"], "relation": ref["relation"], "observation": record["observation"],
+            "tool": record.get("source", {}).get("tool"),
+        })
+    evidence.sort(key=lambda item: (item["id"], item["relation"]))
+    gap_fields = ("missing_observation", "tool", "args", "decision_impact")
+    gaps = [{key: gap[key] for key in gap_fields} for gap in candidate["gaps"]]
+    gaps.sort(key=lambda item: json.dumps(item, ensure_ascii=False, sort_keys=True))
+    payload = {
+        "version": ASSESSMENT_CACHE_VERSION,
+        "component": candidate["component"],
+        "system_level": candidate["system_level"],
+        "fault_type": candidate["fault_type"],
+        "evidence": evidence,
+        "gaps": gaps,
+    }
+    serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
 async def assess_workspace(workspace: dict, llm: TrackedLLM, *, tau: float = 1.0) -> None:
     if not workspace["candidates"]:
         raise ValueError("No valid expert candidates")
+    cache = workspace.setdefault("assessment_cache", {})
+    fingerprints = {
+        candidate["id"]: _assessment_fingerprint(workspace, candidate)
+        for candidate in workspace["candidates"]
+    }
+    changed, reused = [], []
+    for candidate in workspace["candidates"]:
+        entry = cache.get(candidate["id"])
+        if entry and entry.get("fingerprint") == fingerprints[candidate["id"]]:
+            candidate["confidence"] = probability(entry["confidence"])
+            candidate["assessment"] = {"reason": entry["reason"]}
+            reused.append(candidate["id"])
+        else:
+            changed.append(candidate)
+    workspace["assessment_reuse"] = {
+        "version": ASSESSMENT_CACHE_VERSION,
+        "assessed_candidate_ids": [candidate["id"] for candidate in changed],
+        "reused_candidate_ids": reused,
+        "llm_called": bool(changed),
+    }
+    if not changed:
+        workspace["assessment_constraints"] = []
+        return
+
+    changed_ids = {candidate["id"] for candidate in changed}
     payload = _workspace_prompt(workspace)
+    payload["candidates"] = [
+        candidate for candidate in payload["candidates"] if candidate["id"] in changed_ids
+    ]
     data = await llm.json("workspace_assessment", [
         {"role": "system", "content": (
-            "你是共享证据工作区评估器。仅根据当前事故的实际观测评估所有候选，不按投票数计分，不新增候选。"
+            "你是共享证据工作区评估器。仅根据当前事故的实际观测评估输入中发生变化的候选，不按投票数计分，不新增候选。"
+            "未出现在输入中的候选沿用上一轮评分，不得输出其id。"
             "evidence是全局去重目录，候选通过证据id引用；目录观测可能按预算精简，不得索要已裁剪原文。"
             "分别考虑SUPPORTS和REFUTES；未观察到证据不构成反证。故障类型遵循以下定义："
             f"{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}"
@@ -834,8 +892,16 @@ async def assess_workspace(workspace: dict, llm: TrackedLLM, *, tau: float = 1.0
             '{"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
         )},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-    ], max_tokens=4096, temperature=0.0)
-    _apply_scores(workspace, data.get("scores"), "assessment", tau=tau)
+    ], max_tokens=4096, temperature=0.0, reasoning_effort="low")
+    pending = {"candidates": changed}
+    _apply_scores(pending, data.get("scores"), "assessment", tau=tau)
+    workspace["assessment_constraints"] = pending["assessment_constraints"]
+    for candidate in changed:
+        cache[candidate["id"]] = {
+            "fingerprint": fingerprints[candidate["id"]],
+            "confidence": candidate["confidence"],
+            "reason": candidate["assessment"]["reason"],
+        }
 
 
 def observations(workspace: dict) -> dict:
@@ -1097,13 +1163,14 @@ async def diagnose(
     *, context: dict | None = None, services: dict | None = None,
     root_cause_count: int = 1,
 ) -> dict:
-    """单故障保持冻结 top-1；仅显式双故障场景返回两个不同组件的根因。"""
+    """单故障保持 top-1；双故障真值场景不向 Agent 透露根因数量。"""
     if root_cause_count not in {1, 2}:
         raise ValueError("root_cause_count 当前只支持 1 或 2")
     if root_cause_count == 2:
         task += (
-            "\n\n本场景已知恰好包含两个并行独立故障。请分别取证，最终保留两个指向不同组件的根因；"
-            "内部可以保留多个候选，但不得把两个故障合并成一个，也不得用下游症状替代直接根因。"
+            "\n\n本场景可能存在一个或多个相互独立的故障，具体数量未知。请根据实际证据决定最终根因数量；"
+            "可以只报告一个，也可以报告多个指向不同组件的根因。不得为凑数量输出证据不足的候选，"
+            "不得把独立故障合并成一个，也不得用下游症状替代直接根因。"
         )
     memory = memory if config.use_memory else None
     context = context or {"namespace": namespace, "symptom": task}
@@ -1176,9 +1243,13 @@ async def diagnose(
                     "error": f"{type(exc).__name__}: {exc}",
                 }
         else:
-            adjudication = {"method": "workspace_top2", "reason": "adjudication_disabled"}
+            adjudication = {
+                "method": "workspace_confidence_threshold",
+                "reason": "adjudication_disabled", "min_confidence": config.tau,
+                "root_count_known_to_agent": False,
+            }
         if root_causes is None:
-            root_causes = workspace_root_causes(final)
+            root_causes = workspace_root_causes(final, min_confidence=config.tau)
         prediction = root_causes[0]  # 仅用于兼容既有轨迹字段，正式输出使用 root_causes。
     elif config.adjudication:
         try:
