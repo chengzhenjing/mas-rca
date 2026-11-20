@@ -42,6 +42,7 @@ class ExperimentConfig:
     share_evidence: bool = True
     adjudication: bool = True
     stop_rule: str = "delta"
+    force_rounds: bool = False
     tau: float = 0.8
     epsilon: float = 0.175
     tool_output_chars: int = 12000
@@ -67,14 +68,14 @@ ABLATIONS = {
 
 def config_for(
     ablation: str = "full", *, max_rounds: int = 3, max_steps: int = 6,
-    max_team_size: int = 3, tool_optimization: bool = True,
+    max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
     config = replace(
         ExperimentConfig(
             max_rounds=max_rounds, max_steps=max_steps, max_team_size=max_team_size,
-            tool_optimization=tool_optimization,
+            tool_optimization=tool_optimization, force_rounds=force_rounds,
         ),
         **ABLATIONS[ablation],
     )
@@ -168,7 +169,9 @@ class TrackedLLM:
         self.calls: list[dict] = []
 
     @classmethod
-    def from_env(cls, provider: str, reasoning_effort: str | None = None) -> "TrackedLLM":
+    def from_env(
+        cls, provider: str, reasoning_effort: str | None = None, model: str | None = None,
+    ) -> "TrackedLLM":
         settings = dotenv_values(ROOT / ".env")
         prefix = provider.upper()
         missing = [f"{prefix}_{key}" for key in ("API_KEY", "BASE_URL", "MODEL") if not settings.get(f"{prefix}_{key}")]
@@ -181,7 +184,7 @@ class TrackedLLM:
         )
         return cls(
             provider,
-            settings[f"{prefix}_MODEL"],
+            model or settings[f"{prefix}_MODEL"],
             client,
             reasoning_effort=reasoning_effort,
         )

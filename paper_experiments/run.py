@@ -26,6 +26,7 @@ async def main() -> None:
     target.add_argument("--problem", help="One AIOpsLab analysis problem ID")
     target.add_argument("--problems", help="Comma-separated IDs, or 'all'")
     parser.add_argument("--provider", choices=["qwen", "deepseek"], default="qwen")
+    parser.add_argument("--model", help="Override the provider model from .env for this run")
     parser.add_argument(
         "--reasoning-effort",
         choices=["low", "medium", "high", "xhigh"],
@@ -34,6 +35,10 @@ async def main() -> None:
     parser.add_argument("--ablation", choices=list(ABLATIONS), default="full")
     parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"], default="system_layer")
     parser.add_argument("--max-rounds", type=int, default=3)
+    parser.add_argument(
+        "--force-rounds", action="store_true",
+        help="Run every round even when threshold or low-gain stopping would trigger",
+    )
     parser.add_argument(
         "--max-team-size", type=int, default=3,
         help="Maximum experts per round for our dynamic team (default: 3)",
@@ -90,15 +95,16 @@ async def main() -> None:
         config = config_for(
             args.ablation, max_rounds=args.max_rounds, max_steps=max_steps,
             max_team_size=args.max_team_size, tool_optimization=args.tool_optimization,
+            force_rounds=args.force_rounds,
         )
     elif args.method == "vanilla_mas":
         config = ExperimentConfig(
             max_rounds=args.max_rounds, max_steps=max_steps, dynamic_team=False, max_team_size=3,
             use_memory=False, calibration=False, share_evidence=False, adjudication=False,
-            tool_optimization=args.tool_optimization,
+            tool_optimization=args.tool_optimization, force_rounds=args.force_rounds,
         )
     root, summary = await run_batch(
-        args.method, ids, provider=args.provider, ablation=args.ablation, config=config,
+        args.method, ids, provider=args.provider, model=args.model, ablation=args.ablation, config=config,
         repeats=args.repeats, max_steps=max_steps, classification=args.classification,
         memory_snapshot=args.memory_snapshot, external_results=args.external_results,
         output_root=args.output_root, episode=episode, reasoning_effort=args.reasoning_effort,

@@ -1484,7 +1484,8 @@ async def stop_or_adjust(
     top = ranked(workspace)[0]
     same_top = previous_top is not None and candidate_key(top) == candidate_key(previous_top)
     confidence = top["confidence"]
-    if config.stop_rule == "threshold" and confidence >= config.tau:
+    if (config.stop_rule == "threshold" and confidence >= config.tau
+            and not config.force_rounds):
         return {"action": "stop", "reason": f"confidence {confidence:.3f} >= tau {config.tau}"}, team, None
     if round_num >= config.max_rounds:
         return {"action": "stop", "forced": True, "reason": "round budget exhausted"}, team, None
@@ -1525,9 +1526,11 @@ async def stop_or_adjust(
         "actual_gain": actual, "same_top1": same_top, "low_gain_streak": streak,
         "reason": estimate.get("reason", ""),
     }
-    if streak >= 2:
+    if streak >= 2 and not config.force_rounds:
         decision.update(action="stop", reason="same top-1 with two consecutive low-gain rounds")
         return decision, team, None
+    if config.force_rounds:
+        decision["early_stop_suppressed"] = True
 
     by_id = {role.id: role for role in roles}
     add = estimate.get("add_roles") or []
@@ -1695,12 +1698,14 @@ async def diagnose(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
     config: ExperimentConfig, memory: MemoryStore | None = None,
     *, context: dict | None = None, services: dict | None = None,
-    root_cause_count: int = 1,
+    root_cause_count: int = 1, round_callback=None,
 ) -> dict:
     """单故障保持 top-1；双故障真值场景不向 Agent 透露根因数量。"""
     if root_cause_count not in {1, 2}:
         raise ValueError("root_cause_count 当前只支持 1 或 2")
     if root_cause_count == 2:
+        from .multi_root import workspace_root_causes
+
         task += (
             "\n\n本场景可能存在一个或多个相互独立的故障，具体数量未知。请根据实际证据决定最终根因数量；"
             "可以只报告一个，也可以报告多个指向不同组件的根因。不得为凑数量输出证据不足的候选，"
@@ -1771,6 +1776,11 @@ async def diagnose(
         )
         rounds.append({
             "round": round_num, "team": [role.id for role in team], "errors": errors,
+            "answer": copy.deepcopy(ranked(workspace)[0]),
+            "root_cause_answers": (
+                workspace_root_causes(workspace, min_confidence=config.tau)
+                if root_cause_count == 2 else []
+            ),
             "discarded_candidates": {
                 role: output["discarded_candidates"] for role, output in outputs.items()
                 if output["discarded_candidates"]
@@ -1787,6 +1797,8 @@ async def diagnose(
             "workspace": workspace, "decision": decision,
             "history_ids": [item["id"] for item in history],
         })
+        if round_callback:
+            round_callback(copy.deepcopy(rounds[-1]))
         previous_top = ranked(workspace)[0]
         low_gain_streak = decision.get("low_gain_streak", 0)
         if decision["action"] == "stop":
@@ -1922,7 +1934,7 @@ async def select_vanilla_team(
 
 async def diagnose_vanilla(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
-    config: ExperimentConfig,
+    config: ExperimentConfig, *, round_callback=None,
 ) -> dict:
     """Vanilla MAS: one LLM-selected three-expert team, fixed rounds and per-round voting."""
     if len(roles) < VANILLA_TEAM_SIZE:
@@ -1942,6 +1954,7 @@ async def diagnose_vanilla(
         final = round_num == config.max_rounds
         rounds.append({
             "round": round_num, "team": [role.id for role in team], "errors": errors,
+            "answer": copy.deepcopy(ranked(workspace)[0]), "root_cause_answers": [],
             "discarded_candidates": {
                 role: output["discarded_candidates"] for role, output in outputs.items()
                 if output["discarded_candidates"]
@@ -1961,6 +1974,8 @@ async def diagnose_vanilla(
             },
             "history_ids": [],
         })
+        if round_callback:
+            round_callback(copy.deepcopy(rounds[-1]))
     final = rounds[-1]["workspace"]
     return {
         "prediction": ranked(final)[0], "workspace": final, "rounds": rounds,

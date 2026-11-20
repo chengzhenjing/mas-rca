@@ -124,6 +124,23 @@ async def run_ours_problem(
 ) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     call_offset = len(llm.calls)
+    round_answers_path = folder / "round_answers.json"
+    round_answers = {
+        "provider": llm.provider, "model": llm.model, "problem_id": problem_id,
+        "episode_id": episode.row["episode_id"] if episode else None,
+        "repeat": repeat, "force_rounds": config.force_rounds,
+        "complete": False, "error": None, "rounds": [],
+    }
+
+    def save_round(round_record):
+        round_answers["rounds"].append({
+            key: round_record.get(key) for key in (
+                "round", "team", "answer", "root_cause_answers", "decision", "history_ids",
+            )
+        })
+        dump(round_answers_path, round_answers)
+
+    dump(round_answers_path, round_answers)
     orch = Orchestrator(results_dir=folder)
     orch.register_agent(None, name=f"paper-{method}")
     try:
@@ -141,7 +158,10 @@ async def run_ours_problem(
         orch.session.start()
         root_cause_count = getattr(episode, "root_cause_count", 1)
         if method == "vanilla_mas":
-            outcome = await diagnose_vanilla(task, problem.namespace, orch.action_backend, roles, llm, config)
+            outcome = await diagnose_vanilla(
+                task, problem.namespace, orch.action_backend, roles, llm, config,
+                round_callback=save_round,
+            )
         else:
             app_name = getattr(problem.app, "name", problem.namespace)
             context = {
@@ -153,6 +173,7 @@ async def run_ours_problem(
             outcome = await diagnose(
                 task, problem.namespace, orch.action_backend, roles, llm, config, memory,
                 context=context, services=services, root_cause_count=root_cause_count,
+                round_callback=save_round,
             )
         if root_cause_count == 2:
             from .multi_root import evaluate_root_causes, workspace_root_causes
@@ -232,6 +253,8 @@ async def run_ours_problem(
         orch.session.to_json()
         dump(folder / "result.json", result)
         trace = {
+            "provider": llm.provider, "model": llm.model, "force_rounds": config.force_rounds,
+            "round_count": len(outcome["rounds"]),
             "team_selection": outcome["team_selection"], "rounds": outcome["rounds"],
             "adjudication": outcome.get("adjudication"),
             "llm_calls": llm.calls[call_offset:],
@@ -239,9 +262,18 @@ async def run_ours_problem(
         if root_cause_count == 2:
             trace["root_causes"] = outcome["root_causes"]
         dump(folder / "trace.json", trace)
+        round_answers.update(complete=True, error=None)
+        dump(round_answers_path, round_answers)
         return result
     except Exception as exc:
-        dump(folder / "trace.json", {"error": f"{type(exc).__name__}: {exc}", "llm_calls": llm.calls[call_offset:]})
+        error = f"{type(exc).__name__}: {exc}"
+        round_answers.update(complete=False, error=error)
+        dump(round_answers_path, round_answers)
+        dump(folder / "trace.json", {
+            "provider": llm.provider, "model": llm.model, "force_rounds": config.force_rounds,
+            "round_count": len(round_answers["rounds"]), "error": error,
+            "llm_calls": llm.calls[call_offset:],
+        })
         raise
     finally:
         if episode is None:
@@ -345,8 +377,8 @@ def write_summary(root: Path, rows: list[dict], metadata: dict) -> dict:
 
 
 async def run_batch(
-    method: str, problem_ids: list[str], *, provider: str = "qwen", ablation: str = "full",
-    config: ExperimentConfig | None = None, repeats: int = 1, max_steps: int = 20,
+    method: str, problem_ids: list[str], *, provider: str = "qwen", model: str | None = None,
+    ablation: str = "full", config: ExperimentConfig | None = None, repeats: int = 1, max_steps: int = 20,
     classification: str = "system_layer", memory_snapshot: str | Path | None = None,
     external_results: str | Path | None = None, output_root: str | Path | None = None, episode=None,
     reasoning_effort: str | None = None,
@@ -372,7 +404,7 @@ async def run_batch(
     llm = (
         None
         if method in {"stratus", "aoi"}
-        else TrackedLLM.from_env(provider, reasoning_effort=reasoning_effort)
+        else TrackedLLM.from_env(provider, reasoning_effort=reasoning_effort, model=model)
     )
     retriever = None
     if method == "ours" and config.use_memory:
