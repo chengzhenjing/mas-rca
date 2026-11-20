@@ -67,6 +67,46 @@ def test_forced_diagnosis_saves_three_immutable_round_answers_and_callbacks():
     assert saved[0]["answer"]["confidence"] == 0.95
 
 
+def test_stop_adjust_failure_still_saves_the_completed_round_answer():
+    class TimeoutLLM:
+        async def json(self, stage, messages, **kwargs):
+            if stage == "team_selection":
+                return {"roles": ["k8s"]}
+            if stage == "workspace_assessment":
+                return {"scores": [{"candidate_id": "c1", "confidence": 0.95, "reason": "observed"}]}
+            if stage == "stop_adjust":
+                raise TimeoutError("synthetic decision timeout")
+            raise AssertionError(stage)
+
+        async def complete(self, stage, messages, **kwargs):
+            item = candidate()
+            item["gaps"] = [{
+                "missing_observation": "deployment configuration", "tool": "exec_shell",
+                "args": ["kubectl get deploy user-service"], "decision_impact": "confirm root cause",
+            }]
+            return SimpleNamespace(content=json.dumps({"candidates": [item]}), tool_calls=None)
+
+    saved = []
+    with pytest.raises(TimeoutError, match="synthetic decision timeout"):
+        asyncio.run(diagnose(
+            "diagnose", NAMESPACE,
+            SimpleNamespace(
+                tools=[{"type": "function", "function": {"name": "exec_shell"}}],
+                parameters_from_args=lambda tool, args: {"command": args[0]},
+            ),
+            [ROLE], TimeoutLLM(),
+            ExperimentConfig(
+                max_rounds=3, max_steps=2, use_memory=False, calibration=False,
+                adjudication=False, force_rounds=True,
+            ),
+            round_callback=saved.append,
+        ))
+    assert len(saved) == 1
+    assert saved[0]["answer"]["confidence"] == 0.95
+    assert saved[0]["decision"]["action"] == "error"
+    assert "synthetic decision timeout" in saved[0]["decision"]["error"]
+
+
 def test_failed_run_preserves_partial_round_answers(monkeypatch, tmp_path):
     class FakeOrchestrator:
         def __init__(self, results_dir):

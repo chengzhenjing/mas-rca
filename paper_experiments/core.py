@@ -1771,10 +1771,7 @@ async def diagnose(
                 "method": "disabled",
                 "reason": "no_history" if config.calibration else "calibration_disabled",
             }
-        decision, next_team, next_gap = await stop_or_adjust(
-            workspace, team, roles, round_num, llm, config, previous_top, low_gain_streak,
-        )
-        rounds.append({
+        round_record = {
             "round": round_num, "team": [role.id for role in team], "errors": errors,
             "answer": copy.deepcopy(ranked(workspace)[0]),
             "root_cause_answers": (
@@ -1794,9 +1791,24 @@ async def diagnose(
             },
             "tool_calls": tool_calls, "tool_stats": tool_stats,
             "category_scores": category_scorecards(outputs),
-            "workspace": workspace, "decision": decision,
+            "workspace": workspace, "decision": None,
             "history_ids": [item["id"] for item in history],
-        })
+        }
+        try:
+            decision, next_team, next_gap = await stop_or_adjust(
+                workspace, team, roles, round_num, llm, config, previous_top, low_gain_streak,
+            )
+        except Exception as exc:
+            round_record["decision"] = {
+                "action": "error", "reason": "Stop/Adjust failed",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+            rounds.append(round_record)
+            if round_callback:
+                round_callback(copy.deepcopy(rounds[-1]))
+            raise
+        round_record["decision"] = decision
+        rounds.append(round_record)
         if round_callback:
             round_callback(copy.deepcopy(rounds[-1]))
         previous_top = ranked(workspace)[0]
