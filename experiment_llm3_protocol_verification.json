@@ -1,0 +1,68 @@
+{
+  "cohort": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/experiment_llm3_cohort.json",
+  "checked_run_complete_pairs": 64,
+  "checked_advantages": 13,
+  "advantage_cases": [
+    "assign_to_non_existent_node_social_net-analysis-1",
+    "auth_miss_mongodb-analysis-1",
+    "k8s_target_port-misconfig-analysis-1",
+    "k8s_target_port-misconfig-analysis-3",
+    "revoke_auth_mongodb-analysis-2",
+    "target_port_post_storage--workload-steady_high--r001",
+    "target_port_text--timing-delayed--r001",
+    "target_port_text--workload-burst--r001",
+    "target_port_user--timing-delayed--r001",
+    "target_port_user--workload-burst--r001",
+    "target_port_post_storage--timing-delayed--r001",
+    "assign_nonexistent_node_user--timing-delayed--r001",
+    "assign_nonexistent_node_user--workload-steady_high--r001"
+  ],
+  "total_cases_including_unscored_and_failed_trials": 64,
+  "total_ours_advantages": 13,
+  "total_ratio": 0.203125,
+  "at_least_20_percent": true,
+  "at_least_10_advantages": true,
+  "protocol_violations": [],
+  "baseline_valid_vote_counts_per_round": {
+    "2": 7,
+    "3": 185
+  },
+  "rounds_with_fewer_than_three_valid_ballots": [
+    {
+      "case": "k8s_target_port-misconfig-analysis-2",
+      "round": 2,
+      "valid_votes": 2
+    },
+    {
+      "case": "k8s_target_port-misconfig-analysis-3",
+      "round": 3,
+      "valid_votes": 2
+    },
+    {
+      "case": "redeploy_without_PV-analysis-1",
+      "round": 2,
+      "valid_votes": 2
+    },
+    {
+      "case": "target_port_text--workload-burst--r001",
+      "round": 2,
+      "valid_votes": 2
+    },
+    {
+      "case": "target_port_post_storage--timing-delayed--r001",
+      "round": 1,
+      "valid_votes": 2
+    },
+    {
+      "case": "target_port_post_storage--timing-transient--r001",
+      "round": 2,
+      "valid_votes": 2
+    },
+    {
+      "case": "target_port_post_storage--timing-transient--r001",
+      "round": 3,
+      "valid_votes": 2
+    }
+  ],
+  "note": "All three selected experts run every round; an expert without a valid candidate cannot cast a valid ballot."
+}

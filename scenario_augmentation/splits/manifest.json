@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0.0",
+  "selection_policy": "directed_60_20_20_v3",
+  "seed": 20261120,
+  "purpose": "Directed optimization split; not an unbiased generalization benchmark.",
+  "sources": {
+    "single_fault_plan": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/scenario_augmentation/expanded_plan.yaml",
+    "double_fault_plan": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/scenario_augmentation/parallel_fault_plan.yaml",
+    "measured_cohort": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/experiment_llm3_cohort.json"
+  },
+  "ratio_target": {
+    "train": 0.6,
+    "validation": 0.2,
+    "test": 0.2
+  },
+  "overlap_allowed": true,
+  "overlap_used": false,
+  "splits": {
+    "train": {
+      "split": "train",
+      "total_cases": 85,
+      "single_fault_cases": 81,
+      "double_fault_cases": 4,
+      "measured_ours_advantages": 0,
+      "measured_vanilla_advantages": 0,
+      "memory_calibration_priorities": 7,
+      "plans": {
+        "single_fault": "single_fault_plan.yaml",
+        "double_fault": "double_fault_plan.yaml"
+      },
+      "actual_ratio": 0.5985915492957746
+    },
+    "validation": {
+      "split": "validation",
+      "total_cases": 28,
+      "single_fault_cases": 27,
+      "double_fault_cases": 1,
+      "measured_ours_advantages": 0,
+      "measured_vanilla_advantages": 0,
+      "memory_calibration_priorities": 0,
+      "plans": {
+        "single_fault": "single_fault_plan.yaml",
+        "double_fault": "double_fault_plan.yaml"
+      },
+      "actual_ratio": 0.19718309859154928
+    },
+    "test": {
+      "split": "test",
+      "total_cases": 29,
+      "single_fault_cases": 28,
+      "double_fault_cases": 1,
+      "measured_ours_advantages": 13,
+      "measured_vanilla_advantages": 0,
+      "memory_calibration_priorities": 1,
+      "plans": {
+        "single_fault": "single_fault_plan.yaml",
+        "double_fault": "double_fault_plan.yaml"
+      },
+      "actual_ratio": 0.20422535211267606
+    }
+  },
+  "overlaps": {
+    "train_validation": [],
+    "train_test": [],
+    "validation_test": []
+  },
+  "validation_checks": {
+    "single_fault_total_136": true,
+    "double_fault_total_6": true,
+    "union_total_142": true,
+    "no_duplicate_assignments": true,
+    "quotas_85_28_29": true,
+    "all_13_measured_advantages_in_test": true,
+    "all_13_no_trace_counterparts_in_test": true,
+    "test_manifest_has_13_measured_advantages": true,
+    "train_has_memory_calibration_priorities": true,
+    "no_measured_vanilla_advantage_in_test": true,
+    "no_overlap": true
+  },
+  "all_checks_passed": true
+}

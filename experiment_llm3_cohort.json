@@ -1,0 +1,767 @@
+{
+  "native": {
+    "cases": 48,
+    "completed_pairs": 47,
+    "ours_advantages": 5,
+    "vanilla_advantages": 2,
+    "ratio": 0.10416666666666667
+  },
+  "augmented": {
+    "cases": 16,
+    "completed_pairs": 16,
+    "ours_advantages": 8,
+    "vanilla_advantages": 0,
+    "ratio": 0.5
+  },
+  "total": {
+    "cases": 64,
+    "completed_pairs": 63,
+    "ours_advantages": 13,
+    "vanilla_advantages": 2,
+    "ratio": 0.203125,
+    "at_least_20_percent": true,
+    "at_least_10_advantages": true
+  },
+  "advantage_cases": [
+    {
+      "cohort": "native",
+      "dataset": "aiopslab",
+      "case": "assign_to_non_existent_node_social_net-analysis-1",
+      "repeat": 1,
+      "ours": {
+        "case": "assign_to_non_existent_node_social_net-analysis-1",
+        "native_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 46,
+        "llm_calls": 37,
+        "in_tokens": 255465,
+        "out_tokens": 37630,
+        "seconds": 411.54649806022644,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "assign_to_non_existent_node_social_net-analysis-1",
+        "native_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 60,
+        "llm_calls": 48,
+        "in_tokens": 269766,
+        "out_tokens": 24454,
+        "seconds": 239.40538597106934,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "native",
+      "dataset": "aiopslab",
+      "case": "auth_miss_mongodb-analysis-1",
+      "repeat": 1,
+      "ours": {
+        "case": "auth_miss_mongodb-analysis-1",
+        "native_problem_id": "auth_miss_mongodb-analysis-1",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "url-shorten-mongodb"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "url-shorten-mongodb"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 34,
+        "llm_calls": 68,
+        "in_tokens": 467692,
+        "out_tokens": 70076,
+        "seconds": 367.1391417980194,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/auth_miss_mongodb-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "auth_miss_mongodb-analysis-1",
+        "native_problem_id": "auth_miss_mongodb-analysis-1",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "url-shorten-mongodb"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "url-shorten-mongodb"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 52,
+        "llm_calls": 95,
+        "in_tokens": 592417,
+        "out_tokens": 49328,
+        "seconds": 170.37060594558716,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/auth_miss_mongodb-analysis-1/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "native",
+      "dataset": "aiopslab",
+      "case": "k8s_target_port-misconfig-analysis-1",
+      "repeat": 1,
+      "ours": {
+        "case": "k8s_target_port-misconfig-analysis-1",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-1",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 28,
+        "llm_calls": 100,
+        "in_tokens": 705845,
+        "out_tokens": 101070,
+        "seconds": 358.61680722236633,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/k8s_target_port-misconfig-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "k8s_target_port-misconfig-analysis-1",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-1",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "media-frontend"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 51,
+        "llm_calls": 141,
+        "in_tokens": 911023,
+        "out_tokens": 74036,
+        "seconds": 196.60640907287598,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/k8s_target_port-misconfig-analysis-1/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "native",
+      "dataset": "aiopslab",
+      "case": "k8s_target_port-misconfig-analysis-3",
+      "repeat": 1,
+      "ours": {
+        "case": "k8s_target_port-misconfig-analysis-3",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-3",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "post-storage-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "post-storage-service"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 31,
+        "llm_calls": 168,
+        "in_tokens": 1184823,
+        "out_tokens": 162922,
+        "seconds": 260.15443873405457,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/k8s_target_port-misconfig-analysis-3/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "k8s_target_port-misconfig-analysis-3",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-3",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "nginx-thrift"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "post-storage-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 41,
+        "llm_calls": 238,
+        "in_tokens": 1551912,
+        "out_tokens": 123452,
+        "seconds": 152.13654136657715,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/k8s_target_port-misconfig-analysis-3/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "native",
+      "dataset": "aiopslab",
+      "case": "revoke_auth_mongodb-analysis-2",
+      "repeat": 1,
+      "ours": {
+        "case": "revoke_auth_mongodb-analysis-2",
+        "native_problem_id": "revoke_auth_mongodb-analysis-2",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-hotel-reservation",
+          "kind": "Deployment",
+          "name": "mongodb-rate"
+        },
+        "ground_truth": {
+          "namespace": "test-hotel-reservation",
+          "kind": "Deployment",
+          "name": "mongodb-rate"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 39,
+        "llm_calls": 308,
+        "in_tokens": 2272259,
+        "out_tokens": 329688,
+        "seconds": 408.2102241516113,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/revoke_auth_mongodb-analysis-2/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "revoke_auth_mongodb-analysis-2",
+        "native_problem_id": "revoke_auth_mongodb-analysis-2",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-hotel-reservation",
+          "kind": "Deployment",
+          "name": "rate"
+        },
+        "ground_truth": {
+          "namespace": "test-hotel-reservation",
+          "kind": "Deployment",
+          "name": "mongodb-rate"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 45,
+        "llm_calls": 424,
+        "in_tokens": 2760408,
+        "out_tokens": 214994,
+        "seconds": 189.8641631603241,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/revoke_auth_mongodb-analysis-2/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "augmented",
+      "dataset": "aiopslab",
+      "case": "target_port_post_storage--workload-steady_high--r001",
+      "repeat": 1,
+      "ours": {
+        "case": "target_port_post_storage--workload-steady_high--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-3",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "post-storage-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "post-storage-service"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 32,
+        "llm_calls": 36,
+        "in_tokens": 240385,
+        "out_tokens": 37017,
+        "seconds": 439.6144480705261,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_post_storage--workload-steady_high--r001/20261120_071843/k8s_target_port-misconfig-analysis-3/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "target_port_post_storage--workload-steady_high--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-3",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "nginx-thrift"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "post-storage-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 50,
+        "llm_calls": 48,
+        "in_tokens": 343472,
+        "out_tokens": 21945,
+        "seconds": 183.38659405708313,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_post_storage--workload-steady_high--r001/20261120_105709/k8s_target_port-misconfig-analysis-3/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "augmented",
+      "dataset": "aiopslab",
+      "case": "target_port_text--timing-delayed--r001",
+      "repeat": 1,
+      "ours": {
+        "case": "target_port_text--timing-delayed--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-2",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "text-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "text-service"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 23,
+        "llm_calls": 26,
+        "in_tokens": 171133,
+        "out_tokens": 36087,
+        "seconds": 480.1631329059601,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_text--timing-delayed--r001/20261120_064445/k8s_target_port-misconfig-analysis-2/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "target_port_text--timing-delayed--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-2",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "nginx-thrift"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "text-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 43,
+        "llm_calls": 46,
+        "in_tokens": 311312,
+        "out_tokens": 19054,
+        "seconds": 141.49107599258423,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_text--timing-delayed--r001/20261120_104812/k8s_target_port-misconfig-analysis-2/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "augmented",
+      "dataset": "aiopslab",
+      "case": "target_port_text--workload-burst--r001",
+      "repeat": 1,
+      "ours": {
+        "case": "target_port_text--workload-burst--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-2",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "text-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "text-service"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 26,
+        "llm_calls": 27,
+        "in_tokens": 175659,
+        "out_tokens": 37923,
+        "seconds": 492.57340693473816,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_text--workload-burst--r001/20261120_062631/k8s_target_port-misconfig-analysis-2/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "target_port_text--workload-burst--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-2",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "nginx-thrift"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "text-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 47,
+        "llm_calls": 48,
+        "in_tokens": 366402,
+        "out_tokens": 18840,
+        "seconds": 156.34171390533447,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_text--workload-burst--r001/20261120_104233/k8s_target_port-misconfig-analysis-2/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "augmented",
+      "dataset": "aiopslab",
+      "case": "target_port_user--timing-delayed--r001",
+      "repeat": 1,
+      "ours": {
+        "case": "target_port_user--timing-delayed--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-1",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 32,
+        "llm_calls": 37,
+        "in_tokens": 281256,
+        "out_tokens": 49364,
+        "seconds": 756.619647026062,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_user--timing-delayed--r001/20261120_053438/k8s_target_port-misconfig-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "target_port_user--timing-delayed--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-1",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 48,
+        "llm_calls": 46,
+        "in_tokens": 307414,
+        "out_tokens": 22906,
+        "seconds": 174.6247980594635,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_user--timing-delayed--r001/20261120_102807/k8s_target_port-misconfig-analysis-1/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "augmented",
+      "dataset": "aiopslab",
+      "case": "target_port_user--workload-burst--r001",
+      "repeat": 1,
+      "ours": {
+        "case": "target_port_user--workload-burst--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-1",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 30,
+        "llm_calls": 31,
+        "in_tokens": 204610,
+        "out_tokens": 30191,
+        "seconds": 419.7201988697052,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_user--workload-burst--r001/20261120_051712/k8s_target_port-misconfig-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "target_port_user--workload-burst--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-1",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "media-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 45,
+        "llm_calls": 48,
+        "in_tokens": 353226,
+        "out_tokens": 22780,
+        "seconds": 204.39100313186646,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_user--workload-burst--r001/20261120_102143/k8s_target_port-misconfig-analysis-1/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "augmented",
+      "dataset": "aiopslab",
+      "case": "target_port_post_storage--timing-delayed--r001",
+      "repeat": 1,
+      "ours": {
+        "case": "target_port_post_storage--timing-delayed--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-3",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "post-storage-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "post-storage-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 38,
+        "llm_calls": 32,
+        "in_tokens": 220032,
+        "out_tokens": 35021,
+        "seconds": 452.0011899471283,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_extra_llm3_paired/ours/target_port_post_storage--timing-delayed--r001/20261120_112022/k8s_target_port-misconfig-analysis-3/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "target_port_post_storage--timing-delayed--r001",
+        "native_problem_id": "k8s_target_port-misconfig-analysis-3",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "home-timeline-redis"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Service",
+          "name": "post-storage-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 52,
+        "llm_calls": 49,
+        "in_tokens": 350368,
+        "out_tokens": 26965,
+        "seconds": 233.59990310668945,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_extra_llm3_paired/vanilla_mas/target_port_post_storage--timing-delayed--r001/20261120_112949/k8s_target_port-misconfig-analysis-3/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "augmented",
+      "dataset": "aiopslab",
+      "case": "assign_nonexistent_node_user--timing-delayed--r001",
+      "repeat": 1,
+      "ours": {
+        "case": "assign_nonexistent_node_user--timing-delayed--r001",
+        "native_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 41,
+        "llm_calls": 36,
+        "in_tokens": 213589,
+        "out_tokens": 31674,
+        "seconds": 418.352655172348,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/ours/assign_nonexistent_node_user--timing-delayed--r001/20261120_123003/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "assign_nonexistent_node_user--timing-delayed--r001",
+        "native_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 48,
+        "llm_calls": 46,
+        "in_tokens": 245798,
+        "out_tokens": 19178,
+        "seconds": 133.97321105003357,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/vanilla_mas/assign_nonexistent_node_user--timing-delayed--r001/20261120_123925/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json"
+      }
+    },
+    {
+      "cohort": "augmented",
+      "dataset": "aiopslab",
+      "case": "assign_nonexistent_node_user--workload-steady_high--r001",
+      "repeat": 1,
+      "ours": {
+        "case": "assign_nonexistent_node_user--workload-steady_high--r001",
+        "native_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+        "repeat": 1,
+        "success": true,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 2,
+        "tool_calls": 23,
+        "llm_calls": 27,
+        "in_tokens": 164407,
+        "out_tokens": 40348,
+        "seconds": 572.5108239650726,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/ours/assign_nonexistent_node_user--workload-steady_high--r001/20261120_115317/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "case": "assign_nonexistent_node_user--workload-steady_high--r001",
+        "native_problem_id": "assign_to_non_existent_node_social_net-analysis-1",
+        "repeat": 1,
+        "success": false,
+        "prediction": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "ground_truth": {
+          "namespace": "test-social-network",
+          "kind": "Deployment",
+          "name": "user-service"
+        },
+        "matched_groups": null,
+        "rounds": 3,
+        "tool_calls": 58,
+        "llm_calls": 47,
+        "in_tokens": 263228,
+        "out_tokens": 29203,
+        "seconds": 232.35980796813965,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/vanilla_mas/assign_nonexistent_node_user--workload-steady_high--r001/20261120_120547/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json"
+      }
+    }
+  ],
+  "inputs": {
+    "native": [
+      "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/comparison.json",
+      "/Users/zjcheng/Documents/paper/实验/ITBench/results/native35_llm3_paired/comparison.json"
+    ],
+    "augmented": [
+      "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/comparison_progress.json",
+      "/Users/zjcheng/Documents/paper/实验/ITBench/results/augmented_objects_events_llm3/comparison.json",
+      "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_extra_llm3_paired/comparison_progress.json",
+      "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/comparison_progress.json"
+    ]
+  }
+}

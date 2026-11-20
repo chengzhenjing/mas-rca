@@ -261,7 +261,8 @@ def test_vanilla_diagnosis_has_no_coordination_or_memory_stages():
 
         async def json(self, stage, messages, **kwargs):
             self.stages.append(stage)
-            raise AssertionError(f"vanilla_mas must not call {stage}")
+            assert stage == "vanilla_team_selection"
+            return {"roles": ["unused", "k8s", "runtime"]}
 
     llm = VanillaLLM()
     roles = [
@@ -275,10 +276,11 @@ def test_vanilla_diagnosis_has_no_coordination_or_memory_stages():
     assert len(outcome["rounds"]) == 1
     assert outcome["prediction"]["confidence"] == 1.0
     assert outcome["team_selection"] == {
-        "method": "fixed_first_3", "roles": ["k8s", "infra", "runtime"], "team_size": 3,
+        "method": "llm_once_per_case", "roles": ["unused", "k8s", "runtime"], "team_size": 3,
     }
-    assert outcome["rounds"][0]["team"] == ["k8s", "infra", "runtime"]
-    assert not any(stage.startswith("expert:unused:") for stage in llm.stages)
+    assert outcome["rounds"][0]["team"] == ["unused", "k8s", "runtime"]
+    assert not any(stage.startswith("expert:infra:") for stage in llm.stages)
+    assert llm.stages.count("vanilla_team_selection") == 1
     assert "team_selection" not in llm.stages
     assert "workspace_assessment" not in llm.stages
     assert "memory_calibration" not in llm.stages

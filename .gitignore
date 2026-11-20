@@ -180,6 +180,13 @@ taskweaver_proj
 trace_output/
 metrics_output/
 
+# Generated experiment batches, progress caches, and model-specific memory snapshots
+scenario_augmentation/diagnosis_results*/
+scenario_augmentation/parallel_smoke_results/
+memory_snapshots/
+*_cohort_progress.json
+native_cohort_progress.json
+
 # Ignore telemetry data directories
 aiopslab/observer/telemetry_data_*/
 

@@ -1,0 +1,920 @@
+{
+  "cohort": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/experiment_llm3_cohort.json",
+  "native": {
+    "cases": 48,
+    "completed_pairs": 47,
+    "ours_advantages": 5,
+    "vanilla_advantages": 2,
+    "ratio": 0.10416666666666667
+  },
+  "augmented": {
+    "cases": 16,
+    "completed_pairs": 16,
+    "ours_advantages": 8,
+    "vanilla_advantages": 0,
+    "ratio": 0.5
+  },
+  "total": {
+    "cases": 64,
+    "completed_pairs": 63,
+    "ours_advantages": 13,
+    "vanilla_advantages": 2,
+    "ratio": 0.203125,
+    "at_least_20_percent": true,
+    "at_least_10_advantages": true
+  },
+  "total_unscored_pairs": 1,
+  "total_ours_errors": 0,
+  "total_vanilla_errors": 0,
+  "sources": [
+    {
+      "path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/comparison.json",
+      "dataset": "aiopslab",
+      "expected_cases": 13,
+      "observed_pairs": 13,
+      "completed_pairs": 12,
+      "unscored_pairs": 1,
+      "ours_advantages": 5,
+      "vanilla_advantages": 0,
+      "ours_errors": 0,
+      "vanilla_errors": 0
+    },
+    {
+      "path": "/Users/zjcheng/Documents/paper/实验/ITBench/results/native35_llm3_paired/comparison.json",
+      "dataset": "itbench",
+      "expected_cases": 35,
+      "observed_pairs": 35,
+      "completed_pairs": 35,
+      "unscored_pairs": 0,
+      "ours_advantages": 0,
+      "vanilla_advantages": 2,
+      "ours_errors": 0,
+      "vanilla_errors": 0
+    },
+    {
+      "path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/comparison_progress.json",
+      "dataset": "aiopslab",
+      "expected_cases": 9,
+      "observed_pairs": 9,
+      "completed_pairs": 9,
+      "unscored_pairs": 0,
+      "ours_advantages": 5,
+      "vanilla_advantages": 0,
+      "ours_errors": 0,
+      "vanilla_errors": 0
+    },
+    {
+      "path": "/Users/zjcheng/Documents/paper/实验/ITBench/results/augmented_objects_events_llm3/comparison.json",
+      "dataset": "itbench",
+      "expected_cases": 1,
+      "observed_pairs": 1,
+      "completed_pairs": 1,
+      "unscored_pairs": 0,
+      "ours_advantages": 0,
+      "vanilla_advantages": 0,
+      "ours_errors": 0,
+      "vanilla_errors": 0
+    },
+    {
+      "path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_extra_llm3_paired/comparison_progress.json",
+      "dataset": "aiopslab",
+      "expected_cases": 3,
+      "observed_pairs": 3,
+      "completed_pairs": 3,
+      "unscored_pairs": 0,
+      "ours_advantages": 1,
+      "vanilla_advantages": 0,
+      "ours_errors": 0,
+      "vanilla_errors": 0
+    },
+    {
+      "path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/comparison_progress.json",
+      "dataset": "aiopslab",
+      "expected_cases": 3,
+      "observed_pairs": 3,
+      "completed_pairs": 3,
+      "unscored_pairs": 0,
+      "ours_advantages": 2,
+      "vanilla_advantages": 0,
+      "ours_errors": 0,
+      "vanilla_errors": 0
+    }
+  ],
+  "advantage_cases": [
+    {
+      "cohort": "native",
+      "case": "assign_to_non_existent_node_social_net-analysis-1",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Dependency Problem"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Dependency Problem"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Dependency Problem"
+        },
+        "component_correct": true,
+        "system_level_correct": false,
+        "fault_type_correct": false,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "network_mesh",
+          "k8s_control_plane"
+        ]
+      }
+    },
+    {
+      "cohort": "native",
+      "case": "auth_miss_mongodb-analysis-1",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "url-shorten-mongodb"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "url-shorten-mongodb"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/auth_miss_mongodb-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "url-shorten-mongodb"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Operation Error"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "url-shorten-mongodb"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": false,
+        "fault_type_correct": false,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/auth_miss_mongodb-analysis-1/repeat1/result.json",
+        "selected_experts": [
+          "network_mesh",
+          "app_service",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "native",
+      "case": "k8s_target_port-misconfig-analysis-1",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/k8s_target_port-misconfig-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "media-frontend"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": false,
+        "system_level_correct": false,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/k8s_target_port-misconfig-analysis-1/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "network_mesh",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "native",
+      "case": "k8s_target_port-misconfig-analysis-3",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "post-storage-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "post-storage-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/k8s_target_port-misconfig-analysis-3/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "nginx-thrift"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Operation Error"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "post-storage-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": false,
+        "system_level_correct": true,
+        "fault_type_correct": false,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/k8s_target_port-misconfig-analysis-3/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "network_mesh",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "native",
+      "case": "revoke_auth_mongodb-analysis-2",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-hotel-reservation",
+            "kind": "Deployment",
+            "name": "mongodb-rate"
+          },
+          "system_level": "Application",
+          "fault_type": "Authentication Issue"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-hotel-reservation",
+            "kind": "Deployment",
+            "name": "mongodb-rate"
+          },
+          "system_level": "Application",
+          "fault_type": "Authentication Issue"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_paired/ours/20261120_020019/revoke_auth_mongodb-analysis-2/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-hotel-reservation",
+            "kind": "Deployment",
+            "name": "rate"
+          },
+          "system_level": "Application",
+          "fault_type": "Authentication Issue"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-hotel-reservation",
+            "kind": "Deployment",
+            "name": "mongodb-rate"
+          },
+          "system_level": "Application",
+          "fault_type": "Authentication Issue"
+        },
+        "component_correct": false,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/native13_llm3_paired/vanilla_mas/20261120_090320/revoke_auth_mongodb-analysis-2/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "k8s_control_plane",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "augmented",
+      "case": "target_port_post_storage--workload-steady_high--r001",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "post-storage-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "post-storage-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_post_storage--workload-steady_high--r001/20261120_071843/k8s_target_port-misconfig-analysis-3/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "nginx-thrift"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "post-storage-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": false,
+        "system_level_correct": false,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_post_storage--workload-steady_high--r001/20261120_105709/k8s_target_port-misconfig-analysis-3/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "network_mesh",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "augmented",
+      "case": "target_port_text--timing-delayed--r001",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "text-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "text-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_text--timing-delayed--r001/20261120_064445/k8s_target_port-misconfig-analysis-2/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "nginx-thrift"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "text-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": false,
+        "system_level_correct": false,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_text--timing-delayed--r001/20261120_104812/k8s_target_port-misconfig-analysis-2/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "network_mesh",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "augmented",
+      "case": "target_port_text--workload-burst--r001",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "text-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "text-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_text--workload-burst--r001/20261120_062631/k8s_target_port-misconfig-analysis-2/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "nginx-thrift"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "text-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": false,
+        "system_level_correct": false,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_text--workload-burst--r001/20261120_104233/k8s_target_port-misconfig-analysis-2/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "network_mesh",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "augmented",
+      "case": "target_port_user--timing-delayed--r001",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_user--timing-delayed--r001/20261120_053438/k8s_target_port-misconfig-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Application",
+          "fault_type": "Dependency Problem"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": false,
+        "system_level_correct": false,
+        "fault_type_correct": false,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_user--timing-delayed--r001/20261120_102807/k8s_target_port-misconfig-analysis-1/repeat1/result.json",
+        "selected_experts": [
+          "network_mesh",
+          "app_service",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "augmented",
+      "case": "target_port_user--workload-burst--r001",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_paired/ours/target_port_user--workload-burst--r001/20261120_051712/k8s_target_port-misconfig-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "media-service"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": false,
+        "system_level_correct": false,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_llm3_paired/vanilla_mas/target_port_user--workload-burst--r001/20261120_102143/k8s_target_port-misconfig-analysis-1/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "network_mesh",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "augmented",
+      "case": "target_port_post_storage--timing-delayed--r001",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "post-storage-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "post-storage-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_extra_llm3_paired/ours/target_port_post_storage--timing-delayed--r001/20261120_112022/k8s_target_port-misconfig-analysis-3/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "home-timeline-redis"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Service",
+            "name": "post-storage-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "component_correct": false,
+        "system_level_correct": false,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_extra_llm3_paired/vanilla_mas/target_port_post_storage--timing-delayed--r001/20261120_112949/k8s_target_port-misconfig-analysis-3/repeat1/result.json",
+        "selected_experts": [
+          "network_mesh",
+          "app_service",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "augmented",
+      "case": "assign_nonexistent_node_user--timing-delayed--r001",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Dependency Problem"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Dependency Problem"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/ours/assign_nonexistent_node_user--timing-delayed--r001/20261120_123003/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Dependency Problem"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": false,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/vanilla_mas/assign_nonexistent_node_user--timing-delayed--r001/20261120_123925/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "network_mesh",
+          "db_middleware"
+        ]
+      }
+    },
+    {
+      "cohort": "augmented",
+      "case": "assign_nonexistent_node_user--workload-steady_high--r001",
+      "dataset": "aiopslab",
+      "ours": {
+        "success": true,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Dependency Problem"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Dependency Problem"
+        },
+        "component_correct": true,
+        "system_level_correct": true,
+        "fault_type_correct": true,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/ours/assign_nonexistent_node_user--workload-steady_high--r001/20261120_115317/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json"
+      },
+      "vanilla_mas": {
+        "success": false,
+        "prediction": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        },
+        "ground_truth": {
+          "component": {
+            "namespace": "test-social-network",
+            "kind": "Deployment",
+            "name": "user-service"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Dependency Problem"
+        },
+        "component_correct": true,
+        "system_level_correct": false,
+        "fault_type_correct": false,
+        "error": null,
+        "result_path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/augmented_mechanism_llm3_paired/vanilla_mas/assign_nonexistent_node_user--workload-steady_high--r001/20261120_120547/assign_to_non_existent_node_social_net-analysis-1/repeat1/result.json",
+        "selected_experts": [
+          "app_service",
+          "network_mesh",
+          "db_middleware"
+        ]
+      }
+    }
+  ],
+  "independent_verification": {
+    "path": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/aiopslab/data/results/paper_experiments/verification_llm3_assign_delayed/comparison.json",
+    "completed_pairs": 1,
+    "ours_advantages": 0,
+    "vanilla_advantages": 0,
+    "ours_errors": 0,
+    "vanilla_errors": 0,
+    "reproduced_advantage": false
+  }
+}

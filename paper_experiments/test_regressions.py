@@ -797,28 +797,42 @@ class VanillaMultiRoundTests(unittest.IsolatedAsyncioTestCase):
             Role("network_mesh", "Must not run"),
         ]
 
-    async def test_vanilla_runs_fixed_three_experts_for_all_rounds(self):
+    async def test_vanilla_llm_selects_three_once_and_keeps_team_fixed(self):
         from .core import diagnose_vanilla
 
-        llm = FakeLLM([json.dumps({"candidates": [candidate()]}) for _ in range(9)])
+        selected = {"roles": ["network_mesh", "app_service", "k8s_control_plane"]}
+        llm = FakeLLM([selected] + [json.dumps({"candidates": [candidate()]}) for _ in range(9)])
         result = await diagnose_vanilla(
             "task", NAMESPACE, Backend(), self.roles(), llm,
             ExperimentConfig(max_rounds=3, max_steps=2, dynamic_team=False,
                              use_memory=False, calibration=False, share_evidence=False),
         )
-        expected_team = ["app_service", "container_runtime", "k8s_control_plane"]
+        expected_team = selected["roles"]
         self.assertEqual(len(result["rounds"]), 3)
         self.assertEqual([item["team"] for item in result["rounds"]], [expected_team] * 3)
         self.assertEqual(result["team_selection"], {
-            "method": "fixed_first_3", "roles": expected_team, "team_size": 3,
+            "method": "llm_once_per_case", "roles": expected_team, "team_size": 3,
         })
         self.assertEqual([item["decision"]["action"] for item in result["rounds"]],
                          ["continue", "continue", "stop"])
         self.assertTrue(all(not item["history_ids"] for item in result["rounds"]))
         self.assertTrue(all(item["workspace"]["vote_aggregation"]["valid_votes"] == 3
                             for item in result["rounds"]))
-        self.assertFalse(any(call[0].startswith("expert:network_mesh:") for call in llm.calls))
+        self.assertEqual(sum(call[0] == "vanilla_team_selection" for call in llm.calls), 1)
+        self.assertFalse(any(call[0].startswith("expert:container_runtime:") for call in llm.calls))
         self.assertEqual(result["prediction"]["fault_type"], "Misconfiguration")
+
+    async def test_vanilla_rejects_invalid_llm_team_without_fallback(self):
+        from .core import diagnose_vanilla
+
+        llm = FakeLLM([{"roles": ["app_service", "app_service", "k8s_control_plane"]}])
+        with self.assertRaisesRegex(ValueError, "exactly three unique"):
+            await diagnose_vanilla(
+                "task", NAMESPACE, Backend(), self.roles(), llm,
+                ExperimentConfig(max_rounds=3, max_steps=2, dynamic_team=False),
+            )
+        self.assertEqual(len(llm.calls), 1)
+        self.assertEqual(llm.calls[0][0], "vanilla_team_selection")
 
     async def test_vanilla_majority_vote_overrides_confidence_average(self):
         from .core import aggregate_vanilla, build_workspace, ranked

@@ -1890,14 +1890,44 @@ def aggregate_vanilla(workspace: dict) -> None:
     }
 
 
+async def select_vanilla_team(
+    roles: list[Role], task: str, namespace: str, llm: TrackedLLM,
+) -> tuple[list[Role], dict]:
+    """Select exactly three experts once per case, without history or catalog-order fallback."""
+    catalog = [{"role_id": role.id, "description": role.description} for role in roles]
+    messages = [
+        {"role": "system", "content": (
+            "你是多智能体故障诊断基线的组队器。仅在当前诊断案例开始时选择一次专家。"
+            "根据任务描述和专家池，选择恰好3个最适合本案的角色；不要按目录顺序选择，不使用历史根因。"
+            "选定后这三位专家将在所有诊断轮次中保持不变。只返回JSON："
+            '{"roles":["role_id_1","role_id_2","role_id_3"]}。'
+        )},
+        {"role": "user", "content": json.dumps(
+            {"task": task, "namespace": namespace, "expert_pool": catalog}, ensure_ascii=False,
+        )},
+    ]
+    data = await llm.json("vanilla_team_selection", messages, max_tokens=512)
+    picked = data.get("roles") if isinstance(data, dict) else None
+    by_id = {role.id: role for role in roles}
+    if (
+        not isinstance(picked, list) or len(picked) != VANILLA_TEAM_SIZE
+        or len(set(picked)) != VANILLA_TEAM_SIZE
+        or any(not isinstance(role_id, str) or role_id not in by_id for role_id in picked)
+    ):
+        raise ValueError("vanilla_mas team selection requires exactly three unique expert-pool role IDs")
+    return [by_id[role_id] for role_id in picked], {
+        "method": "llm_once_per_case", "roles": picked, "team_size": VANILLA_TEAM_SIZE,
+    }
+
+
 async def diagnose_vanilla(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
     config: ExperimentConfig,
 ) -> dict:
-    """Vanilla MAS: fixed first three experts, fixed rounds, per-round voting."""
+    """Vanilla MAS: one LLM-selected three-expert team, fixed rounds and per-round voting."""
     if len(roles) < VANILLA_TEAM_SIZE:
         raise ValueError("vanilla_mas requires at least three experts in the catalog")
-    team = list(roles[:VANILLA_TEAM_SIZE])
+    team, selection = await select_vanilla_team(roles, task, namespace, llm)
     rounds = []
     cached_backend = CachedToolBackend(
         backend, config.tool_output_chars, enabled=config.tool_optimization,
@@ -1926,7 +1956,7 @@ async def diagnose_vanilla(
             "tool_calls": tool_calls, "tool_stats": tool_stats, "workspace": workspace,
             "decision": {
                 "action": "stop" if final else "continue",
-                "reason": "vanilla_mas fixed three-expert round with per-round majority vote",
+                "reason": "vanilla_mas LLM-selected team held fixed with per-round majority vote",
                 "forced": final,
             },
             "history_ids": [],
@@ -1934,9 +1964,6 @@ async def diagnose_vanilla(
     final = rounds[-1]["workspace"]
     return {
         "prediction": ranked(final)[0], "workspace": final, "rounds": rounds,
-        "team_selection": {
-            "method": "fixed_first_3", "roles": [role.id for role in team],
-            "team_size": VANILLA_TEAM_SIZE,
-        },
+        "team_selection": selection,
         "tool_records": cached_backend.record_snapshot(),
     }

@@ -1,4 +1,0 @@
-{
-  "error": "Exception: [red]Timeout: Not all pods in namespace 'test-social-network' reached the Ready state within 600 seconds.",
-  "llm_calls": []
-}
