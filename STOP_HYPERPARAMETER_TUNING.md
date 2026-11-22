@@ -73,6 +73,78 @@ epsilon ∈ {0, 0.025, 0.05, 0.075, 0.10, 0.125, 0.15, 0.175, 0.20, 0.25, 0.30}
 
 验证阶段只允许默认配置、训练纯准确率候选、训练稳健候选参与最终选择；其余训练入围配置只做敏感性分析。三者中再次使用验证集 1 SE 规则，再优先较少轮数。配对 bootstrap 使用 20,000 次重采样、episode 为重采样单位、seed `20261122`；准确率对照同时给出精确 McNemar 检验。
 
+### 4.1 离散优化问题
+
+令 `θ=(R,ε)`，搜索集合为上述 33 个格点。对配置 θ 定义：
+
+- `A(θ)`：单故障 exact diagnosis accuracy，越大越好；
+- `R(θ)`：平均诊断轮数，越小越好；
+- `T(θ)`：平均前缀工具调用数，越小越好。
+
+不人为设定“一个正确案例值多少轮”的效用权重，而采用统计非劣约束下的多目标选择：
+
+```text
+p* = maxθ A(θ)
+SE* = sqrt(p* (1-p*) / 81)
+Θeligible = {θ : A(θ) >= p* - SE*}
+θrobust = arg minθ∈Θeligible R(θ)，再最大化 A(θ)，最后取等效平台中点
+```
+
+### 4.2 Pareto 支配与穷举算法
+
+若配置 θᵢ 的准确率不低于 θⱼ，且轮数、工具调用均不高于 θⱼ，并至少一项严格更好，则 θᵢ **Pareto 支配** θⱼ。Pareto 前沿是不被任何其他格点支配的配置集合。
+
+```text
+Algorithm 1: Exhaustive constrained grid search
+Input: observed three-round training trajectories Dtrain, grid Θ
+1  for each θ=(R,ε) in Θ do
+2      for each episode x in Dtrain do
+3          rescan candidate identity and delta_hat from round 1
+4          reconstruct the first stopping round under strict delta_hat < ε
+5          score exact diagnosis and prefix tool calls at that round
+6      compute A(θ), R(θ), T(θ)
+7  compute p*, SE*, and the eligible one-SE set
+8  compute the non-dominated Pareto set
+9  select the minimum-cost eligible equivalence plateau
+10 nominate robust, pure-accuracy, and original-default configurations
+11 evaluate only nominated configurations on Dvalidation
+12 confirm the selected representative with real non-forced online runs
+```
+
+该算法对离散网格是穷举的，没有局部搜索的初值或局部极小值问题；其“最优”结论限定在所声明的网格与目标上。
+
+### 4.3 Pareto 前沿结果
+
+- 训练网格有 **23 个 Pareto 配置**；它们表示不同的准确率—预算折中，而不是 23 个同样推荐的默认值。
+- 原默认 `(R=3,ε=0.175)` **不在训练 Pareto 前沿上**。`(R=3,ε=0.300)` 相对它准确率由 31／81 提高到 32／81，同时平均轮数由 2.556 降至 2.333、工具调用由 38.65 降至 35.86，构成严格支配。
+- 两轮代表配置也在训练 Pareto 前沿上；它用 1 个正确案例的净差换取比纯准确率候选更少的轮数与工具调用，且该准确率差处于预注册 1 SE 非劣范围内。
+- 验证网格的 Pareto 前沿恰好是 **11 个两轮配置**。它们与原默认及纯准确率候选准确率完全相同、成本更低，因此验证集中所有三轮入围配置均被两轮等价类支配。
+
+![训练与验证网格的 Pareto 前沿](aiopslab/data/results/paper_experiments/hyperparameter_tuning/stop_configuration_pareto.png)
+
+### 4.4 最优等价类而非虚假的唯一解
+
+根据全部 episode 的停止轮数、逐案正确性和工具调用签名，而不是仅按汇总均值分组：
+
+```text
+Θ*two-round = {(R=2, ε) : ε ∈ 本实验的 11 个网格值}
+```
+
+该等价类的 11 个成员在训练轨迹上行为完全相同；`ε=0.125` 是排序后网格的中位数代表。训练网格总共只有 12 种不同的逐案行为，验证候选只有 8 种，说明许多数值不同的 ε 实际属于同一个停止策略。
+
+### 4.5 重采样下的选参稳定性
+
+不是只对最终准确率差做 bootstrap，而是在每次重采样中**重新执行完整的 1 SE → 最小轮数 → 最高准确率 → 平台中点选择**，记录选出的配置。除 episode bootstrap 外，还按原生 `problem_id` 做案例聚类 bootstrap：每次抽中一个原生案例时，其全部增强 episode 一起进入，避免把同一故障的增强版本当作完全独立证据。
+
+| 重采样方法 | 选两轮的概率 | 选三轮的概率 | 选一轮的概率 | 恰好选中 `(2,0.125)` 代表的概率 |
+|---|---:|---:|---:|---:|
+| Episode bootstrap，20,000 次 | **92.69%** | 6.265% | 1.045% | **92.69%** |
+| 原生案例聚类 bootstrap，20,000 次 | **91.87%** | 2.755% | 5.375% | **91.87%** |
+
+三轮被选中时主要落在 `(3,0.300)`：episode bootstrap 为 6.11%，聚类 bootstrap 为 2.57%。这说明纯准确率候选确实是主要竞争方案，但在重复选参中明显少于两轮方案。
+
+这些频率是**当前网格和数据扰动下的选择稳定性**，不是“配置在真实总体中以 92% 概率全局最优”的贝叶斯概率，也不替代后续独立测试集评估。
+
 ## 5. 训练集网格结果
 
 | 配置 | 单故障 exact | 单故障均轮数 | 单故障均工具调用 | 相对默认准确率差 95% CI | McNemar p |
@@ -164,6 +236,9 @@ wrong_bin_usage_profile--workload-burst--r002
 # 训练网格
 venv/bin/python scripts/tune_stop_hyperparameters.py --split train
 
+# Pareto 前沿、最优等价类与两种 bootstrap 选参稳定性
+venv/bin/python scripts/optimize_stop_configuration.py
+
 # 顺序生成验证集真实三轮轨迹
 venv/bin/python scripts/run_validation_memory_replay.py
 
@@ -187,6 +262,9 @@ venv/bin/python scripts/summarize_online_stop_confirmation.py \
 关键产物目录：`aiopslab/data/results/paper_experiments/hyperparameter_tuning/`。
 
 - `selection_protocol.json`：搜索空间、固定控制变量、选择规则。
+- `optimization_analysis.json`：Pareto 前沿、逐案最优等价类和两种 bootstrap 选择频率。
+- `optimization_grid.csv`：33 个格点的训练／验证指标、Pareto 标记和等价类编号。
+- `stop_configuration_pareto.png`：训练与验证的准确率—轮数 Pareto 图。
 - `train/grid_results.{json,csv,md}`、`train/selection.json`：训练网格和候选。
 - `train/delta_boundary_sensitivity.json`：观测收益边界敏感性。
 - `validation/grid_results.{json,csv,md}`：验证候选对照。
