@@ -33,7 +33,7 @@ class Role:
 
 @dataclass(frozen=True)
 class ExperimentConfig:
-    max_rounds: int = 3
+    max_rounds: int = 2
     max_steps: int = 6
     dynamic_team: bool = True
     max_team_size: int = 3
@@ -44,7 +44,7 @@ class ExperimentConfig:
     stop_rule: str = "delta"
     force_rounds: bool = False
     tau: float = 0.8
-    epsilon: float = 0.175
+    epsilon: float = 0.125
     tool_output_chars: int = 12000
     tool_optimization: bool = True
     evidence_budget_chars: int = 30000
@@ -67,15 +67,16 @@ ABLATIONS = {
 
 
 def config_for(
-    ablation: str = "full", *, max_rounds: int = 3, max_steps: int = 6,
+    ablation: str = "full", *, max_rounds: int = 2, max_steps: int = 6,
     max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
+    epsilon: float = 0.125,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
     config = replace(
         ExperimentConfig(
             max_rounds=max_rounds, max_steps=max_steps, max_team_size=max_team_size,
-            tool_optimization=tool_optimization, force_rounds=force_rounds,
+            tool_optimization=tool_optimization, force_rounds=force_rounds, epsilon=epsilon,
         ),
         **ABLATIONS[ablation],
     )
@@ -83,6 +84,8 @@ def config_for(
         raise ValueError("max_rounds must be >= 1 and max_steps must be >= 2")
     if config.max_team_size < 1:
         raise ValueError("max_team_size must be >= 1")
+    if not 0 <= config.epsilon <= 1:
+        raise ValueError("epsilon must be between 0 and 1")
     if config.stop_rule not in {"delta", "threshold"}:
         raise ValueError("Unknown stop rule")
     if config.tool_output_chars < 256:

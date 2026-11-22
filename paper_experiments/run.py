@@ -34,7 +34,11 @@ async def main() -> None:
     )
     parser.add_argument("--ablation", choices=list(ABLATIONS), default="full")
     parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"], default="system_layer")
-    parser.add_argument("--max-rounds", type=int, default=3)
+    parser.add_argument(
+        "--max-rounds", type=int,
+        help="Round budget (default: ours 2; vanilla_mas 3)",
+    )
+    parser.add_argument("--epsilon", type=float, help="Delta-stop marginal-gain threshold for ours (default: config value)")
     parser.add_argument(
         "--force-rounds", action="store_true",
         help="Run every round even when threshold or low-gain stopping would trigger",
@@ -87,19 +91,23 @@ async def main() -> None:
     max_steps = args.max_steps or 20
     if args.method in {"ours", "vanilla_mas"}:
         max_steps = args.max_steps or 6
-    if args.max_rounds < 1:
+    if args.max_rounds is not None and args.max_rounds < 1:
         parser.error("--max-rounds must be >= 1")
     if args.max_team_size < 1:
         parser.error("--max-team-size must be >= 1")
+    if args.epsilon is not None and not 0 <= args.epsilon <= 1:
+        parser.error("--epsilon must be between 0 and 1")
+    if args.epsilon is not None and args.method != "ours":
+        parser.error("--epsilon is only configurable for ours")
     if args.method == "ours":
         config = config_for(
-            args.ablation, max_rounds=args.max_rounds, max_steps=max_steps,
+            args.ablation, max_rounds=args.max_rounds or 2, max_steps=max_steps,
             max_team_size=args.max_team_size, tool_optimization=args.tool_optimization,
-            force_rounds=args.force_rounds,
+            force_rounds=args.force_rounds, epsilon=args.epsilon if args.epsilon is not None else 0.125,
         )
     elif args.method == "vanilla_mas":
         config = ExperimentConfig(
-            max_rounds=args.max_rounds, max_steps=max_steps, dynamic_team=False, max_team_size=3,
+            max_rounds=args.max_rounds or 3, max_steps=max_steps, dynamic_team=False, max_team_size=3,
             use_memory=False, calibration=False, share_evidence=False, adjudication=False,
             tool_optimization=args.tool_optimization, force_rounds=args.force_rounds,
         )
