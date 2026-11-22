@@ -166,14 +166,17 @@ def bootstrap_stability(
     }
 
 
-def plot_frontiers(train_rows, train_mask, validation_rows, validation_mask, path: Path) -> None:
+def plot_frontiers(
+    train_rows, train_mask, validation_rows, validation_mask, path: Path,
+    selected_epsilon: float, selected_max_rounds: int,
+) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), dpi=180)
     for axis, rows, mask, title in (
         (axes[0], train_rows, train_mask, "Training grid (81 single-fault episodes)"),
         (axes[1], validation_rows, validation_mask, "Validation grid (27 single-fault episodes)"),
     ):
         for row, is_pareto in zip(rows, mask):
-            color = {1: "#7a7a7a", 2: "#167d6d", 3: "#386cb0"}[row["max_rounds"]]
+            color = {1: "#7a7a7a", 2: "#167d6d", 3: "#386cb0", 4: "#8c62aa", 5: "#c44e52"}[row["max_rounds"]]
             axis.scatter(
                 row["single_mean_rounds"], row["single_exact_accuracy"] * 100,
                 s=24 + row["single_mean_tool_calls"], color=color,
@@ -182,7 +185,7 @@ def plot_frontiers(train_rows, train_mask, validation_rows, validation_mask, pat
             )
         front = sorted((row for row, keep in zip(rows, mask) if keep), key=lambda row: row["single_mean_rounds"])
         axis.plot([row["single_mean_rounds"] for row in front], [row["single_exact_accuracy"] * 100 for row in front], color="#c44e52", linewidth=1.2, alpha=0.8, label="Pareto frontier")
-        selected = next(row for row in rows if row["epsilon"] == 0.125 and row["max_rounds"] == 2)
+        selected = next(row for row in rows if row["epsilon"] == selected_epsilon and row["max_rounds"] == selected_max_rounds)
         axis.scatter(selected["single_mean_rounds"], selected["single_exact_accuracy"] * 100, marker="*", s=210, color="#e3a008", edgecolor="black", linewidth=0.7, label="Selected representative", zorder=5)
         default = next(row for row in rows if row["epsilon"] == 0.175 and row["max_rounds"] == 3)
         axis.scatter(default["single_mean_rounds"], default["single_exact_accuracy"] * 100, marker="x", s=80, color="#c44e52", linewidth=2, label="Original default", zorder=5)
@@ -200,20 +203,28 @@ def plot_frontiers(train_rows, train_mask, validation_rows, validation_mask, pat
 
 
 def main() -> int:
-    global BOOTSTRAP_SAMPLES
+    global BOOTSTRAP_SAMPLES, RESULTS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bootstrap-samples", type=int, default=BOOTSTRAP_SAMPLES)
+    parser.add_argument("--results", type=Path, default=RESULTS)
+    parser.add_argument("--selected-epsilon", type=float)
+    parser.add_argument("--selected-max-rounds", type=int)
     args = parser.parse_args()
+    RESULTS = args.results.resolve()
     BOOTSTRAP_SAMPLES = args.bootstrap_samples
     if BOOTSTRAP_SAMPLES < 1:
         parser.error("--bootstrap-samples must be positive")
+    selection_path = RESULTS / "final_selection.json"
+    selected = load(selection_path)["selected"] if selection_path.exists() else {"epsilon": 0.125, "max_rounds": 2}
+    selected_epsilon = args.selected_epsilon if args.selected_epsilon is not None else selected["epsilon"]
+    selected_max_rounds = args.selected_max_rounds if args.selected_max_rounds is not None else selected["max_rounds"]
     train_rows, train_replay, train_correct, train_rounds, train_tools, train_groups = arrays_for("train")
     validation_rows, validation_replay, _, _, _, _ = arrays_for("validation")
     train_mask = pareto_mask(train_rows)
     validation_mask = pareto_mask(validation_rows)
     train_classes, train_class_labels = equivalence_classes(train_replay, train_rows)
     validation_classes, validation_class_labels = equivalence_classes(validation_replay, validation_rows)
-    selected_key = config_key(0.125, 2)
+    selected_key = config_key(selected_epsilon, selected_max_rounds)
     selected_class = next(item for item in train_classes if any(config_key(row["epsilon"], row["max_rounds"]) == selected_key for row in item["members"]))
     stability = bootstrap_stability(train_rows, train_correct, train_rounds, train_groups)
     output = {
@@ -255,7 +266,10 @@ def main() -> int:
         writer = csv.DictWriter(handle, fieldnames=list(flat[0]))
         writer.writeheader()
         writer.writerows(flat)
-    plot_frontiers(train_rows, train_mask, validation_rows, validation_mask, RESULTS / "stop_configuration_pareto.png")
+    plot_frontiers(
+        train_rows, train_mask, validation_rows, validation_mask,
+        RESULTS / "stop_configuration_pareto.png", selected_epsilon, selected_max_rounds,
+    )
     print(json.dumps({
         "train_pareto_size": output["train_pareto_size"], "validation_pareto_size": output["validation_pareto_size"],
         "original_default_train_pareto_optimal": output["original_default_train_pareto_optimal"],

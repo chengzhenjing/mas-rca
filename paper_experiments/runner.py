@@ -19,8 +19,8 @@ from aiopslab.orchestrator import Orchestrator
 from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
 from aiopslab.paths import RESULTS_DIR
 
-from .baselines import FlashAgent, ReActAgent, external_metrics, external_prediction
-from .common import ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for, dump, ground_truth_for, load_roles
+from .baselines import FlashAgent, ReActAgent, external_metrics, external_prediction, external_submission
+from .common import ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for, dump, ground_truth_for, joint_rca_summary, load_roles
 from .core import MemoryStore, diagnose, diagnose_vanilla
 
 RESULT_FIELDS = [
@@ -334,7 +334,7 @@ def run_external_problem(
     path = _external_file(source, problem_id)
     if path is None:
         raise FileNotFoundError(f"No {method} result for {problem_id}")
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = external_submission(method, json.loads(path.read_text(encoding="utf-8")))
     prediction = external_prediction(method, raw)
     result = make_result(
         method, problem_id, repeat, condition, {}, prediction=prediction, config=None,
@@ -368,6 +368,9 @@ def write_summary(root: Path, rows: list[dict], metadata: dict) -> dict:
         "total_out_tokens": sum(row.get("out_tokens") or 0 for row in done),
         "rows": rows,
     }
+    if metadata.get("method") in {"stratus", "aoi"}:
+        summary.update(joint_rca_summary(rows))
+        summary["success_rate"] = summary["joint_accuracy"]
     dump(root / "summary.json", summary)
     with (root / "results.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=RESULT_FIELDS, extrasaction="ignore")

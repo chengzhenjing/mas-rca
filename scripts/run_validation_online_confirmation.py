@@ -74,7 +74,7 @@ def collect(task: dict, args, source_hash: str) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--epsilon", required=True, type=float)
-    parser.add_argument("--max-rounds", required=True, type=int, choices=[1, 2, 3])
+    parser.add_argument("--max-rounds", required=True, type=int, choices=[1, 2, 3, 4, 5])
     parser.add_argument("--output-root", required=True, type=Path)
     parser.add_argument("--python", type=Path, default=ROOT / "venv" / "bin" / "python")
     parser.add_argument("--episode-id")

@@ -9,7 +9,7 @@ import csv
 import json
 from pathlib import Path
 
-from .common import dump
+from .common import dump, joint_rca_summary
 
 
 def main() -> None:
@@ -52,8 +52,11 @@ def main() -> None:
             "avg_TTA": mean("TTA"), "avg_tool_calls": mean("tool_calls"),
             "avg_in_tokens": mean("in_tokens"), "avg_out_tokens": mean("out_tokens"),
         })
+        if method in {"stratus", "aoi"}:
+            aggregate[-1].update(joint_rca_summary(items))
+            aggregate[-1]["success_rate"] = aggregate[-1]["joint_accuracy"]
     with (args.output / "comparison.csv").open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(aggregate[0]))
+        writer = csv.DictWriter(handle, fieldnames=list(dict.fromkeys(key for row in aggregate for key in row)))
         writer.writeheader()
         writer.writerows(aggregate)
     dump(args.output / "comparison.json", aggregate)

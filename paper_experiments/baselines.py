@@ -90,6 +90,18 @@ class FlashAgent(TextAgent):
         return content
 
 
+def external_submission(method: str, raw: dict) -> dict:
+    """Recover the original submission when reading an adapter's result.json."""
+    if not isinstance(raw, dict):
+        raise ValueError("expected a JSON object")
+    expected = {"stratus": "b2_stratus", "aoi": "b3_aoi_runtime"}[method]
+    if raw.get("baseline") == expected and isinstance(raw.get("raw"), dict):
+        raw = raw["raw"]
+    if raw.get("error") or raw.get("timed_out") is True:
+        raise ValueError(str(raw.get("error") or "timed out"))
+    return raw
+
+
 def external_prediction(method: str, raw: dict) -> dict:
     """Read the documented STRATUS/AOI result shapes without inventing missing values."""
     if method == "stratus":
@@ -99,7 +111,8 @@ def external_prediction(method: str, raw: dict) -> dict:
             "fault_type": raw.get("predicted_fault_type"),
         }
     if method == "aoi":
-        return dict(raw.get("root_cause") or {})
+        cause = raw.get("root_cause")
+        return cause if isinstance(cause, dict) else {}
     raise ValueError(f"Not an external baseline: {method}")
 
 

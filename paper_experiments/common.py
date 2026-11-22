@@ -147,6 +147,19 @@ def probability(value) -> float:
     return float(value)
 
 
+def joint_rca_summary(rows, level_key="system_level_correct", fault_key="fault_type_correct"):
+    """Score all scheduled runs, including failed or missing submissions."""
+    valid = [row for row in rows if not row.get("error")]
+    hits = sum(row.get(level_key) is True and row.get(fault_key) is True for row in valid)
+    total = len(rows)
+    return {
+        "joint_hits": hits,
+        "joint_accuracy": hits / total if total else 0,
+        "system_level_accuracy": sum(row.get(level_key) is True for row in valid) / total if total else 0,
+        "fault_type_accuracy": sum(row.get(fault_key) is True for row in valid) / total if total else 0,
+    }
+
+
 def dump(path: Path, value) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
