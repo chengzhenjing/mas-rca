@@ -1826,9 +1826,15 @@ async def run_broadcast_scan(cached_backend: CachedToolBackend, namespace: str) 
 def scan_signature_followups(seeds: dict, namespace: str) -> tuple[list[tuple[str, dict]], list[dict]]:
     """Rule-triggered directed forensics over hypothesis-free scan output (no LLM).
 
-    Decisive evidence (scheduling events for Pending pods, PVC binding state, crash
-    logs, empty endpoints) must not depend on whether an expert happens to sample the
-    right first query, so these follow-up queries run deterministically at scan time.
+    Decisive evidence must not depend on whether an expert happens to sample the
+    right first query, so these follow-up queries run deterministically at scan
+    time. Coverage targets the native fault families:
+    - Pending pods / FailedScheduling events -> scheduling events + nodeSelector
+    - not-ready pods / BackOff events -> crash logs + last state
+    - unbound PVC / FailedMount events -> provisioning events
+    - empty endpoints -> svc describe
+    - deployment desired replicas 0 -> replica spec evidence
+    - Warning events -> object-specific describe/logs routing
     """
     outputs = {}
     for record in seeds.values():
@@ -1836,47 +1842,66 @@ def scan_signature_followups(seeds: dict, namespace: str) -> tuple[list[tuple[st
         outputs[command] = record.get("output", "")
     queries: list[tuple[str, dict]] = []
     triggers: list[dict] = []
+    added: set[str] = set()
 
     def add(rule: str, command: str, detail: str):
+        if command in added:
+            return
+        added.add(command)
         queries.append(("exec_shell", {"command": command}))
         triggers.append({"rule": rule, "command": command, "detail": detail})
 
+    def describe_events(obj: str, rule: str, detail: str, tail: int = 40):
+        add(rule, f"kubectl -n {namespace} describe {obj} | sed -n '/Events:/,$p' | head -{tail}", detail)
+
+    def pod_logs(pod: str, rule: str, detail: str):
+        add(rule,
+            f"kubectl -n {namespace} logs {pod} --previous --tail=50 2>/dev/null"
+            f" || kubectl -n {namespace} logs {pod} --tail=50", detail)
+
+    NODESELECTOR_CMD = (
+        f"kubectl -n {namespace} get deploy -o custom-columns=NAME:.metadata.name,"
+        f"NODESELECTOR:.spec.template.spec.nodeSelector"
+    )
+
     pods = outputs.get(f"kubectl -n {namespace} get pods -o wide", "")
-    pending, troubled = [], []
     for line in pods.splitlines()[1:]:
         fields = line.split()
         if len(fields) < 3:
             continue
         name, status = fields[0], fields[2]
+        restarts = fields[3] if len(fields) > 3 else "0"
         if status == "Pending":
-            pending.append(name)
+            describe_events(f"pod {name}", "pending_pod",
+                            f"pod {name} is Pending; scheduling events and node constraints are decisive")
+            add("pending_pod", NODESELECTOR_CMD,
+                f"pod {name} is Pending; compare nodeSelector against cluster nodes")
         elif status not in {"Running", "Completed", "Succeeded"}:
-            troubled.append((name, status))
-    for pod in pending[:3]:
-        add("pending_pod",
-            f"kubectl -n {namespace} describe pod {pod} | sed -n '/Events:/,$p' | head -40",
-            f"pod {pod} is Pending; scheduling events and node constraints are decisive")
-    if pending:
-        add("pending_pod",
-            f"kubectl -n {namespace} get deploy -o custom-columns=NAME:.metadata.name,"
-            f"NODESELECTOR:.spec.template.spec.nodeSelector",
-            f"{len(pending)} Pending pod(s); compare nodeSelector against cluster nodes")
-    for pod, status in troubled[:3]:
-        add("pod_not_ready",
-            f"kubectl -n {namespace} logs {pod} --previous --tail=50 2>/dev/null"
-            f" || kubectl -n {namespace} logs {pod} --tail=50",
-            f"pod {pod} status {status}; container logs distinguish crash causes")
-        add("pod_not_ready",
-            f"kubectl -n {namespace} describe pod {pod} | sed -n '/Last State:/,/Events:/p' | head -30",
-            f"pod {pod} status {status}; last state and exit code identify the failure mode")
+            pod_logs(name, "pod_not_ready",
+                     f"pod {name} status {status}; container logs distinguish crash causes")
+            add("pod_not_ready",
+                f"kubectl -n {namespace} describe pod {name} | sed -n '/Last State:/,/Events:/p' | head -30",
+                f"pod {name} status {status}; last state and exit code identify the failure mode")
+        elif restarts.isdigit() and int(restarts) > 0:
+            pod_logs(name, "pod_restarts",
+                     f"pod {name} restarted {restarts} times; previous logs may hold the root cause")
+
+    deploys = outputs.get(f"kubectl -n {namespace} get deploy -o wide", "")
+    for line in deploys.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) >= 2 and fields[1] == "0/0":
+            add("zero_replicas",
+                f"kubectl -n {namespace} get deploy {fields[0]} -o jsonpath='{{.spec.replicas}} {{.metadata.name}}'",
+                f"deployment {fields[0]} READY 0/0; desired replicas decide scale-to-zero vs failed scheduling")
+            describe_events(f"deploy {fields[0]}", "zero_replicas",
+                            f"deployment {fields[0]} READY 0/0; scaling events show who set replicas")
 
     pvc = outputs.get(f"kubectl -n {namespace} get pvc", "")
     for line in pvc.splitlines()[1:]:
         fields = line.split()
         if len(fields) >= 2 and fields[1] != "Bound":
-            add("pvc_unbound",
-                f"kubectl -n {namespace} describe pvc {fields[0]} | sed -n '/Events:/,$p' | head -30",
-                f"pvc {fields[0]} status {fields[1]}; provisioning events show whether the storage target is missing")
+            describe_events(f"pvc {fields[0]}", "pvc_unbound",
+                            f"pvc {fields[0]} status {fields[1]}; provisioning events show whether the storage target is missing", tail=30)
 
     svc_ep = outputs.get(f"kubectl -n {namespace} get svc,endpoints", "")
     for line in svc_ep.splitlines():
@@ -1886,6 +1911,37 @@ def scan_signature_followups(seeds: dict, namespace: str) -> tuple[list[tuple[st
             add("empty_endpoints",
                 f"kubectl -n {namespace} describe svc {service} | head -40",
                 f"endpoints/{service} is <none>; selector/port mapping versus pod labels is decisive")
+
+    # Generic event-driven routing: Warning reasons map to object-level follow-ups,
+    # catching signatures the pod/PVC/endpoints tables miss (e.g. auth sidecars,
+    # mount failures, probe failures on Running pods).
+    events = outputs.get(f"kubectl -n {namespace} get events --sort-by=.lastTimestamp", "")
+    seen_objects: set[str] = set()
+    for line in events.splitlines():
+        fields = line.split()
+        if "Warning" not in fields:
+            continue
+        marker = fields.index("Warning")
+        if len(fields) <= marker + 2:
+            continue
+        reason, obj = fields[marker + 1], fields[marker + 2]
+        if obj in seen_objects:
+            continue
+        seen_objects.add(obj)
+        if reason == "FailedScheduling":
+            describe_events(f"{obj}", "event_failed_scheduling",
+                            f"Warning FailedScheduling on {obj}; scheduling constraints are decisive")
+            add("event_failed_scheduling", NODESELECTOR_CMD,
+                f"FailedScheduling on {obj}; compare nodeSelector against cluster nodes")
+        elif reason in {"FailedMount", "FailedAttachVolume"}:
+            describe_events(f"{obj}", "event_failed_mount",
+                            f"Warning {reason} on {obj}; volume/PV target state is decisive", tail=30)
+        elif reason in {"BackOff", "Unhealthy", "Failed", "ErrImagePull", "ImagePullBackOff"}:
+            describe_events(f"{obj}", "event_warning",
+                            f"Warning {reason} on {obj}; object events identify the failure mode", tail=30)
+            if obj.startswith("pod/"):
+                pod_logs(obj.split("/", 1)[1], "event_warning",
+                         f"Warning {reason} on {obj}; container logs hold the failure detail")
     return queries, triggers
 
 
