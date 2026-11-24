@@ -442,6 +442,8 @@ async def run_batch(
                     else:
                         raise ValueError(f"Unknown method: {method}")
                 except Exception as exc:
+                    import traceback
+                    traceback.print_exc()
                     print(f"{method} {problem_id} repeat{repeat} FAILED: {type(exc).__name__}: {exc}", flush=True)
                     row = error_result(method, problem_id, repeat, ablation, exc)
                 if episode:
