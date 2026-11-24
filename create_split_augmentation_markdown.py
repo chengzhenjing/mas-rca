@@ -9,7 +9,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent
 SPLITS = ROOT / "scenario_augmentation/splits"
 OUTPUT = ROOT / "aiopslab_case_splits_ground_truth.md"
-SPLITS_ORDER = (("train", "训练集", 85), ("validation", "验证集", 28), ("test", "测试集", 29))
+SPLITS_ORDER = (("train", "训练集"), ("validation", "验证集"), ("test", "测试集"))
 
 
 def load_yaml(path):
@@ -84,22 +84,25 @@ def main():
         "",
         "共 **142 个 episode**。`baseline/r001/full` 标为**原生**；其余故障变体、`no_trace` 变体及双故障组合标为**增强**。",
         "",
+        "目标划分比例为 **5:1:4（训练／验证／测试）**。因原生案例、增强变体及双故障连通组均不可拆分，实际数量为 **71／16／55**，即 **50.00%／11.27%／38.73%**。",
+        "",
     ]
     seen = set()
     summary = {}
     sections = []
-    for split, title, expected in SPLITS_ORDER:
+    for split, title in SPLITS_ORDER:
         directory = SPLITS / split
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
         single = {row["episode_id"]: row for row in load_yaml(directory / "single_fault_plan.yaml")["episodes"]}
         double = {row["episode_id"]: row for row in load_yaml(directory / "double_fault_plan.yaml")["episodes"]}
+        expected = len(manifest["episodes"])
+        assert expected == len(single) + len(double) == manifest["total_cases"]
         lines_section = [
             f"## {title}（{expected} 个）",
             "",
             "| 序号 | Episode ID | 原生／增强 | 观测条件 | 增强方式 |",
             "|---:|---|---|---|---|",
         ]
-        assert len(manifest["episodes"]) == expected
         counts = Counter()
         for index, item in enumerate(manifest["episodes"], 1):
             episode_id = item["episode_id"]
@@ -126,8 +129,9 @@ def main():
         "| 集合 | 原生 | 增强 | 单故障 | 双故障 | 合计 |",
         "|---|---:|---:|---:|---:|---:|",
     ])
-    for _, title, expected in SPLITS_ORDER:
+    for _, title in SPLITS_ORDER:
         counts = summary[title]
+        expected = counts["单故障"] + counts["双故障"]
         lines.append(
             f"| {title} | {counts['原生']} | {counts['增强']} | {counts['单故障']} | "
             f"{counts['双故障']} | {expected} |"

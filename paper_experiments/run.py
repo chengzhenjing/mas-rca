@@ -36,7 +36,7 @@ async def main() -> None:
     parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"], default="system_layer")
     parser.add_argument(
         "--max-rounds", type=int,
-        help="Round budget (default: ours 2; vanilla_mas 3)",
+        help="Round budget (default: ours 4; vanilla_mas 3)",
     )
     parser.add_argument("--epsilon", type=float, help="Delta-stop marginal-gain threshold for ours (default: config value)")
     parser.add_argument(
@@ -101,9 +101,9 @@ async def main() -> None:
         parser.error("--epsilon is only configurable for ours")
     if args.method == "ours":
         config = config_for(
-            args.ablation, max_rounds=args.max_rounds or 2, max_steps=max_steps,
+            args.ablation, max_rounds=args.max_rounds or 4, max_steps=max_steps,
             max_team_size=args.max_team_size, tool_optimization=args.tool_optimization,
-            force_rounds=args.force_rounds, epsilon=args.epsilon if args.epsilon is not None else 0.125,
+            force_rounds=args.force_rounds, epsilon=args.epsilon if args.epsilon is not None else 0.075,
         )
     elif args.method == "vanilla_mas":
         config = ExperimentConfig(

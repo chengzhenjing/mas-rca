@@ -31,10 +31,13 @@ def load_cases(split: str, status_path: Path) -> list[dict]:
     status = base.load_json(status_path)
     entries = [row for row in status["episodes"].values() if row.get("status") == "completed"]
     entries.sort(key=lambda row: row["episode_id"])
-    expected = {1: 81, 2: 4} if split == "train" else {1: 27, 2: 1}
     counts = Counter(row["fault_count"] for row in entries)
-    if counts != Counter(expected):
-        raise ValueError(f"Incomplete extended {split} trajectories: {dict(counts)}, expected {expected}")
+    if split == "train":
+        expected = Counter({1: 81, 2: 4})
+        if counts != expected:
+            raise ValueError(f"Incomplete extended {split} trajectories: {dict(counts)}, expected {dict(expected)}")
+    elif not entries or status.get("failed") != 0 or status.get("pending") != 0 or status.get("completed") != len(entries):
+        raise ValueError(f"Incomplete extended {split} trajectories: {dict(counts)}")
     cases = []
     for entry in entries:
         paths = {key: Path(entry[f"{key}_path"]) for key in ("result", "trace")}

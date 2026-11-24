@@ -65,8 +65,8 @@ def test_single_scoring_treats_component_as_not_applicable_when_truth_has_none()
 
 def test_config_for_accepts_explicit_epsilon_and_validates_range():
     assert config_for(epsilon=0.125).epsilon == 0.125
-    assert config_for().max_rounds == 2
-    assert config_for().epsilon == 0.125
+    assert config_for().max_rounds == 4
+    assert config_for().epsilon == 0.075
     assert config_for(max_rounds=3, epsilon=0.3).max_rounds == 3
     with pytest.raises(ValueError, match="epsilon"):
         config_for(epsilon=-0.01)

@@ -31,12 +31,12 @@ observability_schedule:
   - read_traces
   description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
 summary:
-  base_cases: 7
-  fault_configurations: 14
-  full_observability_episodes: 14
-  no_trace_episodes: 14
-  fault_episodes: 28
-  total_episodes: 28
+  base_cases: 5
+  fault_configurations: 26
+  full_observability_episodes: 26
+  no_trace_episodes: 26
+  fault_episodes: 52
+  total_episodes: 52
 episodes:
 - episode_id: assign_nonexistent_node_user--baseline--r001
   case_id: assign_nonexistent_node_user
@@ -121,6 +121,99 @@ episodes:
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
     command: python -m paper_experiments.run --method ours --episode-id assign_nonexistent_node_user--baseline--r001 --max-rounds
       5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: assign_nonexistent_node_user--target-single_replica--r001
+  case_id: assign_nonexistent_node_user
+  native_problem_id: assign_to_non_existent_node_social_net-analysis-1
+  variation: target:single_replica
+  pair_id: assign_nonexistent_node_user--r001
+  observability_pair_id: assign_nonexistent_node_user--target-single_replica
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 657089538
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: assign_to_non_existent_node_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service-single-replica
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - assign_nonexistent_node_user
+  scenario:
+    target:
+      name: single_replica
+      implementation: adapter_required
+      parameters:
+        selection: native_target
+        replica_scope: single
+        compatibility_check: true
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - target_topology_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id assign_nonexistent_node_user--target-single_replica--r001
+      --max-rounds 5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
     seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
@@ -220,6 +313,99 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
+- episode_id: assign_nonexistent_node_user--workload-burst--r001
+  case_id: assign_nonexistent_node_user
+  native_problem_id: assign_to_non_existent_node_social_net-analysis-1
+  variation: workload:burst
+  pair_id: assign_nonexistent_node_user--r001
+  observability_pair_id: assign_nonexistent_node_user--workload-burst
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 657089538
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: assign_to_non_existent_node_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - assign_nonexistent_node_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: burst
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        background_rate: 10
+        peak_rate: 30
+        ramp_up_s: 5
+        hold_s: 10
+        ramp_down_s: 5
+        duration_s: 90
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id assign_nonexistent_node_user--workload-burst--r001
+      --max-rounds 5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
 - episode_id: assign_nonexistent_node_user--timing-delayed--r001
   case_id: assign_nonexistent_node_user
   native_problem_id: assign_to_non_existent_node_social_net-analysis-1
@@ -303,6 +489,98 @@ episodes:
     - fault_timing_adapter
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
     command: python -m paper_experiments.run --method ours --episode-id assign_nonexistent_node_user--timing-delayed--r001
+      --max-rounds 5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: assign_nonexistent_node_user--timing-transient--r001
+  case_id: assign_nonexistent_node_user
+  native_problem_id: assign_to_non_existent_node_social_net-analysis-1
+  variation: timing:transient
+  pair_id: assign_nonexistent_node_user--r001
+  observability_pair_id: assign_nonexistent_node_user--timing-transient
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 657089538
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: assign_to_non_existent_node_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - assign_nonexistent_node_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: transient
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id assign_nonexistent_node_user--timing-transient--r001
       --max-rounds 5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
@@ -396,6 +674,101 @@ episodes:
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
     command: python -m paper_experiments.run --method ours --episode-id assign_nonexistent_node_user--baseline--r002 --max-rounds
       5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: assign_nonexistent_node_user--target-single_replica--r002
+  case_id: assign_nonexistent_node_user
+  native_problem_id: assign_to_non_existent_node_social_net-analysis-1
+  variation: target:single_replica
+  pair_id: assign_nonexistent_node_user--r002
+  observability_pair_id: assign_nonexistent_node_user--target-single_replica
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 657089538
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: assign_to_non_existent_node_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service-single-replica
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - assign_nonexistent_node_user
+  scenario:
+    target:
+      name: single_replica
+      implementation: adapter_required
+      parameters:
+        selection: native_target
+        replica_scope: single
+        compatibility_check: true
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - target_topology_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id assign_nonexistent_node_user--target-single_replica--r002
+      --max-rounds 5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
     seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
@@ -497,6 +870,101 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
+- episode_id: assign_nonexistent_node_user--workload-burst--r002
+  case_id: assign_nonexistent_node_user
+  native_problem_id: assign_to_non_existent_node_social_net-analysis-1
+  variation: workload:burst
+  pair_id: assign_nonexistent_node_user--r002
+  observability_pair_id: assign_nonexistent_node_user--workload-burst
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 657089538
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: assign_to_non_existent_node_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - assign_nonexistent_node_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: burst
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        background_rate: 10
+        peak_rate: 30
+        ramp_up_s: 5
+        hold_s: 10
+        ramp_down_s: 5
+        duration_s: 90
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id assign_nonexistent_node_user--workload-burst--r002
+      --max-rounds 5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
 - episode_id: assign_nonexistent_node_user--timing-delayed--r002
   case_id: assign_nonexistent_node_user
   native_problem_id: assign_to_non_existent_node_social_net-analysis-1
@@ -590,102 +1058,12 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
-- episode_id: auth_miss_url_shorten_mongodb--baseline--r001
-  case_id: auth_miss_url_shorten_mongodb
-  native_problem_id: auth_miss_mongodb-analysis-1
-  variation: baseline
-  pair_id: auth_miss_url_shorten_mongodb--r001
-  observability_pair_id: auth_miss_url_shorten_mongodb--baseline
-  observability:
-    repeat: 1
-    name: full
-    masked_actions: []
-    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
-  repeat: 1
-  seed: 1060214000
-  dataset:
-    role: test
-    split_policy: base_episode
-    split_group: auth_miss_mongodb-analysis-1
-  fixed_environment:
-    deployment: kind
-    cluster_profile: control_plane_plus_worker
-    topology: native
-    application_version: native
-    observability:
-      interface: aiops_native
-      native_actions:
-      - get_logs
-      - get_metrics
-      - read_metrics
-      - get_traces
-      - read_traces
-      - exec_shell
-      availability: per_problem_initialization
-      scope_to_namespace: true
-      filter_from_episode_start: true
-  ground_truth:
-    namespace: test-social-network
-    application: Social Network
-    component:
-      kind: Deployment
-      name: url-shorten-mongodb
-    system_level: Application
-    fault_type: Misconfiguration
-  base_ground_truth:
-    namespace: test-social-network
-    application: Social Network
-    component:
-      kind: Deployment
-      name: url-shorten-mongodb
-    system_level: Application
-    fault_type: Misconfiguration
-  labels:
-    fault_injected: true
-    root_cause_set:
-    - auth_miss_url_shorten_mongodb
-  scenario:
-    target:
-      name: native
-      implementation: native
-      parameters:
-        selection: native_problem
-    workload:
-      name: baseline
-      implementation: native
-      parameters:
-        generator: wrk
-        rate: 10
-        dist: exp
-        connections: 2
-        threads: 2
-        duration_s: native
-    timing:
-      name: native
-      implementation: native
-      parameters:
-        activation: native
-        duration_s: native
-  execution:
-    status: native_ready
-    reason: null
-    required_adapters: []
-    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
-    command: python -m paper_experiments.run --method ours --episode-id auth_miss_url_shorten_mongodb--baseline--r001 --max-rounds
-      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
-    auto_execute: false
-    seed_passed_to_runner: true
-    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
-  validation:
-    verify_service_ready: true
-    verify_fault_active: true
-    verify_recovery: true
-- episode_id: auth_miss_url_shorten_mongodb--baseline--r002
-  case_id: auth_miss_url_shorten_mongodb
-  native_problem_id: auth_miss_mongodb-analysis-1
-  variation: baseline
-  pair_id: auth_miss_url_shorten_mongodb--r002
-  observability_pair_id: auth_miss_url_shorten_mongodb--baseline
+- episode_id: assign_nonexistent_node_user--timing-transient--r002
+  case_id: assign_nonexistent_node_user
+  native_problem_id: assign_to_non_existent_node_social_net-analysis-1
+  variation: timing:transient
+  pair_id: assign_nonexistent_node_user--r002
+  observability_pair_id: assign_nonexistent_node_user--timing-transient
   observability:
     repeat: 2
     name: no_trace
@@ -694,11 +1072,11 @@ episodes:
     - read_traces
     description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 1060214000
+  seed: 657089538
   dataset:
     role: test
     split_policy: base_episode
-    split_group: auth_miss_mongodb-analysis-1
+    split_group: assign_to_non_existent_node_social_net-analysis-1
   fixed_environment:
     deployment: kind
     cluster_profile: control_plane_plus_worker
@@ -721,21 +1099,21 @@ episodes:
     application: Social Network
     component:
       kind: Deployment
-      name: url-shorten-mongodb
-    system_level: Application
-    fault_type: Misconfiguration
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
   base_ground_truth:
     namespace: test-social-network
     application: Social Network
     component:
       kind: Deployment
-      name: url-shorten-mongodb
-    system_level: Application
-    fault_type: Misconfiguration
+      name: user-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
   labels:
     fault_injected: true
     root_cause_set:
-    - auth_miss_url_shorten_mongodb
+    - assign_nonexistent_node_user
   scenario:
     target:
       name: native
@@ -753,18 +1131,20 @@ episodes:
         threads: 2
         duration_s: native
     timing:
-      name: native
-      implementation: native
+      name: transient
+      implementation: adapter_required
       parameters:
-        activation: native
-        duration_s: native
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
   execution:
-    status: native_ready
+    status: adapter_ready
     reason: null
-    required_adapters: []
+    required_adapters:
+    - fault_timing_adapter
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
-    command: python -m paper_experiments.run --method ours --episode-id auth_miss_url_shorten_mongodb--baseline--r002 --max-rounds
-      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    command: python -m paper_experiments.run --method ours --episode-id assign_nonexistent_node_user--timing-transient--r002
+      --max-rounds 5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
     seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
@@ -855,6 +1235,98 @@ episodes:
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
     command: python -m paper_experiments.run --method ours --episode-id target_port_user--baseline--r001 --max-rounds 5 --provider
       qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: target_port_user--workload-steady_high--r001
+  case_id: target_port_user
+  native_problem_id: k8s_target_port-misconfig-analysis-1
+  variation: workload:steady_high
+  pair_id: target_port_user--r001
+  observability_pair_id: target_port_user--workload-steady_high
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 1161330085
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: user-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: user-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: steady_high
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        rate: 20
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: 60
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_user--workload-steady_high--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
     seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
@@ -1046,6 +1518,98 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
+- episode_id: target_port_user--timing-transient--r001
+  case_id: target_port_user
+  native_problem_id: k8s_target_port-misconfig-analysis-1
+  variation: timing:transient
+  pair_id: target_port_user--r001
+  observability_pair_id: target_port_user--timing-transient
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 1161330085
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: user-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: user-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: transient
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_user--timing-transient--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
 - episode_id: target_port_user--baseline--r002
   case_id: target_port_user
   native_problem_id: k8s_target_port-misconfig-analysis-1
@@ -1131,6 +1695,100 @@ episodes:
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
     command: python -m paper_experiments.run --method ours --episode-id target_port_user--baseline--r002 --max-rounds 5 --provider
       qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: target_port_user--workload-steady_high--r002
+  case_id: target_port_user
+  native_problem_id: k8s_target_port-misconfig-analysis-1
+  variation: workload:steady_high
+  pair_id: target_port_user--r002
+  observability_pair_id: target_port_user--workload-steady_high
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 1161330085
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: user-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: user-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: steady_high
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        rate: 20
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: 60
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_user--workload-steady_high--r002 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
     seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
@@ -1326,6 +1984,282 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
+- episode_id: target_port_user--timing-transient--r002
+  case_id: target_port_user
+  native_problem_id: k8s_target_port-misconfig-analysis-1
+  variation: timing:transient
+  pair_id: target_port_user--r002
+  observability_pair_id: target_port_user--timing-transient
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 1161330085
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: user-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: user-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: transient
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_user--timing-transient--r002 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: target_port_text--baseline--r001
+  case_id: target_port_text
+  native_problem_id: k8s_target_port-misconfig-analysis-2
+  variation: baseline
+  pair_id: target_port_text--r001
+  observability_pair_id: target_port_text--baseline
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 273631835
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_text
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: native_ready
+    reason: null
+    required_adapters: []
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_text--baseline--r001 --max-rounds 5 --provider
+      qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: target_port_text--workload-steady_high--r001
+  case_id: target_port_text
+  native_problem_id: k8s_target_port-misconfig-analysis-2
+  variation: workload:steady_high
+  pair_id: target_port_text--r001
+  observability_pair_id: target_port_text--workload-steady_high
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 273631835
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_text
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: steady_high
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        rate: 20
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: 60
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_text--workload-steady_high--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
 - episode_id: target_port_text--workload-burst--r001
   case_id: target_port_text
   native_problem_id: k8s_target_port-misconfig-analysis-2
@@ -1502,6 +2436,284 @@ episodes:
     - fault_timing_adapter
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
     command: python -m paper_experiments.run --method ours --episode-id target_port_text--timing-delayed--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: target_port_text--timing-transient--r001
+  case_id: target_port_text
+  native_problem_id: k8s_target_port-misconfig-analysis-2
+  variation: timing:transient
+  pair_id: target_port_text--r001
+  observability_pair_id: target_port_text--timing-transient
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 273631835
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_text
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: transient
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_text--timing-transient--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: target_port_text--baseline--r002
+  case_id: target_port_text
+  native_problem_id: k8s_target_port-misconfig-analysis-2
+  variation: baseline
+  pair_id: target_port_text--r002
+  observability_pair_id: target_port_text--baseline
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 273631835
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_text
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: native_ready
+    reason: null
+    required_adapters: []
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_text--baseline--r002 --max-rounds 5 --provider
+      qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: target_port_text--workload-steady_high--r002
+  case_id: target_port_text
+  native_problem_id: k8s_target_port-misconfig-analysis-2
+  variation: workload:steady_high
+  pair_id: target_port_text--r002
+  observability_pair_id: target_port_text--workload-steady_high
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 273631835
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_text
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: steady_high
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        rate: 20
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: 60
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_text--workload-steady_high--r002 --max-rounds
       5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
@@ -1698,6 +2910,100 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
+- episode_id: target_port_text--timing-transient--r002
+  case_id: target_port_text
+  native_problem_id: k8s_target_port-misconfig-analysis-2
+  variation: timing:transient
+  pair_id: target_port_text--r002
+  observability_pair_id: target_port_text--timing-transient
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 273631835
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_text
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: transient
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_text--timing-transient--r002 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
 - episode_id: target_port_post_storage--baseline--r001
   case_id: target_port_post_storage
   native_problem_id: k8s_target_port-misconfig-analysis-3
@@ -1880,6 +3186,99 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
+- episode_id: target_port_post_storage--workload-burst--r001
+  case_id: target_port_post_storage
+  native_problem_id: k8s_target_port-misconfig-analysis-3
+  variation: workload:burst
+  pair_id: target_port_post_storage--r001
+  observability_pair_id: target_port_post_storage--workload-burst
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 685897493
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_post_storage
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: burst
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        background_rate: 10
+        peak_rate: 30
+        ramp_up_s: 5
+        hold_s: 10
+        ramp_down_s: 5
+        duration_s: 90
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_post_storage--workload-burst--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
 - episode_id: target_port_post_storage--timing-delayed--r001
   case_id: target_port_post_storage
   native_problem_id: k8s_target_port-misconfig-analysis-3
@@ -1963,6 +3362,98 @@ episodes:
     - fault_timing_adapter
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
     command: python -m paper_experiments.run --method ours --episode-id target_port_post_storage--timing-delayed--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: target_port_post_storage--timing-transient--r001
+  case_id: target_port_post_storage
+  native_problem_id: k8s_target_port-misconfig-analysis-3
+  variation: timing:transient
+  pair_id: target_port_post_storage--r001
+  observability_pair_id: target_port_post_storage--timing-transient
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 685897493
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_post_storage
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: transient
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_post_storage--timing-transient--r001 --max-rounds
       5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
@@ -2157,6 +3648,101 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
+- episode_id: target_port_post_storage--workload-burst--r002
+  case_id: target_port_post_storage
+  native_problem_id: k8s_target_port-misconfig-analysis-3
+  variation: workload:burst
+  pair_id: target_port_post_storage--r002
+  observability_pair_id: target_port_post_storage--workload-burst
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 685897493
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: social_target_port_misconfig
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Service
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - target_port_post_storage
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: burst
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        background_rate: 10
+        peak_rate: 30
+        ramp_up_s: 5
+        hold_s: 10
+        ramp_down_s: 5
+        duration_s: 90
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id target_port_post_storage--workload-burst--r002 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
 - episode_id: target_port_post_storage--timing-delayed--r002
   case_id: target_port_post_storage
   native_problem_id: k8s_target_port-misconfig-analysis-3
@@ -2250,102 +3836,12 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
-- episode_id: revoke_auth_mongodb_geo--baseline--r001
-  case_id: revoke_auth_mongodb_geo
-  native_problem_id: revoke_auth_mongodb-analysis-1
-  variation: baseline
-  pair_id: revoke_auth_mongodb_geo--r001
-  observability_pair_id: revoke_auth_mongodb_geo--baseline
-  observability:
-    repeat: 1
-    name: full
-    masked_actions: []
-    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
-  repeat: 1
-  seed: 732436058
-  dataset:
-    role: test
-    split_policy: base_episode
-    split_group: revoke_auth_mongodb-analysis-1
-  fixed_environment:
-    deployment: kind
-    cluster_profile: control_plane_plus_worker
-    topology: native
-    application_version: native
-    observability:
-      interface: aiops_native
-      native_actions:
-      - get_logs
-      - get_metrics
-      - read_metrics
-      - get_traces
-      - read_traces
-      - exec_shell
-      availability: per_problem_initialization
-      scope_to_namespace: true
-      filter_from_episode_start: true
-  ground_truth:
-    namespace: test-hotel-reservation
-    application: Hotel Reservation
-    component:
-      kind: Deployment
-      name: mongodb-geo
-    system_level: Application
-    fault_type: Authentication Issue
-  base_ground_truth:
-    namespace: test-hotel-reservation
-    application: Hotel Reservation
-    component:
-      kind: Deployment
-      name: mongodb-geo
-    system_level: Application
-    fault_type: Authentication Issue
-  labels:
-    fault_injected: true
-    root_cause_set:
-    - revoke_auth_mongodb_geo
-  scenario:
-    target:
-      name: native
-      implementation: native
-      parameters:
-        selection: native_problem
-    workload:
-      name: baseline
-      implementation: native
-      parameters:
-        generator: wrk
-        rate: 10
-        dist: exp
-        connections: 2
-        threads: 2
-        duration_s: native
-    timing:
-      name: native
-      implementation: native
-      parameters:
-        activation: native
-        duration_s: native
-  execution:
-    status: native_ready
-    reason: null
-    required_adapters: []
-    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
-    command: python -m paper_experiments.run --method ours --episode-id revoke_auth_mongodb_geo--baseline--r001 --max-rounds
-      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
-    auto_execute: false
-    seed_passed_to_runner: true
-    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
-  validation:
-    verify_service_ready: true
-    verify_fault_active: true
-    verify_recovery: true
-- episode_id: revoke_auth_mongodb_geo--baseline--r002
-  case_id: revoke_auth_mongodb_geo
-  native_problem_id: revoke_auth_mongodb-analysis-1
-  variation: baseline
-  pair_id: revoke_auth_mongodb_geo--r002
-  observability_pair_id: revoke_auth_mongodb_geo--baseline
+- episode_id: target_port_post_storage--timing-transient--r002
+  case_id: target_port_post_storage
+  native_problem_id: k8s_target_port-misconfig-analysis-3
+  variation: timing:transient
+  pair_id: target_port_post_storage--r002
+  observability_pair_id: target_port_post_storage--timing-transient
   observability:
     repeat: 2
     name: no_trace
@@ -2354,11 +3850,11 @@ episodes:
     - read_traces
     description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 732436058
+  seed: 685897493
   dataset:
     role: test
     split_policy: base_episode
-    split_group: revoke_auth_mongodb-analysis-1
+    split_group: social_target_port_misconfig
   fixed_environment:
     deployment: kind
     cluster_profile: control_plane_plus_worker
@@ -2377,25 +3873,25 @@ episodes:
       scope_to_namespace: true
       filter_from_episode_start: true
   ground_truth:
-    namespace: test-hotel-reservation
-    application: Hotel Reservation
+    namespace: test-social-network
+    application: Social Network
     component:
-      kind: Deployment
-      name: mongodb-geo
-    system_level: Application
-    fault_type: Authentication Issue
+      kind: Service
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
   base_ground_truth:
-    namespace: test-hotel-reservation
-    application: Hotel Reservation
+    namespace: test-social-network
+    application: Social Network
     component:
-      kind: Deployment
-      name: mongodb-geo
-    system_level: Application
-    fault_type: Authentication Issue
+      kind: Service
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
   labels:
     fault_injected: true
     root_cause_set:
-    - revoke_auth_mongodb_geo
+    - target_port_post_storage
   scenario:
     target:
       name: native
@@ -2413,17 +3909,19 @@ episodes:
         threads: 2
         duration_s: native
     timing:
-      name: native
-      implementation: native
+      name: transient
+      implementation: adapter_required
       parameters:
-        activation: native
-        duration_s: native
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
   execution:
-    status: native_ready
+    status: adapter_ready
     reason: null
-    required_adapters: []
+    required_adapters:
+    - fault_timing_adapter
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
-    command: python -m paper_experiments.run --method ours --episode-id revoke_auth_mongodb_geo--baseline--r002 --max-rounds
+    command: python -m paper_experiments.run --method ours --episode-id target_port_post_storage--timing-transient--r002 --max-rounds
       5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
@@ -2432,23 +3930,23 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
-- episode_id: revoke_auth_mongodb_rate--baseline--r001
-  case_id: revoke_auth_mongodb_rate
-  native_problem_id: revoke_auth_mongodb-analysis-2
+- episode_id: scale_pod_zero_user--baseline--r001
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
   variation: baseline
-  pair_id: revoke_auth_mongodb_rate--r001
-  observability_pair_id: revoke_auth_mongodb_rate--baseline
+  pair_id: scale_pod_zero_user--r001
+  observability_pair_id: scale_pod_zero_user--baseline
   observability:
     repeat: 1
     name: full
     masked_actions: []
     description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
   repeat: 1
-  seed: 395967279
+  seed: 2098283546
   dataset:
     role: test
     split_policy: base_episode
-    split_group: revoke_auth_mongodb-analysis-2
+    split_group: scale_pod_zero_social_net-analysis-1
   fixed_environment:
     deployment: kind
     cluster_profile: control_plane_plus_worker
@@ -2467,25 +3965,25 @@ episodes:
       scope_to_namespace: true
       filter_from_episode_start: true
   ground_truth:
-    namespace: test-hotel-reservation
-    application: Hotel Reservation
+    namespace: test-social-network
+    application: Social Network
     component:
       kind: Deployment
-      name: mongodb-rate
-    system_level: Application
-    fault_type: Authentication Issue
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
   base_ground_truth:
-    namespace: test-hotel-reservation
-    application: Hotel Reservation
+    namespace: test-social-network
+    application: Social Network
     component:
       kind: Deployment
-      name: mongodb-rate
-    system_level: Application
-    fault_type: Authentication Issue
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
   labels:
     fault_injected: true
     root_cause_set:
-    - revoke_auth_mongodb_rate
+    - scale_pod_zero_user
   scenario:
     target:
       name: native
@@ -2513,7 +4011,99 @@ episodes:
     reason: null
     required_adapters: []
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
-    command: python -m paper_experiments.run --method ours --episode-id revoke_auth_mongodb_rate--baseline--r001 --max-rounds
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--baseline--r001 --max-rounds 5
+      --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: scale_pod_zero_user--workload-steady_high--r001
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
+  variation: workload:steady_high
+  pair_id: scale_pod_zero_user--r001
+  observability_pair_id: scale_pod_zero_user--workload-steady_high
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 2098283546
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: scale_pod_zero_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - scale_pod_zero_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: steady_high
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        rate: 20
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: 60
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--workload-steady_high--r001 --max-rounds
       5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
@@ -2522,12 +4112,288 @@ episodes:
     verify_service_ready: true
     verify_fault_active: true
     verify_recovery: true
-- episode_id: revoke_auth_mongodb_rate--baseline--r002
-  case_id: revoke_auth_mongodb_rate
-  native_problem_id: revoke_auth_mongodb-analysis-2
+- episode_id: scale_pod_zero_user--workload-burst--r001
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
+  variation: workload:burst
+  pair_id: scale_pod_zero_user--r001
+  observability_pair_id: scale_pod_zero_user--workload-burst
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 2098283546
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: scale_pod_zero_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - scale_pod_zero_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: burst
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        background_rate: 10
+        peak_rate: 30
+        ramp_up_s: 5
+        hold_s: 10
+        ramp_down_s: 5
+        duration_s: 90
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--workload-burst--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: scale_pod_zero_user--timing-delayed--r001
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
+  variation: timing:delayed
+  pair_id: scale_pod_zero_user--r001
+  observability_pair_id: scale_pod_zero_user--timing-delayed
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 2098283546
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: scale_pod_zero_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - scale_pod_zero_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: delayed
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--timing-delayed--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: scale_pod_zero_user--timing-transient--r001
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
+  variation: timing:transient
+  pair_id: scale_pod_zero_user--r001
+  observability_pair_id: scale_pod_zero_user--timing-transient
+  observability:
+    repeat: 1
+    name: full
+    masked_actions: []
+    description: 保留任务原生日志、指标、Trace、Kubernetes 状态及事件接口。
+  repeat: 1
+  seed: 2098283546
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: scale_pod_zero_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - scale_pod_zero_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: transient
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--timing-transient--r001 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: scale_pod_zero_user--baseline--r002
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
   variation: baseline
-  pair_id: revoke_auth_mongodb_rate--r002
-  observability_pair_id: revoke_auth_mongodb_rate--baseline
+  pair_id: scale_pod_zero_user--r002
+  observability_pair_id: scale_pod_zero_user--baseline
   observability:
     repeat: 2
     name: no_trace
@@ -2536,11 +4402,11 @@ episodes:
     - read_traces
     description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
   repeat: 2
-  seed: 395967279
+  seed: 2098283546
   dataset:
     role: test
     split_policy: base_episode
-    split_group: revoke_auth_mongodb-analysis-2
+    split_group: scale_pod_zero_social_net-analysis-1
   fixed_environment:
     deployment: kind
     cluster_profile: control_plane_plus_worker
@@ -2559,25 +4425,25 @@ episodes:
       scope_to_namespace: true
       filter_from_episode_start: true
   ground_truth:
-    namespace: test-hotel-reservation
-    application: Hotel Reservation
+    namespace: test-social-network
+    application: Social Network
     component:
       kind: Deployment
-      name: mongodb-rate
-    system_level: Application
-    fault_type: Authentication Issue
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
   base_ground_truth:
-    namespace: test-hotel-reservation
-    application: Hotel Reservation
+    namespace: test-social-network
+    application: Social Network
     component:
       kind: Deployment
-      name: mongodb-rate
-    system_level: Application
-    fault_type: Authentication Issue
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
   labels:
     fault_injected: true
     root_cause_set:
-    - revoke_auth_mongodb_rate
+    - scale_pod_zero_user
   scenario:
     target:
       name: native
@@ -2605,7 +4471,383 @@ episodes:
     reason: null
     required_adapters: []
     cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
-    command: python -m paper_experiments.run --method ours --episode-id revoke_auth_mongodb_rate--baseline--r002 --max-rounds
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--baseline--r002 --max-rounds 5
+      --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: scale_pod_zero_user--workload-steady_high--r002
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
+  variation: workload:steady_high
+  pair_id: scale_pod_zero_user--r002
+  observability_pair_id: scale_pod_zero_user--workload-steady_high
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 2098283546
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: scale_pod_zero_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - scale_pod_zero_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: steady_high
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        rate: 20
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: 60
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--workload-steady_high--r002 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: scale_pod_zero_user--workload-burst--r002
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
+  variation: workload:burst
+  pair_id: scale_pod_zero_user--r002
+  observability_pair_id: scale_pod_zero_user--workload-burst
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 2098283546
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: scale_pod_zero_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - scale_pod_zero_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: burst
+      implementation: adapter_required
+      parameters:
+        generator: wrk
+        background_rate: 10
+        peak_rate: 30
+        ramp_up_s: 5
+        hold_s: 10
+        ramp_down_s: 5
+        duration_s: 90
+        warmup_s: 15
+    timing:
+      name: native
+      implementation: native
+      parameters:
+        activation: native
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - workload_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--workload-burst--r002 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: scale_pod_zero_user--timing-delayed--r002
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
+  variation: timing:delayed
+  pair_id: scale_pod_zero_user--r002
+  observability_pair_id: scale_pod_zero_user--timing-delayed
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 2098283546
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: scale_pod_zero_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - scale_pod_zero_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: delayed
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: native
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--timing-delayed--r002 --max-rounds
+      5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
+    auto_execute: false
+    seed_passed_to_runner: true
+    seed_note: runner 从 episode 读取 seed，用于配对和已注册替代目标的选择。
+  validation:
+    verify_service_ready: true
+    verify_fault_active: true
+    verify_recovery: true
+- episode_id: scale_pod_zero_user--timing-transient--r002
+  case_id: scale_pod_zero_user
+  native_problem_id: scale_pod_zero_social_net-analysis-1
+  variation: timing:transient
+  pair_id: scale_pod_zero_user--r002
+  observability_pair_id: scale_pod_zero_user--timing-transient
+  observability:
+    repeat: 2
+    name: no_trace
+    masked_actions:
+    - get_traces
+    - read_traces
+    description: 仅从原生工具目录屏蔽 Trace 导出与读取，其余观测接口不变。
+  repeat: 2
+  seed: 2098283546
+  dataset:
+    role: test
+    split_policy: base_episode
+    split_group: scale_pod_zero_social_net-analysis-1
+  fixed_environment:
+    deployment: kind
+    cluster_profile: control_plane_plus_worker
+    topology: native
+    application_version: native
+    observability:
+      interface: aiops_native
+      native_actions:
+      - get_logs
+      - get_metrics
+      - read_metrics
+      - get_traces
+      - read_traces
+      - exec_shell
+      availability: per_problem_initialization
+      scope_to_namespace: true
+      filter_from_episode_start: true
+  ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  base_ground_truth:
+    namespace: test-social-network
+    application: Social Network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  labels:
+    fault_injected: true
+    root_cause_set:
+    - scale_pod_zero_user
+  scenario:
+    target:
+      name: native
+      implementation: native
+      parameters:
+        selection: native_problem
+    workload:
+      name: baseline
+      implementation: native
+      parameters:
+        generator: wrk
+        rate: 10
+        dist: exp
+        connections: 2
+        threads: 2
+        duration_s: native
+    timing:
+      name: transient
+      implementation: adapter_required
+      parameters:
+        start_delay_s: 30
+        duration_s: 20
+        recovery_check: true
+  execution:
+    status: adapter_ready
+    reason: null
+    required_adapters:
+    - fault_timing_adapter
+    cwd: /Users/zjcheng/Documents/paper/实验/AIOpsLab
+    command: python -m paper_experiments.run --method ours --episode-id scale_pod_zero_user--timing-transient--r002 --max-rounds
       5 --provider qwen --classification system_layer --ablation no_memory --plan scenario_augmentation/expanded_plan.yaml
     auto_execute: false
     seed_passed_to_runner: true
@@ -2620,6 +4862,6 @@ execution_notice: 本文件只是执行计划；命令仅表示配置可执行�
 split:
   name: test
   fault_count: 1
-  seed: 20261120
-  selection_policy: directed_60_20_20_v3
+  seed: 20261123
+  selection_policy: directed_native_component_min_move_v4
   source_plan: expanded_plan.yaml

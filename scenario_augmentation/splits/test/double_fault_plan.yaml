@@ -50,9 +50,79 @@ episodes:
       name: text-service
     system_level: Virtualization
     fault_type: Misconfiguration
+- episode_id: parallel_social_port_text__scale_user--r001
+  repeat: 1
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - target_port_text--baseline--r001
+  - scale_pod_zero_user--baseline--r001
+  faults:
+  - fault_id: port_text
+    case_id: target_port_text
+    problem_id: k8s_target_port-misconfig-analysis-2
+    namespace: test-social-network
+    component:
+      kind: Service
+      name: text-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  - fault_id: scale_user
+    case_id: scale_pod_zero_user
+    problem_id: scale_pod_zero_social_net-analysis-1
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+- episode_id: parallel_social_port_post_storage__scale_user--r001
+  repeat: 1
+  primary_problem_id: k8s_target_port-misconfig-analysis-3
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - target_port_post_storage--baseline--r001
+  - scale_pod_zero_user--baseline--r001
+  faults:
+  - fault_id: port_post_storage
+    case_id: target_port_post_storage
+    problem_id: k8s_target_port-misconfig-analysis-3
+    namespace: test-social-network
+    component:
+      kind: Service
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  - fault_id: scale_user
+    case_id: scale_pod_zero_user
+    problem_id: scale_pod_zero_social_net-analysis-1
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
 split:
   name: test
   fault_count: 2
-  seed: 20261120
-  selection_policy: directed_60_20_20_v3
+  seed: 20261123
+  selection_policy: directed_native_component_min_move_v4
   source_plan: parallel_fault_plan.yaml

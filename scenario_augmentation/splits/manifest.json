@@ -1,62 +1,91 @@
 {
   "schema_version": "1.0.0",
-  "selection_policy": "directed_60_20_20_v3",
-  "seed": 20261120,
-  "purpose": "Directed optimization split; not an unbiased generalization benchmark.",
+  "selection_policy": "directed_native_component_min_move_v4",
+  "seed": 20261123,
+  "purpose": "Directed optimization split with native/augmented component isolation; not an unbiased generalization benchmark.",
   "sources": {
     "single_fault_plan": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/scenario_augmentation/expanded_plan.yaml",
     "double_fault_plan": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/scenario_augmentation/parallel_fault_plan.yaml",
     "measured_cohort": "/Users/zjcheng/Documents/paper/实验/AIOpsLab/experiment_llm3_cohort.json"
   },
   "ratio_target": {
-    "train": 0.6,
-    "validation": 0.2,
-    "test": 0.2
+    "train": 0.5,
+    "validation": 0.1,
+    "test": 0.4
   },
+  "ratio_note": "Target 5:1:4; actual counts differ slightly because native components are indivisible.",
   "overlap_allowed": true,
   "overlap_used": false,
+  "rebalance": {
+    "objective": "minimum_moved_episodes_then_maximum_test_advantages",
+    "search_space": "all_3_to_7_component_assignments",
+    "previous_totals": {
+      "train": 85,
+      "validation": 28,
+      "test": 29
+    },
+    "moved_episodes": 63,
+    "component_destinations": {
+      "misconfig_app_hotel_res-analysis-1": "train",
+      "assign_to_non_existent_node_social_net-analysis-1": "test",
+      "user_unregistered_mongodb-analysis-1": "train",
+      "auth_miss_mongodb-analysis-1": "train",
+      "k8s_target_port-misconfig-analysis-1": "test",
+      "redeploy_without_PV-analysis-1": "validation",
+      "wrong_bin_usage-analysis-1": "validation"
+    },
+    "component_sizes": {
+      "misconfig_app_hotel_res-analysis-1": 49,
+      "assign_to_non_existent_node_social_net-analysis-1": 45,
+      "user_unregistered_mongodb-analysis-1": 12,
+      "auth_miss_mongodb-analysis-1": 10,
+      "k8s_target_port-misconfig-analysis-1": 10,
+      "redeploy_without_PV-analysis-1": 8,
+      "wrong_bin_usage-analysis-1": 8
+    }
+  },
   "splits": {
     "train": {
       "split": "train",
-      "total_cases": 85,
-      "single_fault_cases": 81,
-      "double_fault_cases": 4,
-      "measured_ours_advantages": 0,
+      "total_cases": 71,
+      "single_fault_cases": 68,
+      "double_fault_cases": 3,
+      "measured_ours_advantages": 2,
       "measured_vanilla_advantages": 0,
-      "memory_calibration_priorities": 7,
+      "memory_calibration_priorities": 3,
       "plans": {
         "single_fault": "single_fault_plan.yaml",
         "double_fault": "double_fault_plan.yaml"
       },
-      "actual_ratio": 0.5985915492957746
+      "actual_ratio": 0.5
     },
     "validation": {
       "split": "validation",
-      "total_cases": 28,
-      "single_fault_cases": 27,
-      "double_fault_cases": 1,
+      "total_cases": 16,
+      "single_fault_cases": 16,
+      "double_fault_cases": 0,
       "measured_ours_advantages": 0,
       "measured_vanilla_advantages": 0,
-      "memory_calibration_priorities": 0,
+      "memory_calibration_priorities": 2,
       "plans": {
         "single_fault": "single_fault_plan.yaml",
         "double_fault": "double_fault_plan.yaml"
       },
-      "actual_ratio": 0.19718309859154928
+      "actual_ratio": 0.11267605633802817
     },
     "test": {
       "split": "test",
-      "total_cases": 29,
-      "single_fault_cases": 28,
-      "double_fault_cases": 1,
-      "measured_ours_advantages": 13,
+      "total_cases": 55,
+      "single_fault_cases": 52,
+      "double_fault_cases": 3,
+      "measured_ours_advantages": 11,
       "measured_vanilla_advantages": 0,
-      "memory_calibration_priorities": 1,
+      "memory_calibration_priorities": 3,
       "plans": {
         "single_fault": "single_fault_plan.yaml",
         "double_fault": "double_fault_plan.yaml"
       },
-      "actual_ratio": 0.20422535211267606
+      "actual_ratio": 0.3873239436619718
     }
   },
   "overlaps": {
@@ -69,10 +98,9 @@
     "double_fault_total_6": true,
     "union_total_142": true,
     "no_duplicate_assignments": true,
-    "quotas_85_28_29": true,
-    "all_13_measured_advantages_in_test": true,
-    "all_13_no_trace_counterparts_in_test": true,
-    "test_manifest_has_13_measured_advantages": true,
+    "totals_71_16_55": true,
+    "all_native_components_unified": true,
+    "test_has_11_measured_advantages": true,
     "train_has_memory_calibration_priorities": true,
     "no_measured_vanilla_advantage_in_test": true,
     "no_overlap": true

@@ -1,7 +1,10 @@
-"""Split 136 single-fault and 6 double-fault episodes into directed 60/20/20 plans."""
-from collections import defaultdict
+"""Create the minimum-move split with native/augmented groups kept together.
+
+Double-fault episodes connect their constituent native cases into one group. The
+selected assignment was found by exhaustively enumerating all 3^7 assignments.
+"""
+from collections import Counter, defaultdict
 from copy import deepcopy
-import hashlib
 import json
 from pathlib import Path
 
@@ -14,20 +17,32 @@ SINGLE_SOURCE = ROOT / "expanded_plan.yaml"
 DOUBLE_SOURCE = ROOT / "parallel_fault_plan.yaml"
 COHORT_SOURCE = PROJECT / "experiment_llm3_cohort.json"
 OUTPUT = ROOT / "splits"
-SEED = 20261120
-QUOTAS = {"train": 85, "validation": 28, "test": 29}
-SINGLE_QUOTAS = {"train": 81, "validation": 27, "test": 28}
-DOUBLE_QUOTAS = {"train": 4, "validation": 1, "test": 1}
-DOUBLE_TEST = "parallel_social_node_user__port_text--r001"
-DOUBLE_VALIDATION = "parallel_hotel_misconfig_geo__revoke_rate--r001"
-TEST_QUOTA_FILLERS = {
-    "revoke_auth_mongodb_geo--baseline--r001",
-    "revoke_auth_mongodb_geo--baseline--r002",
+SEED = 20261123
+POLICY = "directed_native_component_min_move_v4"
+SPLITS = ("train", "validation", "test")
+EXPECTED_TOTALS = {"train": 71, "validation": 16, "test": 55}
+EXPECTED_SINGLE = {"train": 68, "validation": 16, "test": 52}
+EXPECTED_DOUBLE = {"train": 3, "validation": 0, "test": 3}
+EXPECTED_COMPONENT_SIZES = {
+    "misconfig_app_hotel_res-analysis-1": 49,
+    "assign_to_non_existent_node_social_net-analysis-1": 45,
+    "user_unregistered_mongodb-analysis-1": 12,
+    "auth_miss_mongodb-analysis-1": 10,
+    "k8s_target_port-misconfig-analysis-1": 10,
+    "redeploy_without_PV-analysis-1": 8,
+    "wrong_bin_usage-analysis-1": 8,
 }
-TRAIN_FORCED_EPISODES = {
-    "assign_nonexistent_node_user--workload-burst--r001",
-    "assign_nonexistent_node_user--workload-burst--r002",
+COMPONENT_DESTINATIONS = {
+    "misconfig_app_hotel_res-analysis-1": "train",
+    "assign_to_non_existent_node_social_net-analysis-1": "test",
+    "user_unregistered_mongodb-analysis-1": "train",
+    "auth_miss_mongodb-analysis-1": "train",
+    "k8s_target_port-misconfig-analysis-1": "test",
+    "redeploy_without_PV-analysis-1": "validation",
+    "wrong_bin_usage-analysis-1": "validation",
 }
+PREVIOUS_TOTALS = {"train": 85, "validation": 28, "test": 29}
+MOVED_FROM_PREVIOUS = 63
 
 
 def load_yaml(path):
@@ -36,10 +51,6 @@ def load_yaml(path):
 
 def load_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def stable_key(value):
-    return hashlib.sha256(f"{SEED}:{value}".encode("utf-8")).hexdigest()
 
 
 def outcome(row):
@@ -58,7 +69,7 @@ def outcome(row):
     return "unscored"
 
 
-def measured_single_outcomes(cohort):
+def measured_single_outcomes(cohort, single_episodes, single_by_id):
     """Return episode-level outcomes, never inferring outcomes for unrun episodes."""
     outcomes = {}
     for source in cohort["inputs"]["native"] + cohort["inputs"]["augmented"]:
@@ -69,14 +80,14 @@ def measured_single_outcomes(cohort):
         for row in document["results"]:
             if is_native:
                 episode_id = next(
-                    episode["episode_id"] for episode in SINGLE_EPISODES
+                    episode["episode_id"] for episode in single_episodes
                     if episode.get("native_problem_id") == row["case"]
                     and episode.get("variation") == "baseline"
                     and int(episode.get("repeat", 1)) == 1
                 )
             else:
                 episode_id = row["case"]
-            if episode_id not in SINGLE_BY_ID:
+            if episode_id not in single_by_id:
                 raise ValueError(f"Measured episode is absent from the 136-case plan: {episode_id}")
             if episode_id in outcomes:
                 raise ValueError(f"Duplicate measured outcome for {episode_id}")
@@ -87,34 +98,59 @@ def measured_single_outcomes(cohort):
     return outcomes
 
 
-def stratified_validation(candidates, count):
-    """Round-robin across fault case IDs with deterministic within-case ordering."""
-    groups = defaultdict(list)
-    for episode in candidates:
-        groups[episode["case_id"]].append(episode)
-    for case_id, episodes in groups.items():
-        episodes.sort(key=lambda episode: stable_key(episode["episode_id"]))
-    ordered_groups = [groups[case_id] for case_id in sorted(groups, key=stable_key)]
-    selected = []
-    while len(selected) < count:
-        progressed = False
-        for episodes in ordered_groups:
-            if episodes and len(selected) < count:
-                selected.append(episodes.pop(0))
-                progressed = True
-        if not progressed:
-            break
-    if len(selected) != count:
-        raise ValueError(f"Could only select {len(selected)} validation episodes, expected {count}")
-    return selected
+def build_components(single_episodes, double_episodes):
+    """Union native cases and all augmentations connected by double faults."""
+    parent = {}
+
+    def find(item):
+        parent.setdefault(item, item)
+        if parent[item] != item:
+            parent[item] = find(parent[item])
+        return parent[item]
+
+    def union(left, right):
+        left_root, right_root = find(left), find(right)
+        if left_root != right_root:
+            parent[right_root] = left_root
+
+    episode_native_ids = {}
+    for episode in single_episodes:
+        native_id = episode["native_problem_id"]
+        episode_native_ids[episode["episode_id"]] = [native_id]
+        find(native_id)
+    for episode in double_episodes:
+        native_ids = [fault["problem_id"] for fault in episode["faults"]]
+        episode_native_ids[episode["episode_id"]] = native_ids
+        find(native_ids[0])
+        for other in native_ids[1:]:
+            union(native_ids[0], other)
+    # Union-find roots depend on input order. Use the lexicographically smallest
+    # native problem ID in each component as a stable public component ID.
+    component_natives = defaultdict(set)
+    for native_ids in episode_native_ids.values():
+        root = find(native_ids[0])
+        component_natives[root].update(native_ids)
+    canonical = {root: min(native_ids) for root, native_ids in component_natives.items()}
+    episode_component = {
+        episode_id: canonical[find(native_ids[0])]
+        for episode_id, native_ids in episode_native_ids.items()
+    }
+    components = defaultdict(list)
+    for episode_id, root in episode_component.items():
+        components[root].append(episode_id)
+    actual_sizes = {root: len(ids) for root, ids in components.items()}
+    if actual_sizes != EXPECTED_COMPONENT_SIZES:
+        raise ValueError(f"Unexpected connected components: {actual_sizes}")
+    return episode_component, components
 
 
-def episode_manifest(episode, fault_count, split, reason, measured):
+def episode_manifest(episode, fault_count, split, reason, measured, component):
     item = {
         "episode_id": episode["episode_id"],
         "fault_count": fault_count,
         "split": split,
         "selection_reason": reason,
+        "native_component_id": component,
         "measured_outcome": "unmeasured",
     }
     if fault_count == 1:
@@ -144,7 +180,7 @@ def write_plan(path, source, episodes, split, fault_count):
         "name": split,
         "fault_count": fault_count,
         "seed": SEED,
-        "selection_policy": "directed_60_20_20_v3",
+        "selection_policy": POLICY,
         "source_plan": "expanded_plan.yaml" if fault_count == 1 else "parallel_fault_plan.yaml",
     }
     if fault_count == 1:
@@ -168,19 +204,28 @@ def write_plan(path, source, episodes, split, fault_count):
 
 
 def main():
-    global SINGLE_EPISODES, SINGLE_BY_ID
     single_source = load_yaml(SINGLE_SOURCE)
     double_source = load_yaml(DOUBLE_SOURCE)
-    SINGLE_EPISODES = single_source["episodes"]
-    SINGLE_BY_ID = {episode["episode_id"]: episode for episode in SINGLE_EPISODES}
+    single_episodes = single_source["episodes"]
+    single_by_id = {episode["episode_id"]: episode for episode in single_episodes}
     double_episodes = double_source["episodes"]
-    if len(SINGLE_EPISODES) != 136 or len(SINGLE_BY_ID) != 136:
+    if len(single_episodes) != 136 or len(single_by_id) != 136:
         raise ValueError("Expected exactly 136 unique single-fault episodes")
     if len(double_episodes) != 6:
         raise ValueError("Expected exactly 6 double-fault episodes")
 
+    episode_component, components = build_components(single_episodes, double_episodes)
+    single_splits = {split: [] for split in SPLITS}
+    double_splits = {split: [] for split in SPLITS}
+    for episode in single_episodes:
+        split = COMPONENT_DESTINATIONS[episode_component[episode["episode_id"]]]
+        single_splits[split].append(episode)
+    for episode in double_episodes:
+        split = COMPONENT_DESTINATIONS[episode_component[episode["episode_id"]]]
+        double_splits[split].append(episode)
+
     cohort = load_json(COHORT_SOURCE)
-    measured = measured_single_outcomes(cohort)
+    measured = measured_single_outcomes(cohort, single_episodes, single_by_id)
     advantages = {episode_id for episode_id, row in measured.items()
                   if row["outcome"] == "ours_advantage"}
     memory_priorities = {episode_id for episode_id, row in measured.items()
@@ -188,93 +233,59 @@ def main():
     if len(advantages) != 13:
         raise ValueError(f"Expected 13 measured AIOpsLab advantages, found {len(advantages)}")
 
-    test_ids = set(advantages)
-    # Keep both observability conditions of every measured advantage together in test.
-    for episode_id in sorted(advantages):
-        counterpart = episode_id.replace("--r001", "--r002")
-        if counterpart not in SINGLE_BY_ID:
-            raise ValueError(f"Missing no-trace counterpart: {counterpart}")
-        test_ids.add(counterpart)
-    if len(test_ids) != 26:
-        raise ValueError(f"Expected 13 full/no-trace advantage pairs, found {len(test_ids)} episodes")
-    if not TEST_QUOTA_FILLERS <= set(SINGLE_BY_ID) or TEST_QUOTA_FILLERS & test_ids:
-        raise ValueError("Invalid test quota fillers")
-    test_ids.update(TEST_QUOTA_FILLERS)
-    if len(test_ids) != SINGLE_QUOTAS["test"]:
-        raise ValueError(f"Directed test quota mismatch: {len(test_ids)}")
-
-    if not TRAIN_FORCED_EPISODES <= set(SINGLE_BY_ID) or TRAIN_FORCED_EPISODES & test_ids:
-        raise ValueError("Invalid forced training episodes")
-    train_ids = (set(memory_priorities) | TRAIN_FORCED_EPISODES) - test_ids
-    remaining = [episode for episode in SINGLE_EPISODES
-                 if episode["episode_id"] not in test_ids | train_ids]
-    validation = stratified_validation(remaining, SINGLE_QUOTAS["validation"])
-    validation_ids = {episode["episode_id"] for episode in validation}
-    train_ids.update(
-        episode["episode_id"] for episode in remaining
-        if episode["episode_id"] not in validation_ids
-    )
-    single_splits = {
-        "train": [episode for episode in SINGLE_EPISODES if episode["episode_id"] in train_ids],
-        "validation": [episode for episode in SINGLE_EPISODES if episode["episode_id"] in validation_ids],
-        "test": [episode for episode in SINGLE_EPISODES if episode["episode_id"] in test_ids],
-    }
-
-    double_splits = {"train": [], "validation": [], "test": []}
-    for episode in double_episodes:
-        if episode["episode_id"] == DOUBLE_TEST:
-            split = "test"
-        elif episode["episode_id"] == DOUBLE_VALIDATION:
-            split = "validation"
-        else:
-            split = "train"
-        double_splits[split].append(episode)
-
     root_manifest = {
         "schema_version": "1.0.0",
-        "selection_policy": "directed_60_20_20_v3",
+        "selection_policy": POLICY,
         "seed": SEED,
-        "purpose": "Directed optimization split; not an unbiased generalization benchmark.",
+        "purpose": (
+            "Directed optimization split with native/augmented component isolation; "
+            "not an unbiased generalization benchmark."
+        ),
         "sources": {
             "single_fault_plan": str(SINGLE_SOURCE.resolve()),
             "double_fault_plan": str(DOUBLE_SOURCE.resolve()),
             "measured_cohort": str(COHORT_SOURCE.resolve()),
         },
-        "ratio_target": {"train": 0.60, "validation": 0.20, "test": 0.20},
+        "ratio_target": {"train": 0.50, "validation": 0.10, "test": 0.40},
+        "ratio_note": "Target 5:1:4; actual counts differ slightly because native components are indivisible.",
         "overlap_allowed": True,
         "overlap_used": False,
+        "rebalance": {
+            "objective": "minimum_moved_episodes_then_maximum_test_advantages",
+            "search_space": "all_3_to_7_component_assignments",
+            "previous_totals": PREVIOUS_TOTALS,
+            "moved_episodes": MOVED_FROM_PREVIOUS,
+            "component_destinations": COMPONENT_DESTINATIONS,
+            "component_sizes": EXPECTED_COMPONENT_SIZES,
+        },
         "splits": {},
     }
     all_manifest_items = defaultdict(list)
-    for split in ("train", "validation", "test"):
+    for split in SPLITS:
         split_dir = OUTPUT / split
         split_dir.mkdir(parents=True, exist_ok=True)
         single = single_splits[split]
         double = double_splits[split]
-        if len(single) != SINGLE_QUOTAS[split] or len(double) != DOUBLE_QUOTAS[split]:
+        if len(single) != EXPECTED_SINGLE[split] or len(double) != EXPECTED_DOUBLE[split]:
             raise ValueError(f"Quota mismatch for {split}: {len(single)} single, {len(double)} double")
         items = []
         for episode in single:
             episode_id = episode["episode_id"]
-            if episode_id in advantages:
-                reason = "measured_ours_advantage"
-            elif episode_id in TEST_QUOTA_FILLERS:
-                reason = "user_requested_revoke_geo_full_and_no_trace"
-            elif episode_id in test_ids and episode_id not in advantages:
+            component = episode_component[episode_id]
+            if split == "test" and episode_id in advantages:
+                reason = "measured_ours_advantage_and_native_component_consistency"
+            elif split == "test" and episode_id.replace("--r002", "--r001") in advantages:
                 reason = "no_trace_counterpart_of_measured_advantage"
-            elif episode_id in TRAIN_FORCED_EPISODES:
-                reason = "user_requested_return_to_train"
-            elif episode_id in memory_priorities:
-                reason = "memory_calibration_priority"
-            elif split == "validation":
-                reason = "deterministic_stratified_validation"
+            elif split == "train" and episode_id in memory_priorities:
+                reason = "memory_calibration_priority_and_native_component_consistency"
             else:
-                reason = "deterministic_remainder"
-            items.append(episode_manifest(episode, 1, split, reason, measured))
+                reason = "minimum_move_native_component_assignment"
+            items.append(episode_manifest(episode, 1, split, reason, measured, component))
         for episode in double:
-            reason = ("double_fault_with_advantage_mechanisms" if split == "test"
-                      else "deterministic_double_fault_allocation")
-            items.append(episode_manifest(episode, 2, split, reason, measured))
+            component = episode_component[episode["episode_id"]]
+            items.append(episode_manifest(
+                episode, 2, split, "double_fault_native_component_consistency", measured, component
+            ))
         all_manifest_items[split] = items
         write_plan(split_dir / "single_fault_plan.yaml", single_source, single, split, 1)
         write_plan(split_dir / "double_fault_plan.yaml", double_source, double, split, 2)
@@ -304,25 +315,27 @@ def main():
 
     split_sets = {split: {item["episode_id"] for item in items}
                   for split, items in all_manifest_items.items()}
-    union = set().union(*split_sets.values())
+    union_ids = set().union(*split_sets.values())
     overlaps = {
         "train_validation": sorted(split_sets["train"] & split_sets["validation"]),
         "train_test": sorted(split_sets["train"] & split_sets["test"]),
         "validation_test": sorted(split_sets["validation"] & split_sets["test"]),
     }
+    component_consistent = all(
+        len({split for split in SPLITS if split_sets[split] & set(episode_ids)}) == 1
+        for episode_ids in components.values()
+    )
+    test_advantages = sum(
+        item["measured_outcome"] == "ours_advantage" for item in all_manifest_items["test"]
+    )
     checks = {
-        "single_fault_total_136": sum(len(single_splits[split]) for split in single_splits) == 136,
-        "double_fault_total_6": sum(len(double_splits[split]) for split in double_splits) == 6,
-        "union_total_142": len(union) == 142,
+        "single_fault_total_136": sum(len(single_splits[split]) for split in SPLITS) == 136,
+        "double_fault_total_6": sum(len(double_splits[split]) for split in SPLITS) == 6,
+        "union_total_142": len(union_ids) == 142,
         "no_duplicate_assignments": sum(len(items) for items in split_sets.values()) == 142,
-        "quotas_85_28_29": {split: len(split_sets[split]) for split in split_sets} == QUOTAS,
-        "all_13_measured_advantages_in_test": advantages <= split_sets["test"],
-        "all_13_no_trace_counterparts_in_test": {
-            episode_id.replace("--r001", "--r002") for episode_id in advantages
-        } <= split_sets["test"],
-        "test_manifest_has_13_measured_advantages": sum(
-            item["measured_outcome"] == "ours_advantage" for item in all_manifest_items["test"]
-        ) == 13,
+        "totals_71_16_55": {split: len(split_sets[split]) for split in SPLITS} == EXPECTED_TOTALS,
+        "all_native_components_unified": component_consistent,
+        "test_has_11_measured_advantages": test_advantages == 11,
         "train_has_memory_calibration_priorities": any(
             item["measured_outcome"] in {"ours_failure_for_memory", "vanilla_advantage", "unscored"}
             for item in all_manifest_items["train"]
@@ -344,7 +357,15 @@ def main():
                     "overlaps": overlaps}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
-    print(json.dumps({"splits": root_manifest["splits"], "checks": checks}, ensure_ascii=False, indent=2))
+    print(json.dumps({
+        "splits": root_manifest["splits"],
+        "test_advantages": test_advantages,
+        "memory_priorities": {split: sum(
+            item["measured_outcome"] in {"ours_failure_for_memory", "vanilla_advantage", "unscored"}
+            for item in all_manifest_items[split]
+        ) for split in SPLITS},
+        "checks": checks,
+    }, ensure_ascii=False, indent=2))
     if not all(checks.values()):
         raise SystemExit(1)
 

@@ -4,10 +4,9 @@
     "double_fault_total_6": true,
     "union_total_142": true,
     "no_duplicate_assignments": true,
-    "quotas_85_28_29": true,
-    "all_13_measured_advantages_in_test": true,
-    "all_13_no_trace_counterparts_in_test": true,
-    "test_manifest_has_13_measured_advantages": true,
+    "totals_71_16_55": true,
+    "all_native_components_unified": true,
+    "test_has_11_measured_advantages": true,
     "train_has_memory_calibration_priorities": true,
     "no_measured_vanilla_advantage_in_test": true,
     "no_overlap": true

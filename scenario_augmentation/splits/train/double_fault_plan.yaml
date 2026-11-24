@@ -15,9 +15,9 @@ execution:
     --episode-id {episode_id} --output-root {output_root}
   notes: 注入调用顺序执行以避免资源写冲突；并行指故障有效窗口重叠。 当前入口验证故障生效、基线负载、逐项恢复和清理，不调用 LLM。 单故障原生 Analysis 评分不用于双故障标签。
 episodes:
-- episode_id: parallel_social_port_text__scale_user--r001
+- episode_id: parallel_hotel_misconfig_geo__revoke_rate--r001
   repeat: 1
-  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  primary_problem_id: misconfig_app_hotel_res-analysis-1
   workload:
     name: baseline
     implementation: native
@@ -29,62 +29,27 @@ episodes:
       threads: 2
       duration_s: native
   single_fault_controls:
-  - target_port_text--baseline--r001
-  - scale_pod_zero_user--baseline--r001
+  - misconfig_app_geo--baseline--r001
+  - revoke_auth_mongodb_rate--baseline--r001
   faults:
-  - fault_id: port_text
-    case_id: target_port_text
-    problem_id: k8s_target_port-misconfig-analysis-2
-    namespace: test-social-network
-    component:
-      kind: Service
-      name: text-service
-    system_level: Virtualization
-    fault_type: Misconfiguration
-  - fault_id: scale_user
-    case_id: scale_pod_zero_user
-    problem_id: scale_pod_zero_social_net-analysis-1
-    namespace: test-social-network
+  - fault_id: misconfig_geo
+    case_id: misconfig_app_geo
+    problem_id: misconfig_app_hotel_res-analysis-1
+    namespace: test-hotel-reservation
     component:
       kind: Deployment
-      name: user-service
-    system_level: Virtualization
-    fault_type: Operation Error
-- episode_id: parallel_social_port_post_storage__scale_user--r001
-  repeat: 1
-  primary_problem_id: k8s_target_port-misconfig-analysis-3
-  workload:
-    name: baseline
-    implementation: native
-    parameters:
-      generator: wrk
-      rate: 10
-      dist: exp
-      connections: 2
-      threads: 2
-      duration_s: native
-  single_fault_controls:
-  - target_port_post_storage--baseline--r001
-  - scale_pod_zero_user--baseline--r001
-  faults:
-  - fault_id: port_post_storage
-    case_id: target_port_post_storage
-    problem_id: k8s_target_port-misconfig-analysis-3
-    namespace: test-social-network
-    component:
-      kind: Service
-      name: post-storage-service
-    system_level: Virtualization
+      name: geo
+    system_level: Application
     fault_type: Misconfiguration
-  - fault_id: scale_user
-    case_id: scale_pod_zero_user
-    problem_id: scale_pod_zero_social_net-analysis-1
-    namespace: test-social-network
+  - fault_id: revoke_rate
+    case_id: revoke_auth_mongodb_rate
+    problem_id: revoke_auth_mongodb-analysis-2
+    namespace: test-hotel-reservation
     component:
       kind: Deployment
-      name: user-service
-    system_level: Virtualization
-    fault_type: Operation Error
+      name: mongodb-rate
+    system_level: Application
+    fault_type: Authentication Issue
 - episode_id: parallel_hotel_revoke_geo__revoke_rate--r001
   repeat: 1
   primary_problem_id: revoke_auth_mongodb-analysis-1
@@ -158,6 +123,6 @@ episodes:
 split:
   name: train
   fault_count: 2
-  seed: 20261120
-  selection_policy: directed_60_20_20_v3
+  seed: 20261123
+  selection_policy: directed_native_component_min_move_v4
   source_plan: parallel_fault_plan.yaml

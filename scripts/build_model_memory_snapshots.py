@@ -15,7 +15,10 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-TRAIN = ROOT / "scenario_augmentation" / "splits" / "train"
+TRAIN = (
+    ROOT / "aiopslab" / "data" / "results" / "paper_experiments"
+    / "extended_round_traces" / "plan_snapshot" / "train"
+)
 DEFAULT_MODELS = ["qwen3.8-flash", "qwen3.8-max"]
 DEFAULT_OUTPUT = ROOT / "aiopslab" / "data" / "results" / "paper_experiments" / "memory_build"
 DEFAULT_SNAPSHOTS = ROOT / "memory_snapshots"

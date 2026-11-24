@@ -382,11 +382,15 @@ def markdown_table(rows: list[dict]) -> str:
     ]
     for row in rows:
         ci = row["single_accuracy_delta_ci95"]
+        double_metrics = (
+            f"{row['double_exact_set_accuracy']:.3f}/{row['double_root_f1']:.3f}"
+            if row["n_double"] else "NA/NA"
+        )
         lines.append(
             f"| {row['epsilon']:.3f} | {row['max_rounds']} | "
             f"{round(row['single_exact_accuracy'] * row['n_single'])}/{row['n_single']} | "
             f"{row['single_exact_accuracy']:.3f} | {row['single_mean_rounds']:.3f} | "
-            f"{row['single_mean_tool_calls']:.2f} | {row['double_exact_set_accuracy']:.3f}/{row['double_root_f1']:.3f} | "
+            f"{row['single_mean_tool_calls']:.2f} | {double_metrics} | "
             f"{row['early_stops']} | [{ci[0]:+.3f}, {ci[1]:+.3f}] | {row['mcnemar_exact_p']:.4f} |"
         )
     return "\n".join(lines)

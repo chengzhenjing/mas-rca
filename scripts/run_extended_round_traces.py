@@ -30,11 +30,11 @@ def write_json(path: Path, value) -> None:
     temporary.replace(path)
 
 
-def tasks(split: str) -> list[dict]:
-    expected = 85 if split == "train" else 28
+def tasks(split: str, plan_root: Path | None = None, expected_cases: int | None = None) -> list[dict]:
+    expected = expected_cases if expected_cases is not None else (85 if split == "train" else 28)
     rows = []
     for fault_count, filename in ((1, "single_fault_plan.yaml"), (2, "double_fault_plan.yaml")):
-        plan = ROOT / "scenario_augmentation" / "splits" / split / filename
+        plan = (plan_root or ROOT / "scenario_augmentation" / "splits" / split) / filename
         document = yaml.safe_load(plan.read_text(encoding="utf-8"))
         for episode in document["episodes"]:
             rows.append({
@@ -119,12 +119,16 @@ def main() -> int:
     parser.add_argument("--trace-rounds", type=int, default=5)
     parser.add_argument("--output-root", required=True, type=Path)
     parser.add_argument("--python", type=Path, default=ROOT / "venv" / "bin" / "python")
+    parser.add_argument("--plan-root", type=Path, help="Frozen directory containing single_fault_plan.yaml and double_fault_plan.yaml")
+    parser.add_argument("--expected-cases", type=int, help="Override the expected episode count for an explicitly supplied latest split")
     parser.add_argument("--episode-id")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if args.trace_rounds != 5:
         parser.error("This extension runner requires --trace-rounds 5")
-    selected = tasks(args.split)
+    if args.expected_cases is not None and args.expected_cases <= 0:
+        parser.error("--expected-cases must be positive")
+    selected = tasks(args.split, args.plan_root, args.expected_cases)
     total = len(selected)
     if args.episode_id:
         selected = [row for row in selected if row["episode_id"] == args.episode_id]

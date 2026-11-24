@@ -1,36 +1,38 @@
 {
   "split_counts": {
     "train": {
-      "single": 81,
-      "double": 4,
-      "total": 85,
-      "measured_ours_advantages": 0,
-      "memory_calibration_priorities": 7
+      "single": 68,
+      "double": 3,
+      "total": 71,
+      "measured_ours_advantages": 2,
+      "memory_calibration_priorities": 3
     },
     "validation": {
-      "single": 27,
-      "double": 1,
-      "total": 28,
+      "single": 16,
+      "double": 0,
+      "total": 16,
       "measured_ours_advantages": 0,
-      "memory_calibration_priorities": 0
+      "memory_calibration_priorities": 2
     },
     "test": {
-      "single": 28,
-      "double": 1,
-      "total": 29,
-      "measured_ours_advantages": 13,
-      "memory_calibration_priorities": 1
+      "single": 52,
+      "double": 3,
+      "total": 55,
+      "measured_ours_advantages": 11,
+      "memory_calibration_priorities": 3
     }
   },
   "loaded_single_episodes": 136,
   "loaded_double_episodes": 6,
+  "native_components": 7,
   "checks": {
     "all_136_single_episodes_loaded": true,
     "all_6_double_episodes_loaded": true,
     "exact_source_union": true,
     "all_episode_definitions_unchanged": true,
-    "test_has_13_measured_advantages": true,
-    "train_has_7_memory_priorities": true
+    "all_7_native_components_unified": true,
+    "test_has_11_measured_advantages": true,
+    "train_has_3_memory_priorities": true
   },
   "all_checks_passed": true
 }

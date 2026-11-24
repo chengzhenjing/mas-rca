@@ -33,7 +33,7 @@ class Role:
 
 @dataclass(frozen=True)
 class ExperimentConfig:
-    max_rounds: int = 2
+    max_rounds: int = 4
     max_steps: int = 6
     dynamic_team: bool = True
     max_team_size: int = 3
@@ -44,7 +44,7 @@ class ExperimentConfig:
     stop_rule: str = "delta"
     force_rounds: bool = False
     tau: float = 0.8
-    epsilon: float = 0.125
+    epsilon: float = 0.075
     tool_output_chars: int = 12000
     tool_optimization: bool = True
     evidence_budget_chars: int = 30000
@@ -67,9 +67,9 @@ ABLATIONS = {
 
 
 def config_for(
-    ablation: str = "full", *, max_rounds: int = 2, max_steps: int = 6,
+    ablation: str = "full", *, max_rounds: int = 4, max_steps: int = 6,
     max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
-    epsilon: float = 0.125,
+    epsilon: float = 0.075,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
