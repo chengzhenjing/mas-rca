@@ -1556,6 +1556,69 @@ def _open_gaps(workspace: dict) -> list[dict]:
     ]
 
 
+DEPENDENCY_TYPE_SIGNATURES = re.compile(
+    r"FailedScheduling|didn't match Pod's node|0/\d+ nodes are available"
+    r"|nodeSelector|kubernetes\.io/hostname\s*:\s*\S+"
+    r"|referenc\w* (a )?(non-?existent|missing|unknown)",
+    re.IGNORECASE,
+)
+
+
+def inject_type_review_gaps(workspace: dict, round_num: int) -> list[dict]:
+    """Force a Misconfiguration-vs-Dependency review when evidence shows a missing reference target.
+
+    Signatures like FailedScheduling/nodeSelector mismatch or "referencing non-existent"
+    mean the configured target dependency does not exist; per the fault-type boundary rules
+    that is a Dependency Problem even though a configuration field carries a legal value.
+    The rule in the prompt alone is not reliably applied, so this injects a standing review
+    gap (re-injected each round while the signature holds) that asks the next expert to
+    explicitly compare the two types against the quoted evidence. No LLM cost.
+    """
+    registry = {item["id"]: item for item in workspace.get("evidence", [])}
+    new_gaps = []
+    for candidate in workspace["candidates"]:
+        # Drop stale injected gaps that survived a merge for an untouched candidate.
+        candidate["gaps"] = [
+            gap for gap in candidate["gaps"]
+            if not str(gap.get("id", "")).endswith(":g_type_review")
+        ]
+        if candidate["fault_type"] == "Dependency Problem":
+            continue
+        for ref in candidate["evidence"]:
+            record = registry.get(ref["id"])
+            if record is None or not DEPENDENCY_TYPE_SIGNATURES.search(_text(record["observation"])):
+                continue
+            source = record.get("source") or {}
+            parameters = source.get("parameters") or {}
+            args = [str(value) for value in parameters.values()]
+            if not args:
+                args = ["kubectl get pods -A -o wide | head -40"]
+            gap = {
+                "id": f"{candidate['id']}:g_type_review",
+                "missing_observation": (
+                    f"类型对照复核：证据 {ref['id']} 显示配置引用的目标依赖不存在或不可用"
+                    f"（“{_text(record['observation'])[:200]}”）。按类型边界规则，需显式对比 "
+                    f"Misconfiguration 与 Dependency Problem：引用该证据原文说明为何当前类型"
+                    f"（{candidate['fault_type']}）成立或不成立；若确认引用目标缺失，"
+                    f"fault_type 应变更为 Dependency Problem。"),
+                "tool": source.get("tool", "exec_shell"),
+                "args": args,
+                "decision_impact": (
+                    "若确认配置引用目标不存在，候选类型从当前类型切换为 Dependency Problem，"
+                    "直接改变最终类型判定。"),
+                "agents": list(candidate.get("agents", [])),
+            }
+            candidate["gaps"].append(gap)
+            new_gaps.append({
+                "candidate_id": candidate["id"], "evidence_id": ref["id"],
+                "round": round_num, "current_fault_type": candidate["fault_type"],
+            })
+            break
+    if new_gaps:
+        workspace.setdefault("type_review_injections", []).extend(new_gaps)
+    return new_gaps
+
+
 async def stop_or_adjust(
     workspace: dict, team: list[Role], roles: list[Role], round_num: int,
     llm: TrackedLLM, config: ExperimentConfig, previous_top: dict | None, previous_streak: int,
@@ -2049,6 +2112,7 @@ async def diagnose(
             evidence_budget_chars=config.evidence_budget_chars,
             evidence_item_chars=config.evidence_item_chars,
         )
+        type_review_gaps = inject_type_review_gaps(workspace, round_num)
         await assess_workspace(workspace, llm, tau=config.tau)
         new_unique_evidence = sum(
             1 for item in workspace.get("evidence", []) if item["id"] not in previous_evidence_ids
@@ -2089,6 +2153,7 @@ async def diagnose(
             "category_scores": scorecards,
             "workspace": workspace, "decision": None,
             "history_ids": [item["id"] for item in history],
+            "type_review_gaps": type_review_gaps,
             "collaboration": {
                 "new_unique_evidence": new_unique_evidence,
                 "expert_top1_agreement": agreement,
