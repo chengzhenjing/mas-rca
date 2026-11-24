@@ -15,6 +15,7 @@ from aiopslab.service.kubectl import KubeCtl
 class Helm:
     @staticmethod
     def _run(arguments):
+        arguments = [str(a) for a in arguments]
         executable = shutil.which("helm")
         if executable is None:
             local = Path.home() / "bin" / "helm"

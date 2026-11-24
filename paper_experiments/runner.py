@@ -462,9 +462,15 @@ async def run_batch(
                 )
     finally:
         if llm:
-            await llm.close()
+            try:
+                await asyncio.wait_for(llm.close(), timeout=30)
+            except Exception as exc:
+                print(f"warning: llm.close() did not complete cleanly: {exc!r}", flush=True)
         if retriever:
-            retriever.close()
+            try:
+                retriever.close()
+            except Exception as exc:
+                print(f"warning: retriever.close() failed: {exc!r}", flush=True)
     metadata = {
         "method": method, "provider": provider if llm else None, "model": llm.model if llm else None,
         "reasoning_effort": llm.reasoning_effort if llm else None,
