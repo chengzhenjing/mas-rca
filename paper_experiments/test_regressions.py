@@ -494,7 +494,7 @@ class WorkspaceAssessmentTests(unittest.IsolatedAsyncioTestCase):
             "reused_candidate_ids": ["c1", "c2"], "llm_called": False,
         })
 
-    async def test_downgrade_without_new_refutation_is_blocked(self):
+    async def test_downgrade_applies_with_reason_without_refutation_requirement(self):
         first = merge_workspace(None, self.current(with_gap=True))
         llm = FakeLLM([
             {"scores": [
@@ -507,41 +507,9 @@ class WorkspaceAssessmentTests(unittest.IsolatedAsyncioTestCase):
         second = merge_workspace(first, self.current(with_gap=False))
         await assess_workspace(second, llm)
         by_id = {item["id"]: item for item in second["candidates"]}
-        self.assertEqual(by_id["c2"]["confidence"], 0.62)
-        self.assertEqual(second["assessment_constraints"], [{
-            "candidate_id": "c2", "raw": 0.3, "applied": 0.62,
-            "previous_confidence": 0.62,
-            "rules": ["downgrade_requires_new_refutation_or_invalidated_support"],
-        }])
+        self.assertEqual(by_id["c2"]["confidence"], 0.3)
+        self.assertEqual(second["assessment_constraints"], [])
         self.assertIn("所有候选采用同等证据标准", llm.calls[0][1][0]["content"])
-
-    async def test_invalid_invalidation_restores_previous_score_instead_of_raising(self):
-        first = merge_workspace(None, self.current(with_gap=True))
-        llm = FakeLLM([
-            {"scores": [
-                {"candidate_id": "c1", "confidence": 0.41, "reason": "首轮c1"},
-                {"candidate_id": "c2", "confidence": 0.62, "reason": "首轮c2"},
-            ]},
-            {"scores": [{
-                "candidate_id": "c2", "confidence": 0.3, "reason": "证据误归属",
-                "invalidated_evidence_ids": [],
-            }]},
-        ])
-        await assess_workspace(first, llm)
-        by_id = {item["id"]: item for item in first["candidates"]}
-        evidence_id = by_id["c2"]["evidence"][0]["id"]
-        llm.responses[0]["scores"][0]["invalidated_evidence_ids"] = [evidence_id]
-
-        second = merge_workspace(first, self.current(with_gap=False))
-        await assess_workspace(second, llm)
-        by_id = {item["id"]: item for item in second["candidates"]}
-        self.assertEqual(by_id["c2"]["confidence"], 0.62)
-        self.assertEqual(second["assessment_constraints"], [{
-            "candidate_id": "c2", "raw": 0.3, "applied": 0.62,
-            "previous_confidence": 0.62,
-            "rules": ["downgrade_requires_new_refutation_or_invalidated_support"],
-            "error": "Invalidated evidence must be former SUPPORTS that is no longer SUPPORTS",
-        }])
 
     async def test_new_refutation_allows_downgrade(self):
         first = merge_workspace(None, self.current(with_gap=True))
@@ -664,7 +632,7 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(workspace["assessment_constraints"]), 0)
         self.assertEqual(len(workspace["calibration_constraints"]), 0)
 
-    async def test_calibration_downgrade_without_new_refutation_is_blocked(self):
+    async def test_calibration_downgrade_applies_with_reason(self):
         workspace = build_workspace({"app_service": {"candidates": [candidate()]}})
         workspace["candidates"][0]["confidence"] = 0.62
         llm = FakeLLM([{
@@ -672,12 +640,8 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
             "scores": [{"candidate_id": "c1", "confidence": 0.3, "reason": "仍未找到基线"}],
         }])
         await calibrate_workspace(workspace, [], llm, tau=0.8)
-        self.assertEqual(workspace["candidates"][0]["confidence"], 0.62)
-        self.assertEqual(workspace["calibration_constraints"], [{
-            "candidate_id": "c1", "raw": 0.3, "applied": 0.62,
-            "previous_confidence": 0.62,
-            "rules": ["downgrade_requires_new_refutation_or_invalidated_support"],
-        }])
+        self.assertEqual(workspace["candidates"][0]["confidence"], 0.3)
+        self.assertEqual(workspace["calibration_constraints"], [])
         self.assertEqual(len(llm.calls), 1)
 
     async def test_calibration_uses_low_reasoning_and_reuses_negative_history_review(self):
@@ -1170,15 +1134,20 @@ class SelectiveExpertTests(unittest.IsolatedAsyncioTestCase):
         )
         return result, llm
 
-    async def test_second_round_only_focus_owner_reruns(self):
+    async def test_second_round_refreshes_full_team_with_focus_hint(self):
         result, llm = await self.run_two_rounds("default")
         self.assertEqual(llm.expert_roles, [
-            "app_service", "container_runtime", "k8s_control_plane", "app_service",
+            "app_service", "container_runtime", "k8s_control_plane",
+            "app_service", "container_runtime", "k8s_control_plane",
         ])
         stats = result["rounds"][1]["tool_stats"]
-        self.assertEqual(stats["active_role_ids"], ["app_service"])
-        self.assertEqual(stats["reused_role_ids"], ["container_runtime", "k8s_control_plane"])
-        self.assertEqual(stats["activation"]["reasons"], {"app_service": ["focus_owner"]})
+        self.assertEqual(stats["active_role_ids"], ["app_service", "container_runtime", "k8s_control_plane"])
+        self.assertEqual(stats["reused_role_ids"], [])
+        self.assertEqual(stats["activation"]["reasons"], {
+            "app_service": ["focus_owner"],
+            "container_runtime": ["full_team_refresh"],
+            "k8s_control_plane": ["full_team_refresh"],
+        })
         self.assertEqual(len(result["workspace"]["candidates"]), 3)
 
     async def test_team_adjustment_wakes_the_adjusted_team(self):
@@ -1195,19 +1164,21 @@ class SelectiveExpertTests(unittest.IsolatedAsyncioTestCase):
             reasons == ["team_adjustment"] for reasons in stats["activation"]["reasons"].values()
         ))
 
-    async def test_candidate_review_wakes_only_related_extra_expert(self):
+    async def test_candidate_review_marks_related_expert_but_all_refresh(self):
         result, llm = await self.run_two_rounds("review")
         self.assertEqual(llm.expert_roles, [
             "app_service", "container_runtime", "k8s_control_plane",
-            "app_service", "container_runtime",
+            "app_service", "container_runtime", "k8s_control_plane",
         ])
         first_decision = result["rounds"][0]["decision"]
         self.assertEqual(first_decision["review_roles"], ["container_runtime"])
         stats = result["rounds"][1]["tool_stats"]
-        self.assertEqual(stats["active_role_ids"], ["app_service", "container_runtime"])
-        self.assertEqual(stats["reused_role_ids"], ["k8s_control_plane"])
+        self.assertEqual(stats["active_role_ids"], ["app_service", "container_runtime", "k8s_control_plane"])
+        self.assertEqual(stats["reused_role_ids"], [])
         self.assertEqual(stats["activation"]["reasons"], {
-            "app_service": ["focus_owner"], "container_runtime": ["candidate_review"],
+            "app_service": ["focus_owner"],
+            "container_runtime": ["candidate_review"],
+            "k8s_control_plane": ["full_team_refresh"],
         })
 
 

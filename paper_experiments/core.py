@@ -42,7 +42,7 @@ SYSTEM_LEVEL_GUIDELINES = """系统层级按根因机制所在的架构层判定
 应用层症状（报错、超时、不可用）不能作为层级判据；先定位根因机制落在哪一层，再确定system_level。"""
 
 EVIDENCE_SCORING_GUIDELINES = """所有候选采用同等证据标准评估：直接机制证据强于变更或基线对照加传播链，后者强于症状相关，机制猜测最弱。不得对某个候选放宽机制证明要求，却对另一个候选要求更严格的基线或变更证据。
-已有候选降分必须由新增REFUTES证据，或原SUPPORTS证据被证明无效、误归属引起。未找到基线、变更历史或机制指标，以及缺口未闭合、查询无结果，都不构成反证，不得仅因此降分。其他候选证据增强可以使其排名上升，但不能单独作为降低本候选置信度的理由。"""
+调整已有候选的分数必须在reason中写明依据：可以是新增SUPPORTS/REFUTES证据、原证据被证明无效或误归属，也可以是经多轮针对性取证仍无法获得该候选所宣称机制的直接证据——持续的定向取证失败会累积为不确定性，应当反映在分数上。单次未观察到证据不构成反证；无新信息时不得无理由波动分数。"""
 
 KUBERNETES_QUERY_GUIDELINES = """只读取证规范：
 - 优先使用kubectl get/describe/logs、Service、Endpoints、Events和资源配置；先用宽格式或JSONPath确认实际Pod、容器与资源名。
@@ -1277,60 +1277,6 @@ def _apply_scores(
 ASSESSMENT_CACHE_VERSION = 2
 
 
-def _constrain_assessment_downgrades(
-    candidates: list[dict], scores: list[dict], cache: dict,
-) -> tuple[list[dict], list[dict]]:
-    """Require new refutation or explicitly invalidated support for a downgrade."""
-    by_id = {candidate["id"]: candidate for candidate in candidates}
-    adjusted, constraints = [], []
-    for original in scores:
-        item = copy.deepcopy(original)
-        adjusted.append(item)
-        if not isinstance(item, dict) or not {"candidate_id", "confidence", "reason"} <= set(item):
-            continue
-        candidate = by_id.get(item["candidate_id"])
-        entry = cache.get(item["candidate_id"], {})
-        if candidate is None or "confidence" not in entry:
-            continue
-        previous = probability(entry["confidence"])
-        raw = probability(item["confidence"])
-        if raw >= previous:
-            continue
-        old_relations = entry.get("evidence", {})
-        current_relations = {ref["id"]: ref["relation"] for ref in candidate["evidence"]}
-        new_refutations = sorted(
-            evidence_id for evidence_id, relation in current_relations.items()
-            if relation == "REFUTES" and old_relations.get(evidence_id) != "REFUTES"
-        )
-        invalidated = item.get("invalidated_evidence_ids", [])
-        invalidation_error = None
-        if (not isinstance(invalidated, list)
-                or any(not isinstance(evidence_id, str) or not evidence_id for evidence_id in invalidated)):
-            invalidation_error = "invalidated_evidence_ids must be an array of unique nonempty strings"
-        elif len(set(invalidated)) != len(invalidated):
-            invalidation_error = "invalidated_evidence_ids must be an array of unique nonempty strings"
-        valid_invalidations = []
-        if invalidation_error is None:
-            valid_invalidations = sorted(
-                evidence_id for evidence_id in invalidated
-                if old_relations.get(evidence_id) == "SUPPORTS" and current_relations.get(evidence_id) != "SUPPORTS"
-            )
-            if len(valid_invalidations) != len(invalidated):
-                invalidation_error = "Invalidated evidence must be former SUPPORTS that is no longer SUPPORTS"
-        if invalidation_error is None and (new_refutations or valid_invalidations):
-            continue
-        item["confidence"] = previous
-        constraint = {
-            "candidate_id": candidate["id"], "raw": raw, "applied": previous,
-            "previous_confidence": previous,
-            "rules": ["downgrade_requires_new_refutation_or_invalidated_support"],
-        }
-        if invalidation_error is not None:
-            constraint["error"] = invalidation_error
-        constraints.append(constraint)
-    return adjusted, constraints
-
-
 def _assessment_fingerprint(workspace: dict, candidate: dict) -> str:
     """Hash only evidence semantics and open gaps, ignoring expert order and prior scores."""
     registry = {item["id"]: item for item in workspace.get("evidence", [])}
@@ -1393,20 +1339,14 @@ async def assess_workspace(workspace: dict, llm: TrackedLLM, *, tau: float = 1.0
             "evidence是全局去重目录，候选通过证据id引用；目录观测可能按预算精简，不得索要已裁剪原文。"
             "分别考虑SUPPORTS和REFUTES；未观察到证据不构成反证。故障类型遵循以下定义："
             f"{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}\n{EVIDENCE_SCORING_GUIDELINES}"
-            "逐候选给confidence（0到1）和一句话reason，理由与分数必须一致。"
-            "降分若依据原SUPPORTS证据失效或误归属，必须在invalidated_evidence_ids列出这些旧证据id；"
-            "新增REFUTES由程序直接核验，无需重复填写。无降分依据时该数组为空。只返回JSON："
-            '{"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"...",'
-            '"invalidated_evidence_ids":[]}]}。'
+            "逐候选给confidence（0到1）和一句话reason，理由与分数必须一致。只返回JSON："
+            '{"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
         )},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ], max_tokens=4096, temperature=0.0, reasoning_effort="low")
-    scores, downgrade_constraints = _constrain_assessment_downgrades(
-        changed, data.get("scores"), cache,
-    )
     pending = {"candidates": changed}
-    _apply_scores(pending, scores, "assessment", tau=tau)
-    workspace["assessment_constraints"] = downgrade_constraints + pending["assessment_constraints"]
+    _apply_scores(pending, data.get("scores"), "assessment", tau=tau)
+    workspace["assessment_constraints"] = pending["assessment_constraints"]
     for candidate in changed:
         cache[candidate["id"]] = {
             "fingerprint": fingerprints[candidate["id"]],
@@ -1441,13 +1381,6 @@ async def calibrate_workspace(
 ) -> None:
     """Reuse negative history reviews and recalibrate every candidate with low reasoning."""
     snapshot = copy.deepcopy(workspace)
-    calibration_cache = {
-        candidate["id"]: {
-            "confidence": candidate["confidence"],
-            "evidence": {ref["id"]: ref["relation"] for ref in candidate["evidence"]},
-        }
-        for candidate in workspace["candidates"]
-    }
     history_payloads = [_calibration_history_payload(item) for item in history]
     fingerprints = {
         payload["id"]: _calibration_history_fingerprint(payload) for payload in history_payloads
@@ -1476,11 +1409,9 @@ async def calibrate_workspace(
             "不得输出未输入的历史id。"
             f"故障类型遵循以下定义：{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}\n{EVIDENCE_SCORING_GUIDELINES}"
             "理由承认无法区分时分数必须体现不确定性。"
-            "降分若依据原SUPPORTS证据失效或误归属，必须在invalidated_evidence_ids列出这些旧证据id；"
-            "无降分依据时该数组为空。只返回JSON："
+            "只返回JSON："
             '{"history":[{"id":"历史id","applicable":false,"reason":"..."}],'
-            '"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"...",'
-            '"invalidated_evidence_ids":[]}]}。'
+            '"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
         )},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
@@ -1494,8 +1425,7 @@ async def calibrate_workspace(
                     {"role": "user", "content": (
                         f"上次校准输出未通过校验：{initial_error}。"
                         "请重新输出完整JSON，修复格式、字段名、候选id、历史id及必填字段；"
-                        "不得新增候选或事实。scores中必须使用candidate_id、confidence、reason和"
-                        "invalidated_evidence_ids。"
+                        "不得新增候选或事实。scores中必须使用candidate_id、confidence和reason。"
                     )},
                 ]
             data = await llm.json(
@@ -1507,13 +1437,7 @@ async def calibrate_workspace(
                 raise ValueError("Calibration must review every pending history item exactly once")
             if len(reviewed) != len(pending_history) or any(type(item.get("applicable")) is not bool for item in reviewed):
                 raise ValueError("Malformed history review")
-            scores, downgrade_constraints = _constrain_assessment_downgrades(
-                workspace["candidates"], data.get("scores"), calibration_cache,
-            )
-            _apply_scores(workspace, scores, "calibration", tau=tau, non_increasing=True)
-            workspace["calibration_constraints"] = (
-                downgrade_constraints + workspace["calibration_constraints"]
-            )
+            _apply_scores(workspace, data.get("scores"), "calibration", tau=tau, non_increasing=True)
             reviews = {**reused_reviews, **{item["id"]: item for item in reviewed}}
             full_review = [reviews[item["id"]] for item in history]
             review_cache = workspace.setdefault("calibration_review_cache", {})
@@ -1658,8 +1582,8 @@ async def stop_or_adjust(
                 "你是缺口驱动的Stop/Adjust决策器。估计下一轮补齐最高价值缺口的p_close和delta_p（均0到1），"
                 "并从现有专家池选择能增加关键证据的add_roles、已无贡献的remove_roles。"
                 "focus_owner是调整后团队中负责补齐焦点缺口的角色；若新增角色专为该缺口招募，应分配给新角色。"
-                "后续默认只续跑focus_owner。仅当候选存在矛盾证据或确实需要其他已有专家独立复核时，"
-                "在review_candidate_ids中列出候选；普通取证缺口只交给focus_owner，不得借此例行唤醒全部专家。"
+                "在队所有专家下一轮都会用最新工作区重新取证评估，focus_owner只是焦点提示的投递对象。"
+                "仅当候选存在矛盾证据需要追踪时，在review_candidate_ids中列出候选。"
                 "不得创建角色。focus_gap_id和review_candidate_ids必须来自输入。只返回JSON："
                 '{"p_close":0.0,"delta_p":0.0,"add_roles":[],"remove_roles":[],'
                 '"focus_gap_id":"c1:g1","focus_owner":"role_id","review_candidate_ids":[],"reason":"..."}。'
@@ -1899,6 +1823,72 @@ async def run_broadcast_scan(cached_backend: CachedToolBackend, namespace: str) 
     return await execute_seed_queries(cached_backend, queries, prefix="scan")
 
 
+def scan_signature_followups(seeds: dict, namespace: str) -> tuple[list[tuple[str, dict]], list[dict]]:
+    """Rule-triggered directed forensics over hypothesis-free scan output (no LLM).
+
+    Decisive evidence (scheduling events for Pending pods, PVC binding state, crash
+    logs, empty endpoints) must not depend on whether an expert happens to sample the
+    right first query, so these follow-up queries run deterministically at scan time.
+    """
+    outputs = {}
+    for record in seeds.values():
+        command = (record.get("source", {}).get("parameters") or {}).get("command", "")
+        outputs[command] = record.get("output", "")
+    queries: list[tuple[str, dict]] = []
+    triggers: list[dict] = []
+
+    def add(rule: str, command: str, detail: str):
+        queries.append(("exec_shell", {"command": command}))
+        triggers.append({"rule": rule, "command": command, "detail": detail})
+
+    pods = outputs.get(f"kubectl -n {namespace} get pods -o wide", "")
+    pending, troubled = [], []
+    for line in pods.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) < 3:
+            continue
+        name, status = fields[0], fields[2]
+        if status == "Pending":
+            pending.append(name)
+        elif status not in {"Running", "Completed", "Succeeded"}:
+            troubled.append((name, status))
+    for pod in pending[:3]:
+        add("pending_pod",
+            f"kubectl -n {namespace} describe pod {pod} | sed -n '/Events:/,$p' | head -40",
+            f"pod {pod} is Pending; scheduling events and node constraints are decisive")
+    if pending:
+        add("pending_pod",
+            f"kubectl -n {namespace} get deploy -o custom-columns=NAME:.metadata.name,"
+            f"NODESELECTOR:.spec.template.spec.nodeSelector",
+            f"{len(pending)} Pending pod(s); compare nodeSelector against cluster nodes")
+    for pod, status in troubled[:3]:
+        add("pod_not_ready",
+            f"kubectl -n {namespace} logs {pod} --previous --tail=50 2>/dev/null"
+            f" || kubectl -n {namespace} logs {pod} --tail=50",
+            f"pod {pod} status {status}; container logs distinguish crash causes")
+        add("pod_not_ready",
+            f"kubectl -n {namespace} describe pod {pod} | sed -n '/Last State:/,/Events:/p' | head -30",
+            f"pod {pod} status {status}; last state and exit code identify the failure mode")
+
+    pvc = outputs.get(f"kubectl -n {namespace} get pvc", "")
+    for line in pvc.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) >= 2 and fields[1] != "Bound":
+            add("pvc_unbound",
+                f"kubectl -n {namespace} describe pvc {fields[0]} | sed -n '/Events:/,$p' | head -30",
+                f"pvc {fields[0]} status {fields[1]}; provisioning events show whether the storage target is missing")
+
+    svc_ep = outputs.get(f"kubectl -n {namespace} get svc,endpoints", "")
+    for line in svc_ep.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[0].startswith("endpoints/") and fields[-1] == "<none>":
+            service = fields[0].split("/", 1)[1]
+            add("empty_endpoints",
+                f"kubectl -n {namespace} describe svc {service} | head -40",
+                f"endpoints/{service} is <none>; selector/port mapping versus pod labels is decisive")
+    return queries, triggers
+
+
 async def propose_discriminators(workspace: dict, backend, llm: TrackedLLM) -> dict:
     """O2: ask for observations that discriminate between the top-2 candidates."""
     top2 = ranked(workspace)[:2]
@@ -2033,8 +2023,14 @@ async def diagnose(
         backend, config.tool_output_chars, enabled=config.tool_optimization,
     )
     scan_seeds: dict = {}
+    scan_followup_triggers: list[dict] = []
     if config.broadcast_scan:
         scan_seeds = await run_broadcast_scan(cached_backend, namespace)
+        followup_queries, scan_followup_triggers = scan_signature_followups(scan_seeds, namespace)
+        if followup_queries:
+            scan_seeds.update(await execute_seed_queries(
+                cached_backend, followup_queries, prefix="scanfx",
+            ))
     if config.channel_experts:
         # O1/O7: round 1 broadcasts to every channel expert whose tools exist here.
         available = set(getattr(backend, "actions", {}) or {}) or None
@@ -2069,6 +2065,9 @@ async def diagnose(
         team_adjusted = round_num > 1 and current_team_ids != previous_team_ids
         activation_reasons: dict[str, list[str]] = {}
         for role in team:
+            # Every in-team expert re-collects and re-judges each round with the latest
+            # workspace; a focus gap is only a prompt hint, never an excuse to let the
+            # anchoring expert grade its own homework alone.
             reasons = []
             if round_num == 1:
                 reasons.append("first_round")
@@ -2081,8 +2080,9 @@ async def diagnose(
                     reasons.append("candidate_review")
                 if role.id not in previous_outputs:
                     reasons.append("missing_previous_output")
-            if reasons:
-                activation_reasons[role.id] = reasons
+                if not reasons:
+                    reasons.append("full_team_refresh")
+            activation_reasons[role.id] = reasons
         outputs, errors, tool_calls, tool_stats = await collect_evidence(
             team, task, namespace, backend, llm, config, previous_workspace, focus_gap,
             full_category_scores=config.adjudication, cached_backend=cached_backend,
@@ -2332,6 +2332,7 @@ async def diagnose(
         "tool_records": cached_backend.record_snapshot(),
         "discriminative_review": discriminative_record,
         "scan_evidence_ids": sorted(scan_seeds),
+        "scan_followup_triggers": scan_followup_triggers,
     }
     if root_cause_count == 2:
         result["root_causes"] = root_causes
