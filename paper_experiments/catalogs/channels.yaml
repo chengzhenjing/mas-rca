@@ -1,0 +1,20 @@
+classification: channels
+
+# O1: 按观测信道（而非答案空间层级）分工。信道在诊断开始前即可路由，
+# 每个专家只能访问自己信道的工具，形成真实的信息不对称。
+roles:
+  - id: metrics_channel
+    description: 时序指标信道专家。只能使用 get_metrics/read_metrics 取证，关注 CPU、内存、延迟、错误率等量化指标的异常模式。
+    tools: [get_metrics, read_metrics]
+
+  - id: logs_channel
+    description: 日志信道专家。只能使用 get_logs 取证，关注错误日志、异常堆栈与业务日志中的故障线索。
+    tools: [get_logs]
+
+  - id: traces_channel
+    description: 调用链信道专家。只能使用 get_traces/read_traces 取证，关注跨服务调用链、错误传播路径与延迟瓶颈。
+    tools: [get_traces, read_traces]
+
+  - id: k8s_state_channel
+    description: 集群状态信道专家。只能使用 exec_shell 执行 kubectl get/describe/events 等只读命令，关注 Pod/Deployment/Service/Endpoints/PV/PVC/节点与事件状态。
+    tools: [exec_shell]

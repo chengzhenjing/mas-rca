@@ -29,6 +29,7 @@ FAULT_TYPES = (
 class Role:
     id: str
     description: str
+    tools: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,12 @@ class ExperimentConfig:
     tool_optimization: bool = True
     evidence_budget_chars: int = 30000
     evidence_item_chars: int = 1200
+    # v2 mechanisms: channel-isolated experts, hypothesis-free broadcast scan,
+    # discriminating-evidence review, observable stop signals.
+    channel_experts: bool = False
+    broadcast_scan: bool = False
+    discriminative_review: bool = False
+    observable_stop: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -69,7 +76,7 @@ ABLATIONS = {
 def config_for(
     ablation: str = "full", *, max_rounds: int = 4, max_steps: int = 6,
     max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
-    epsilon: float = 0.075,
+    epsilon: float = 0.075, v2: bool = False,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
@@ -77,6 +84,8 @@ def config_for(
         ExperimentConfig(
             max_rounds=max_rounds, max_steps=max_steps, max_team_size=max_team_size,
             tool_optimization=tool_optimization, force_rounds=force_rounds, epsilon=epsilon,
+            channel_experts=v2, broadcast_scan=v2, discriminative_review=v2,
+            observable_stop=v2,
         ),
         **ABLATIONS[ablation],
     )
@@ -102,12 +111,19 @@ def load_roles(classification: str = "system_layer") -> list[Role]:
         "system_layer": "default.yaml",
         "fault_type": "fault_type.yaml",
         "observability": "observability.yaml",
+        "channels": "channels.yaml",
     }
     if classification not in filenames:
         raise ValueError(f"Unknown classification: {classification}")
     path = Path(__file__).parent / "catalogs" / filenames[classification]
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return [Role(item["id"], item["description"]) for item in data["roles"] if item.get("kind", "domain") == "domain"]
+    return [
+        Role(
+            item["id"], item["description"],
+            tuple(item["tools"]) if item.get("tools") else None,
+        )
+        for item in data["roles"] if item.get("kind", "domain") == "domain"
+    ]
 
 
 def ground_truth_for(problem_id: str) -> dict:

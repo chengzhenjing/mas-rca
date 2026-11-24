@@ -676,6 +676,7 @@ async def run_expert(
     role: Role, task: str, namespace: str, backend, llm: TrackedLLM, config: ExperimentConfig,
     previous_workspace: dict | None = None, focus_gap: dict | None = None,
     *, full_category_scores: bool = False,
+    allowed_tools: set[str] | None = None, seed_records: dict | None = None,
 ) -> dict:
     shared = ""
     if previous_workspace:
@@ -683,6 +684,28 @@ async def run_expert(
         shared = (
             "\n上一轮精简工作区（仅含Top候选、本角色负责候选及其引用证据和决定性缺口）：\n"
             + json.dumps(scoped, ensure_ascii=False)
+        )
+    seed_text = ""
+    seed_records = seed_records or {}
+    if seed_records:
+        visible = [
+            {
+                "source_id": source_id,
+                "tool": record["source"]["tool"],
+                "output": trim_tool_output(record["prompt_output"], 1500)[0],
+            }
+            for source_id, record in seed_records.items() if record.get("ok")
+        ]
+        if visible:
+            seed_text = (
+                "\n假设无关的基线/判别性取证结果（协调者已执行，可将其原文摘录为证据并引用对应 source_id）：\n"
+                + json.dumps(visible, ensure_ascii=False)
+            )
+    channel_note = ""
+    if allowed_tools is not None:
+        channel_note = (
+            f"\n信道限制：你只能调用 {json.dumps(sorted(allowed_tools), ensure_ascii=False)}。"
+            "不得尝试其他工具；需要其他信道的证据时在 gaps 中提出，由协调者分派给对应信道专家。"
         )
     focus = ""
     if focus_gap:
@@ -721,13 +744,13 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
         trace_note = "\n本次实验未注册 Trace 导出与读取工具；不要请求或假设存在 Trace 证据，使用其余已注册工具取证。"
     system = f"""你是故障诊断专家 {role.id}。职责：{role.description}。
 对命名空间 {namespace} 的事故独立取证。使用注册的原生只读工具，不得调用submit，不得修复系统。
-每轮最多进行 {config.max_steps} 次模型交互，包含最终 JSON 提交和校验修正。{shared}{focus}
+每轮最多进行 {config.max_steps} 次模型交互，包含最终 JSON 提交和校验修正。{shared}{focus}{seed_text}{channel_note}
 {KUBERNETES_QUERY_GUIDELINES}{trace_note}
 
 {output_contract}
 """
     messages = [{"role": "system", "content": system}, {"role": "user", "content": task}]
-    records: dict[str, dict] = {}
+    records: dict[str, dict] = dict(seed_records)
     protocol_corrections: list[dict] = []
     # Reserve a submission step and, when the budget permits, one validation repair.
     first_submission = max(1, config.max_steps - 2)
@@ -742,9 +765,15 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                 "structured_summary只用于定位，不能作为observation来源。"
             )})
         prompt_messages = _expert_prompt_messages(messages, records) if config.tool_optimization else messages
+        offered_tools = backend.tools
+        if allowed_tools is not None:
+            offered_tools = [
+                tool for tool in offered_tools
+                if tool.get("function", {}).get("name") in allowed_tools
+            ]
         message = await llm.complete(
             f"expert:{role.id}:round_step{step + 1}", prompt_messages,
-            tools=None if submitting else backend.tools, json_mode=True, max_tokens=8192,
+            tools=None if submitting else offered_tools, json_mode=True, max_tokens=8192,
             temperature=0.0 if repair else 0.5,
         )
         if not message.tool_calls:
@@ -851,6 +880,7 @@ async def collect_evidence(
     previous_workspace: dict | None = None, focus_gap: dict | None = None,
     *, full_category_scores: bool = False, cached_backend: CachedToolBackend | None = None,
     previous_outputs: dict | None = None, active_role_ids: set[str] | None = None,
+    allowed_tools_by_role: dict[str, set[str]] | None = None, seed_records: dict | None = None,
 ) -> tuple[dict, dict, int, dict]:
     cached_backend = cached_backend or CachedToolBackend(
         backend, config.tool_output_chars, enabled=config.tool_optimization,
@@ -878,6 +908,8 @@ async def collect_evidence(
             previous_workspace=previous_workspace if config.share_evidence else None,
             focus_gap=focus_gap if role.id == focus_owner else None,
             full_category_scores=full_category_scores,
+            allowed_tools=(allowed_tools_by_role or {}).get(role.id),
+            seed_records=seed_records,
         ) for role in roles_to_run
     ), return_exceptions=True)
     fresh_outputs, errors = {}, {}
@@ -1480,6 +1512,7 @@ def _open_gaps(workspace: dict) -> list[dict]:
 async def stop_or_adjust(
     workspace: dict, team: list[Role], roles: list[Role], round_num: int,
     llm: TrackedLLM, config: ExperimentConfig, previous_top: dict | None, previous_streak: int,
+    *, new_unique_evidence: int | None = None, expert_agreement: float | None = None,
 ) -> tuple[dict, list[Role], dict | None]:
     top = ranked(workspace)[0]
     same_top = previous_top is not None and candidate_key(top) == candidate_key(previous_top)
@@ -1487,6 +1520,20 @@ async def stop_or_adjust(
     if (config.stop_rule == "threshold" and confidence >= config.tau
             and not config.force_rounds):
         return {"action": "stop", "reason": f"confidence {confidence:.3f} >= tau {config.tau}"}, team, None
+    # O5: observable stop signals. Neither relies on the model's self-assessment.
+    if config.observable_stop and round_num >= 2 and not config.force_rounds:
+        if expert_agreement is not None and expert_agreement >= 0.999 and confidence is not None and confidence >= config.tau:
+            return {
+                "action": "stop", "observable_signal": "consensus_high_confidence",
+                "reason": f"all active experts agree on top-1 and confidence {confidence:.3f} >= tau {config.tau}",
+                "expert_agreement": expert_agreement, "new_unique_evidence": new_unique_evidence,
+            }, team, None
+        if new_unique_evidence == 0 and same_top:
+            return {
+                "action": "stop", "observable_signal": "no_new_evidence_same_top1",
+                "reason": "round added no new unique evidence and top-1 unchanged; further rounds cannot change the answer",
+                "expert_agreement": expert_agreement, "new_unique_evidence": new_unique_evidence,
+            }, team, None
     if round_num >= config.max_rounds:
         return {"action": "stop", "forced": True, "reason": "round budget exhausted"}, team, None
 
@@ -1694,6 +1741,122 @@ async def adjudicate_root_cause(
     return prediction, record
 
 
+BROADCAST_SCAN_COMMANDS = [
+    "kubectl -n {ns} get pods -o wide",
+    "kubectl -n {ns} get deploy -o wide",
+    "kubectl -n {ns} get svc,endpoints",
+    "kubectl -n {ns} get events --sort-by=.lastTimestamp",
+    "kubectl -n {ns} get pvc",
+    "kubectl get pv",
+    "kubectl get nodes -o wide",
+]
+
+
+async def execute_seed_queries(
+    cached_backend: CachedToolBackend, queries: list[tuple[str, dict]], *, prefix: str,
+) -> dict:
+    """Run coordinator-side read-only queries and wrap them as citable seed records."""
+    seeds: dict[str, dict] = {}
+    for index, (tool, parameters) in enumerate(queries, 1):
+        source_id = f"{prefix}:q{index}"
+        started = datetime.now(timezone.utc)
+        try:
+            execution = await cached_backend.execute_record(tool, parameters)
+            raw_output, prompt_output = execution["output"], execution["prompt_output"]
+            ok = _tool_output_ok(raw_output)
+        except Exception as exc:
+            raw_output = prompt_output = f"[ERROR] {type(exc).__name__}: {exc}"
+            ok = False
+        if not ok:
+            continue
+        seeds[source_id] = {
+            "source": {"tool": tool, "parameters": parameters},
+            "record_id": None, "output": raw_output, "prompt_output": prompt_output,
+            "structured_summary": None, "ok": ok, "cache_hit": False,
+            "original_chars": len(raw_output),
+            "trimmed": len(raw_output) > len(prompt_output),
+            "time_range": {"start": started.isoformat(), "end": datetime.now(timezone.utc).isoformat()},
+        }
+    return seeds
+
+
+async def run_broadcast_scan(cached_backend: CachedToolBackend, namespace: str) -> dict:
+    """O6: hypothesis-free baseline scan; runs regardless of the current belief state."""
+    queries = [("exec_shell", {"command": command.format(ns=namespace)})
+               for command in BROADCAST_SCAN_COMMANDS]
+    return await execute_seed_queries(cached_backend, queries, prefix="scan")
+
+
+async def propose_discriminators(workspace: dict, backend, llm: TrackedLLM) -> dict:
+    """O2: ask for observations that discriminate between the top-2 candidates."""
+    top2 = ranked(workspace)[:2]
+    if len(top2) < 2:
+        return {"queries": [], "reason": "fewer than two competing candidates"}
+    payload = {
+        "candidates": [
+            {
+                "id": candidate["id"], "component": candidate["component"],
+                "system_level": candidate["system_level"], "fault_type": candidate["fault_type"],
+                "confidence": candidate.get("confidence"),
+                "evidence": candidate_evidence(workspace, candidate),
+                "gaps": candidate["gaps"],
+            }
+            for candidate in top2
+        ],
+    }
+    data = await llm.json("discriminator_proposal", [
+        {"role": "system", "content": (
+            "你是判别式取证设计器。输入是两个竞争候选及其证据。不许打分、不许裁决，"
+            "只设计最多3个能把二者区分开的只读观测查询：每个查询的两种可能结果应分别支持不同候选。"
+            "tool必须是已注册工具，args按工具签名顺序填字符串。只返回JSON："
+            '{"queries":[{"tool":"exec_shell","args":["只读命令"],"distinguishes":["c1","c2"],'
+            '"expected_if":{"c1":"若c1成立应看到什么","c2":"若c2成立应看到什么"}}]}。'
+        )},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+    ], max_tokens=2048, temperature=0.0)
+    valid = []
+    for query in (data.get("queries") or [])[:3]:
+        try:
+            if not isinstance(query, dict) or not isinstance(query.get("tool"), str):
+                continue
+            args = query.get("args")
+            if not isinstance(args, list) or any(not isinstance(arg, str) for arg in args):
+                continue
+            parameters = backend.parameters_from_args(query["tool"], args)
+            valid.append({"tool": query["tool"], "parameters": parameters,
+                          "distinguishes": query.get("distinguishes"),
+                          "expected_if": query.get("expected_if")})
+        except Exception:
+            continue
+    return {
+        "queries": valid,
+        "competing_candidates": [candidate["id"] for candidate in top2],
+    }
+
+
+def channel_owner_for_tool(roles: list[Role], tool: str) -> Role | None:
+    """Route a gap/discriminator query to the channel expert owning that tool."""
+    return next((role for role in roles if role.tools and tool in role.tools), None)
+
+
+def expert_top1_agreement(outputs: dict, workspace: dict) -> dict:
+    """O4: fraction of fresh expert outputs whose own top-1 matches the workspace top-1."""
+    if not workspace["candidates"]:
+        return {"agree": 0, "total": 0, "rate": None}
+    workspace_top = candidate_key(ranked(workspace)[0])
+    agree, total = 0, 0
+    for output in outputs.values():
+        if output.get("reused"):
+            continue
+        scored = [c for c in output["candidates"] if c.get("confidence") is not None]
+        if not scored:
+            continue
+        own_top = max(scored, key=lambda c: c["confidence"])
+        total += 1
+        agree += int(candidate_key(own_top) == workspace_top)
+    return {"agree": agree, "total": total, "rate": (agree / total) if total else None}
+
+
 async def diagnose(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
     config: ExperimentConfig, memory: MemoryStore | None = None,
@@ -1716,14 +1879,40 @@ async def diagnose(
     services = services or {}
     now = datetime.now(timezone.utc).isoformat()
     history = memory.retrieve(context=context, services=services, before=now) if memory else []
-    team, selection = await select_team(roles, task, history, llm, config)
+    cached_backend = CachedToolBackend(
+        backend, config.tool_output_chars, enabled=config.tool_optimization,
+    )
+    scan_seeds: dict = {}
+    if config.broadcast_scan:
+        scan_seeds = await run_broadcast_scan(cached_backend, namespace)
+    if config.channel_experts:
+        # O1/O7: round 1 broadcasts to every channel expert whose tools exist here.
+        available = set(getattr(backend, "actions", {}) or {}) or None
+        team = [
+            role for role in roles
+            if role.tools is None or available is None or set(role.tools) & available
+        ]
+        if not team:
+            raise ValueError("No channel expert has tools available in this environment")
+        selection = {
+            "method": "channel_broadcast",
+            "roles": [role.id for role in team],
+            "dropped_channels": [role.id for role in roles if role not in team],
+        }
+    else:
+        team, selection = await select_team(roles, task, history, llm, config)
+    broadcast_team = list(team)
+    allowed_tools_by_role = (
+        {role.id: set(role.tools) for role in roles if role.tools}
+        if config.channel_experts else None
+    )
+    extra_seeds: dict = {}
+    discriminative_used = False
+    discriminative_record = None
     rounds, previous_workspace, previous_top, focus_gap = [], None, None, None
     previous_outputs, previous_team_ids = {}, set()
     review_roles, review_candidate_ids = set(), []
     low_gain_streak = 0
-    cached_backend = CachedToolBackend(
-        backend, config.tool_output_chars, enabled=config.tool_optimization,
-    )
     for round_num in range(1, config.max_rounds + 1):
         current_team_ids = {role.id for role in team}
         team_adjusted = round_num > 1 and current_team_ids != previous_team_ids
@@ -1747,12 +1936,18 @@ async def diagnose(
             team, task, namespace, backend, llm, config, previous_workspace, focus_gap,
             full_category_scores=config.adjudication, cached_backend=cached_backend,
             previous_outputs=previous_outputs, active_role_ids=set(activation_reasons),
+            allowed_tools_by_role=allowed_tools_by_role,
+            seed_records={**scan_seeds, **extra_seeds} or None,
         )
         tool_stats["activation"] = {
             "team_adjusted": team_adjusted, "reasons": activation_reasons,
             "review_candidate_ids": review_candidate_ids,
         }
         previous_outputs, previous_team_ids = outputs, current_team_ids
+        previous_evidence_ids = (
+            {item["id"] for item in previous_workspace.get("evidence", [])}
+            if previous_workspace else set()
+        )
         current = build_workspace(outputs)
         workspace = merge_workspace(
             previous_workspace, current,
@@ -1760,6 +1955,10 @@ async def diagnose(
             evidence_item_chars=config.evidence_item_chars,
         )
         await assess_workspace(workspace, llm, tau=config.tau)
+        new_unique_evidence = sum(
+            1 for item in workspace.get("evidence", []) if item["id"] not in previous_evidence_ids
+        )
+        agreement = expert_top1_agreement(outputs, workspace)
         now = datetime.now(timezone.utc).isoformat()
         history = memory.retrieve(
             context=context, services=services, before=now, observations=observations(workspace),
@@ -1793,10 +1992,22 @@ async def diagnose(
             "category_scores": category_scorecards(outputs),
             "workspace": workspace, "decision": None,
             "history_ids": [item["id"] for item in history],
+            "collaboration": {
+                "new_unique_evidence": new_unique_evidence,
+                "expert_top1_agreement": agreement,
+                "fresh_roles": sorted(
+                    role_id for role_id, output in outputs.items() if not output.get("reused")
+                ),
+                "reused_roles": sorted(
+                    role_id for role_id, output in outputs.items() if output.get("reused")
+                ),
+                "seed_evidence_ids": sorted({**scan_seeds, **extra_seeds}),
+            },
         }
         try:
             decision, next_team, next_gap = await stop_or_adjust(
                 workspace, team, roles, round_num, llm, config, previous_top, low_gain_streak,
+                new_unique_evidence=new_unique_evidence, expert_agreement=agreement["rate"],
             )
         except Exception as exc:
             round_record["decision"] = {
@@ -1808,6 +2019,47 @@ async def diagnose(
                 round_callback(copy.deepcopy(rounds[-1]))
             raise
         round_record["decision"] = decision
+        # O2: a non-forced stop with unresolved competition triggers one round of
+        # discriminating evidence collection instead of stopping.
+        if (config.discriminative_review and not discriminative_used
+                and decision["action"] == "stop" and not decision.get("forced")
+                and round_num < config.max_rounds and len(workspace["candidates"]) >= 2):
+            top2 = ranked(workspace)[:2]
+            confidences = [candidate.get("confidence") for candidate in top2]
+            margin = (
+                confidences[0] - confidences[1]
+                if all(value is not None for value in confidences) else None
+            )
+            disagreement = agreement["rate"] is not None and agreement["rate"] < 0.999
+            if (margin is not None and margin < 0.2) or disagreement:
+                proposal = await propose_discriminators(workspace, backend, llm)
+                if proposal["queries"]:
+                    disc_seeds = await execute_seed_queries(
+                        cached_backend,
+                        [(query["tool"], query["parameters"]) for query in proposal["queries"]],
+                        prefix="disc",
+                    )
+                    extra_seeds.update(disc_seeds)
+                    discriminative_used = True
+                    discriminative_record = {
+                        **proposal, "executed_seed_ids": sorted(disc_seeds),
+                        "trigger": {"margin": margin, "expert_disagreement": disagreement},
+                        "after_round": round_num,
+                    }
+                    decision.update(
+                        action="adjust", discriminative_review=True,
+                        reason=f"discriminative review overrode stop: {decision.get('reason')}",
+                    )
+                    next_team, next_gap = list(broadcast_team), None
+        # O1: route the focus gap to the channel expert that owns its tool.
+        if (config.channel_experts and decision["action"] == "adjust"
+                and not decision.get("discriminative_review") and next_gap is not None):
+            owner = channel_owner_for_tool(roles, next_gap.get("tool"))
+            if owner is not None:
+                next_gap["owner"] = owner.id
+                decision["focus_owner"] = owner.id
+                decision["channel_routed"] = True
+                next_team = [owner]
         rounds.append(round_record)
         if round_callback:
             round_callback(copy.deepcopy(rounds[-1]))
@@ -1858,6 +2110,8 @@ async def diagnose(
         "prediction": prediction, "workspace": final, "rounds": rounds,
         "team_selection": selection, "adjudication": adjudication,
         "tool_records": cached_backend.record_snapshot(),
+        "discriminative_review": discriminative_record,
+        "scan_evidence_ids": sorted(scan_seeds),
     }
     if root_cause_count == 2:
         result["root_causes"] = root_causes

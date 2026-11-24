@@ -44,8 +44,13 @@ async def main() -> None:
         help="Run every round even when threshold or low-gain stopping would trigger",
     )
     parser.add_argument(
-        "--max-team-size", type=int, default=3,
-        help="Maximum experts per round for our dynamic team (default: 3)",
+        "--v2", action="store_true",
+        help="Enable channel-isolated experts, hypothesis-free broadcast scan, "
+             "discriminating-evidence review and observable stop signals",
+    )
+    parser.add_argument(
+        "--max-team-size", type=int, default=None,
+        help="Maximum experts per round for our dynamic team (default: 3; 4 with --v2)",
     )
     parser.add_argument("--max-steps", type=int, help="Our method: default 6; ReAct/FLASH: default 20")
     parser.add_argument(
@@ -91,9 +96,13 @@ async def main() -> None:
     max_steps = args.max_steps or 20
     if args.method in {"ours", "vanilla_mas"}:
         max_steps = args.max_steps or 6
+    if args.v2 and args.method != "ours":
+        parser.error("--v2 is only supported for ours")
+    max_team_size = args.max_team_size if args.max_team_size is not None else (4 if args.v2 else 3)
+    classification = "channels" if args.v2 else args.classification
     if args.max_rounds is not None and args.max_rounds < 1:
         parser.error("--max-rounds must be >= 1")
-    if args.max_team_size < 1:
+    if max_team_size < 1:
         parser.error("--max-team-size must be >= 1")
     if args.epsilon is not None and not 0 <= args.epsilon <= 1:
         parser.error("--epsilon must be between 0 and 1")
@@ -102,18 +111,19 @@ async def main() -> None:
     if args.method == "ours":
         config = config_for(
             args.ablation, max_rounds=args.max_rounds or 4, max_steps=max_steps,
-            max_team_size=args.max_team_size, tool_optimization=args.tool_optimization,
+            max_team_size=max_team_size, tool_optimization=args.tool_optimization,
             force_rounds=args.force_rounds, epsilon=args.epsilon if args.epsilon is not None else 0.075,
+            v2=args.v2,
         )
     elif args.method == "vanilla_mas":
         config = ExperimentConfig(
-            max_rounds=args.max_rounds or 3, max_steps=max_steps, dynamic_team=False, max_team_size=3,
+            max_rounds=args.max_rounds or 3, max_steps=max_steps, dynamic_team=False, max_team_size=max_team_size,
             use_memory=False, calibration=False, share_evidence=False, adjudication=False,
             tool_optimization=args.tool_optimization, force_rounds=args.force_rounds,
         )
     root, summary = await run_batch(
         args.method, ids, provider=args.provider, model=args.model, ablation=args.ablation, config=config,
-        repeats=args.repeats, max_steps=max_steps, classification=args.classification,
+        repeats=args.repeats, max_steps=max_steps, classification=classification,
         memory_snapshot=args.memory_snapshot, external_results=args.external_results,
         output_root=args.output_root, episode=episode, reasoning_effort=args.reasoning_effort,
     )
