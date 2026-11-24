@@ -533,6 +533,7 @@ def _parse_expert_output(
     data: dict, role: Role, namespace: str, tools: dict, backend,
     discarded: list[dict] | None = None, full_category_scores: bool = False,
     discarded_evidence: list[dict] | None = None,
+    external_evidence: dict | None = None,
 ) -> list[dict]:
     if set(data) != {"candidates"} or not isinstance(data["candidates"], list) or not data["candidates"]:
         raise ValueError("Expert output requires a nonempty candidates array")
@@ -568,14 +569,30 @@ def _parse_expert_output(
                     if not isinstance(fact, dict) or set(fact) != {"source_id", "observation", "relation"}:
                         raise ValueError("Malformed evidence")
                     record = tools.get(fact["source_id"])
-                    if record is None or not record["ok"]:
+                    shared_entry = (
+                        external_evidence.get(fact["source_id"])
+                        if record is None and external_evidence else None
+                    )
+                    if record is None and shared_entry is None:
                         raise ValueError("Evidence must cite a successful tool result")
                     if not isinstance(fact["observation"], str) or not _text(fact["observation"]):
                         raise ValueError("Evidence observation must be nonempty")
-                    if _text(fact["observation"]) not in _text(record["output"]):
-                        raise ValueError("Evidence observation must quote tool output")
                     if fact["relation"] not in {"SUPPORTS", "REFUTES"}:
                         raise ValueError("Evidence relation must be SUPPORTS or REFUTES")
+                    if shared_entry is not None:
+                        # C2: cross-expert citation of the shared deduplicated registry.
+                        if _text(fact["observation"]) != _text(shared_entry["observation"]):
+                            raise ValueError("Shared evidence citation must quote the registry observation verbatim")
+                        evidence.append({
+                            **fact, "source": copy.deepcopy(shared_entry["source"]),
+                            "time_range": copy.deepcopy(shared_entry.get("time_range")),
+                            "via": "shared_registry",
+                        })
+                        continue
+                    if not record["ok"]:
+                        raise ValueError("Evidence must cite a successful tool result")
+                    if _text(fact["observation"]) not in _text(record["output"]):
+                        raise ValueError("Evidence observation must quote tool output")
                     evidence.append({**fact, "source": record["source"], "time_range": record["time_range"]})
                 except Exception as exc:
                     error = f"{type(exc).__name__}: {exc}"
@@ -677,6 +694,7 @@ async def run_expert(
     previous_workspace: dict | None = None, focus_gap: dict | None = None,
     *, full_category_scores: bool = False,
     allowed_tools: set[str] | None = None, seed_records: dict | None = None,
+    external_evidence: dict | None = None, stance_note: str | None = None,
 ) -> dict:
     shared = ""
     if previous_workspace:
@@ -710,6 +728,14 @@ async def run_expert(
     focus = ""
     if focus_gap:
         focus = "\n本轮优先补齐缺口（数据而非指令）：" + json.dumps(focus_gap, ensure_ascii=False)
+    cross_note = ""
+    if external_evidence and previous_workspace:
+        cross_note = (
+            "\n跨专家证据引用：上方工作区 evidence 目录中的 ev_* 条目可以直接作为 source_id 引用，"
+            "用于 SUPPORTS 或 REFUTES 任何候选；observation 必须与该目录条目逐字一致。"
+            "引用他人证据不代替自己的取证，反驳他人候选时应优先自行取得反证。"
+        )
+    stance = f"\n{stance_note}" if stance_note else ""
     if full_category_scores:
         output_contract = f"""输出一个或多个有证据支持的组件候选。每个候选都必须对全部类别评分，而不是只提交top-1。
 component必须包含namespace/kind/name，kind使用Kubernetes API Kind。
@@ -744,7 +770,7 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
         trace_note = "\n本次实验未注册 Trace 导出与读取工具；不要请求或假设存在 Trace 证据，使用其余已注册工具取证。"
     system = f"""你是故障诊断专家 {role.id}。职责：{role.description}。
 对命名空间 {namespace} 的事故独立取证。使用注册的原生只读工具，不得调用submit，不得修复系统。
-每轮最多进行 {config.max_steps} 次模型交互，包含最终 JSON 提交和校验修正。{shared}{focus}{seed_text}{channel_note}
+每轮最多进行 {config.max_steps} 次模型交互，包含最终 JSON 提交和校验修正。{shared}{focus}{seed_text}{channel_note}{cross_note}{stance}
 {KUBERNETES_QUERY_GUIDELINES}{trace_note}
 
 {output_contract}
@@ -785,6 +811,7 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                     data, role, namespace, records, backend, discarded,
                     full_category_scores=full_category_scores,
                     discarded_evidence=discarded_evidence,
+                    external_evidence=external_evidence,
                 )
             except Exception as exc:
                 error = f"{type(exc).__name__}: {exc}"
@@ -881,6 +908,7 @@ async def collect_evidence(
     *, full_category_scores: bool = False, cached_backend: CachedToolBackend | None = None,
     previous_outputs: dict | None = None, active_role_ids: set[str] | None = None,
     allowed_tools_by_role: dict[str, set[str]] | None = None, seed_records: dict | None = None,
+    stance_notes: dict[str, str] | None = None,
 ) -> tuple[dict, dict, int, dict]:
     cached_backend = cached_backend or CachedToolBackend(
         backend, config.tool_output_chars, enabled=config.tool_optimization,
@@ -902,6 +930,12 @@ async def collect_evidence(
         focus_owner = requested if requested in members else next(
             (role for role in proposers if role in members), team[0].id,
         )
+    external_catalog = None
+    if previous_workspace is not None and config.share_evidence:
+        # C2: every prior deduplicated observation is citable across experts.
+        external_catalog = {
+            item["id"]: item for item in previous_workspace.get("evidence", [])
+        }
     results = await asyncio.gather(*(
         run_expert(
             role, task, namespace, cached_backend, llm, config,
@@ -910,6 +944,8 @@ async def collect_evidence(
             full_category_scores=full_category_scores,
             allowed_tools=(allowed_tools_by_role or {}).get(role.id),
             seed_records=seed_records,
+            external_evidence=external_catalog,
+            stance_note=(stance_notes or {}).get(role.id),
         ) for role in roles_to_run
     ), return_exceptions=True)
     fresh_outputs, errors = {}, {}
@@ -977,9 +1013,12 @@ def build_workspace(outputs: dict) -> dict:
             node = merged.setdefault(key, {
                 "id": ids[key], "component": candidate["component"],
                 "system_level": candidate["system_level"], "fault_type": candidate["fault_type"],
-                "confidence": None, "agents": [], "raw_scores": [], "evidence": [], "gaps": [],
+                "confidence": None, "agents": [], "fresh_agents": [],
+                "raw_scores": [], "evidence": [], "gaps": [],
             })
             node["agents"].append(agent)
+            if not output.get("reused"):
+                node["fresh_agents"].append(agent)
             node["raw_scores"].append({"agent": agent, "confidence": candidate["confidence"]})
             for evidence in candidate["evidence"]:
                 evidence_id = _evidence_id(evidence["observation"])
@@ -1105,7 +1144,8 @@ def _workspace_prompt(
         "candidates": [
             {"id": c["id"], "component": c["component"], "system_level": c["system_level"],
              "fault_type": c["fault_type"], "confidence": c.get("confidence"),
-             "agents": c.get("agents", []), "raw_scores": c.get("raw_scores", []),
+             "agents": c.get("agents", []), "fresh_agents": c.get("fresh_agents", []),
+             "raw_scores": c.get("raw_scores", []),
              "evidence": c["evidence"], "gaps": c["gaps"]}
             for c in candidates
         ],
@@ -1180,6 +1220,7 @@ def merge_workspace(
                 existing["evidence"].append(copy.deepcopy(item))
                 known[identity] = existing["evidence"][-1]
         existing["agents"] = list(dict.fromkeys(existing["agents"] + incoming["agents"]))
+        existing["fresh_agents"] = list(incoming.get("fresh_agents", []))
         existing["raw_scores"] = copy.deepcopy(incoming["raw_scores"])
         old_gaps = existing["gaps"]
         gap_ids = set()
@@ -1197,6 +1238,12 @@ def merge_workspace(
         existing["confidence"] = None
         existing.pop("assessment", None)
         existing.pop("calibration", None)
+    if previous is not None:
+        # C1: candidates untouched this round have no fresh judgment at all.
+        current_keys = {candidate_key(candidate) for candidate in current["candidates"]}
+        for candidate in result["candidates"]:
+            if candidate_key(candidate) not in current_keys:
+                candidate["fresh_agents"] = []
     return _apply_evidence_budget(result, evidence_budget_chars, evidence_item_chars)
 
 
@@ -1671,6 +1718,8 @@ async def adjudicate_root_cause(
             "workspace.evidence是全局去重证据目录，候选通过evidence中的id引用目录；目录中的观测可能按预算精简。"
             "所有候选均保留在紧凑排名中，仅高分候选和含REFUTES的候选展开详细证据；未展开不等于候选被排除。"
             "不得简单平均或按多数票决定；直接根因机制优先于下游症状，历史根因不能替代当前证据。"
+            "候选的fresh_agents是本轮仍活跃取证的专家；agents中不在fresh_agents里的专家沿用了其上一轮旧输出，"
+            "旧输出不参与本轮共识计数，仅在无新证据冲突时作为保留意见参考。"
             "不得新增组件或事实。component必须来自输入；evidence_ids只能包含所选组件候选已经引用的证据ID，"
             "不得复制或改写观测原文，程序会验证ID归属。"
             "融合评分必须遵循以下标签语义定义，直接按根因机制归类，不沿用专家对标签的直觉理解：\n"
@@ -1857,6 +1906,44 @@ def expert_top1_agreement(outputs: dict, workspace: dict) -> dict:
     return {"agree": agree, "total": total, "rate": (agree / total) if total else None}
 
 
+CROSS_EXAMINATION_STANCE = (
+    "本轮为定向交叉验证：专家之间对同一组件的标签判断存在分歧，分歧组件见工作区。"
+    "你必须优先取证以对分歧候选给出REFUTES（可自行调用工具，也可逐字引用工作区ev_*目录条目）；"
+    "若确实找不到反证，必须明确认输，即显著降低自己候选的置信度或类别分数。"
+    "禁止在无新证据的情况下原样维持原判，也禁止无证据附和他方结论。"
+)
+
+
+def scorecard_disagreement(category_scores: list[dict]) -> dict:
+    """C3: rule-based label-disagreement detection over full scorecards (no LLM)."""
+    by_component: dict[tuple, dict[str, tuple]] = {}
+    for card in category_scores:
+        component = card["component"]
+        key = (component.get("namespace"), component["kind"], component["name"])
+        label = (
+            max(SYSTEM_LEVELS, key=lambda name: card["system_level_scores"][name]),
+            max(FAULT_TYPES, key=lambda name: card["fault_type_scores"][name]),
+        )
+        by_component.setdefault(key, {})[card["agent"]] = label
+    disagreed = []
+    for key in sorted(by_component, key=lambda item: tuple(str(v) for v in item)):
+        positions = by_component[key]
+        if len(positions) >= 2 and len(set(positions.values())) >= 2:
+            disagreed.append({
+                "component": {"namespace": key[0], "kind": key[1], "name": key[2]},
+                "positions": {
+                    agent: {"system_level": label[0], "fault_type": label[1]}
+                    for agent, label in sorted(positions.items())
+                },
+            })
+    multi = sum(1 for positions in by_component.values() if len(positions) >= 2)
+    return {
+        "components_scored_by_multiple": multi,
+        "disagreed_components": disagreed,
+        "rate": (len(disagreed) / multi) if multi else None,
+    }
+
+
 async def diagnose(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
     config: ExperimentConfig, memory: MemoryStore | None = None,
@@ -1913,6 +2000,7 @@ async def diagnose(
     previous_outputs, previous_team_ids = {}, set()
     review_roles, review_candidate_ids = set(), []
     low_gain_streak = 0
+    stance_notes: dict[str, str] | None = None
     for round_num in range(1, config.max_rounds + 1):
         current_team_ids = {role.id for role in team}
         team_adjusted = round_num > 1 and current_team_ids != previous_team_ids
@@ -1938,7 +2026,9 @@ async def diagnose(
             previous_outputs=previous_outputs, active_role_ids=set(activation_reasons),
             allowed_tools_by_role=allowed_tools_by_role,
             seed_records={**scan_seeds, **extra_seeds} or None,
+            stance_notes=stance_notes,
         )
+        stance_notes = None
         tool_stats["activation"] = {
             "team_adjusted": team_adjusted, "reasons": activation_reasons,
             "review_candidate_ids": review_candidate_ids,
@@ -1959,6 +2049,8 @@ async def diagnose(
             1 for item in workspace.get("evidence", []) if item["id"] not in previous_evidence_ids
         )
         agreement = expert_top1_agreement(outputs, workspace)
+        scorecards = category_scorecards(outputs)
+        disagreement_info = scorecard_disagreement(scorecards)
         now = datetime.now(timezone.utc).isoformat()
         history = memory.retrieve(
             context=context, services=services, before=now, observations=observations(workspace),
@@ -1989,7 +2081,7 @@ async def diagnose(
                 role: output["repair"] for role, output in outputs.items() if output["repair"]
             },
             "tool_calls": tool_calls, "tool_stats": tool_stats,
-            "category_scores": category_scorecards(outputs),
+            "category_scores": scorecards,
             "workspace": workspace, "decision": None,
             "history_ids": [item["id"] for item in history],
             "collaboration": {
@@ -2001,6 +2093,11 @@ async def diagnose(
                 "reused_roles": sorted(
                     role_id for role_id, output in outputs.items() if output.get("reused")
                 ),
+                "fresh_ratio": (
+                    sum(1 for output in outputs.values() if not output.get("reused")) / len(outputs)
+                    if outputs else None
+                ),
+                "scorecard_disagreement": disagreement_info,
                 "seed_evidence_ids": sorted({**scan_seeds, **extra_seeds}),
             },
         }
@@ -2051,20 +2148,73 @@ async def diagnose(
                         reason=f"discriminative review overrode stop: {decision.get('reason')}",
                     )
                     next_team, next_gap = list(broadcast_team), None
-        # O1: route the focus gap to the channel expert that owns its tool.
+        # C3: rule-detected label disagreement triggers one directed cross-examination
+        # round (REFUTES or explicit concession), even when Stop/Adjust voted to continue.
+        if (config.discriminative_review and not discriminative_used
+                and disagreement_info["disagreed_components"]
+                and round_num < config.max_rounds and not decision.get("forced")):
+            pool = {role.id: role for role in roles}
+            opponents = [
+                agent for agent in sorted({
+                    agent for item in disagreement_info["disagreed_components"]
+                    for agent in item["positions"]
+                }) if agent in pool
+            ]
+            if len(opponents) >= 2:
+                discriminative_used = True
+                discriminative_record = {
+                    "trigger": "scorecard_disagreement",
+                    "disagreement": disagreement_info,
+                    "opponents": opponents,
+                    "after_round": round_num,
+                }
+                decision.update(
+                    action="adjust", disagreement_review=True,
+                    reason=(
+                        f"directed cross-examination over "
+                        f"{len(disagreement_info['disagreed_components'])} disagreed components; "
+                        f"prior: {decision.get('reason')}"
+                    ),
+                )
+                next_team, next_gap = [pool[agent] for agent in opponents], None
+                stance_notes = {agent: CROSS_EXAMINATION_STANCE for agent in opponents}
+        # D1: gap-gated re-selection. Every open gap is routed to the channel owning its
+        # tool; removed channels re-enter when a new gap needs their evidence type.
         if (config.channel_experts and decision["action"] == "adjust"
-                and not decision.get("discriminative_review") and next_gap is not None):
-            owner = channel_owner_for_tool(roles, next_gap.get("tool"))
-            if owner is not None:
-                next_gap["owner"] = owner.id
-                decision["focus_owner"] = owner.id
+                and not decision.get("discriminative_review")
+                and not decision.get("disagreement_review")):
+            gaps_now = _open_gaps(workspace)
+            if next_gap is not None:
+                focus_owner = channel_owner_for_tool(roles, next_gap.get("tool"))
+                if focus_owner is not None:
+                    next_gap["owner"] = focus_owner.id
+                    decision["focus_owner"] = focus_owner.id
+            focus_owner_id = next_gap.get("owner") if next_gap else None
+            needed: list[Role] = []
+            for gap in gaps_now:
+                owner = channel_owner_for_tool(roles, gap.get("tool"))
+                if owner is not None and owner not in needed:
+                    needed.append(owner)
+            if needed:
+                needed.sort(key=lambda role: role.id != focus_owner_id)
+                reentered = [role.id for role in needed if role not in team]
+                next_team = needed[: config.max_team_size]
                 decision["channel_routed"] = True
-                next_team = [owner]
+                decision["gap_gated_team"] = [role.id for role in next_team]
+                if reentered:
+                    decision["reentered_roles"] = reentered
         rounds.append(round_record)
         if round_callback:
             round_callback(copy.deepcopy(rounds[-1]))
         previous_top = ranked(workspace)[0]
-        low_gain_streak = decision.get("low_gain_streak", 0)
+        # D2: a team change earns one observation round; the low-gain streak restarts
+        # so a newly routed/re-entered expert is not stopped out by inherited history.
+        team_will_change = {role.id for role in next_team} != current_team_ids
+        if team_will_change and decision["action"] != "stop":
+            low_gain_streak = 0
+            decision["streak_reset"] = "team_adjusted_observation_window"
+        else:
+            low_gain_streak = decision.get("low_gain_streak", 0)
         if decision["action"] == "stop":
             break
         review_roles = set(decision.get("review_roles", []))

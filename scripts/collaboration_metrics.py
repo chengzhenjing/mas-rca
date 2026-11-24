@@ -12,6 +12,7 @@ agreement and new-evidence counts from older traces' workspace/category_scores.
 """
 import argparse
 import json
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -59,6 +60,31 @@ def fallback_agreement(round_row):
     return {"agree": agree, "total": len(tops), "rate": agree / len(tops)}
 
 
+def scorecard_label_disagreement(round_row):
+    """C4: rule-based per-round label disagreement from full category scorecards."""
+    by_component = {}
+    for card in round_row.get("category_scores") or []:
+        try:
+            label = (
+                max(card["system_level_scores"], key=card["system_level_scores"].get),
+                max(card["fault_type_scores"], key=card["fault_type_scores"].get),
+            )
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+        key = candidate_key(card["component"], None, None)
+        by_component.setdefault(key, {})[card["agent"]] = label
+    multi = sum(1 for positions in by_component.values() if len(positions) >= 2)
+    disagreed = sum(
+        1 for positions in by_component.values()
+        if len(positions) >= 2 and len(set(positions.values())) >= 2
+    )
+    return {
+        "components_scored_by_multiple": multi,
+        "disagreed_components": disagreed,
+        "rate": (disagreed / multi) if multi else None,
+    }
+
+
 def counterfactual_credit(workspace):
     """Flip of final top-1 when each expert's sole-authored candidates are removed."""
     candidates = workspace.get("candidates") or []
@@ -92,6 +118,18 @@ def analyze_trace(path):
         if new_unique is None:
             new_unique = sum(1 for item in evidence_ids if item not in previous_evidence)
         agreement = collab.get("expert_top1_agreement") or fallback_agreement(row)
+        disagreement = collab.get("scorecard_disagreement")
+        if isinstance(disagreement, dict) and "rate" in disagreement:
+            disagreement = {
+                "rate": disagreement.get("rate"),
+                "disagreed_components": len(disagreement.get("disagreed_components") or []),
+            }
+        else:
+            fallback = scorecard_label_disagreement(row)
+            disagreement = {
+                "rate": fallback["rate"],
+                "disagreed_components": fallback["disagreed_components"],
+            }
         per_round.append({
             "round": row.get("round"),
             "team": row.get("team") or [],
@@ -99,6 +137,8 @@ def analyze_trace(path):
             "new_unique_evidence": new_unique,
             "evidence_total": len(evidence_ids),
             "expert_top1_agreement": agreement,
+            "fresh_ratio": collab.get("fresh_ratio"),
+            "label_disagreement": disagreement,
             "action": (row.get("decision") or {}).get("action"),
             "stop_reason": (row.get("decision") or {}).get("reason"),
             "observable_signal": (row.get("decision") or {}).get("observable_signal"),
@@ -143,6 +183,20 @@ def main():
     for case in valid:
         for expert, credit in (case.get("counterfactual_credit") or {}).items():
             flip_counts[(expert, credit["removal_flips_top1"])] += 1
+    # C4: team-composition distribution and selection entropy.
+    initial_teams = Counter(
+        tuple(sorted(c["rounds"][0]["team"])) for c in valid if c["rounds"]
+    )
+    total_teams = sum(initial_teams.values())
+    entropy = (
+        -sum((n / total_teams) * math.log2(n / total_teams) for n in initial_teams.values())
+        if total_teams else 0.0
+    )
+    disagreement_rates = [
+        row["label_disagreement"]["rate"]
+        for c in valid for row in c["rounds"]
+        if row["label_disagreement"]["rate"] is not None
+    ]
     summary = {
         "cases": len(cases), "valid_cases": len(valid),
         "round_count_distribution": dict(sorted(Counter(c["round_count"] for c in valid).items())),
@@ -151,6 +205,19 @@ def main():
             sum(c["rounds"][-1]["team_size"] for c in valid if c["rounds"])
             / max(1, sum(1 for c in valid if c["rounds"]))
         ),
+        "initial_team_distribution": {
+            "+".join(team): count
+            for team, count in sorted(initial_teams.items(), key=lambda item: -item[1])
+        },
+        "initial_team_entropy_bits": round(entropy, 4),
+        "label_disagreement": {
+            "rounds_measured": len(disagreement_rates),
+            "rounds_with_disagreement": sum(1 for rate in disagreement_rates if rate > 0),
+            "mean_round_rate": (
+                round(sum(disagreement_rates) / len(disagreement_rates), 4)
+                if disagreement_rates else None
+            ),
+        },
         "expert_credit_flip_counts": {
             f"{expert}|flip={flip}": count
             for (expert, flip), count in sorted(flip_counts.items())
