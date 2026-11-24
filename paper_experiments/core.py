@@ -2038,6 +2038,11 @@ async def diagnose(
             {item["id"] for item in previous_workspace.get("evidence", [])}
             if previous_workspace else set()
         )
+        if not any(output["candidates"] for output in outputs.values()):
+            raise ValueError(
+                "No valid expert candidates: "
+                + json.dumps(errors, ensure_ascii=False)
+            )
         current = build_workspace(outputs)
         workspace = merge_workspace(
             previous_workspace, current,
