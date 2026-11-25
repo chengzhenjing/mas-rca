@@ -226,6 +226,7 @@ async def run_ours_problem(
                 rounds=len(outcome["rounds"]),
                 truth_override=episode.ground_truth if episode else None,
             )
+        result["scan_followup_triggers"] = outcome.get("scan_followup_triggers", [])
         if episode:
             episode.finish()
             result.update(
@@ -257,6 +258,7 @@ async def run_ours_problem(
             "round_count": len(outcome["rounds"]),
             "team_selection": outcome["team_selection"], "rounds": outcome["rounds"],
             "adjudication": outcome.get("adjudication"),
+            "scan_followup_triggers": outcome.get("scan_followup_triggers", []),
             "llm_calls": llm.calls[call_offset:],
         }
         if root_cause_count == 2:
