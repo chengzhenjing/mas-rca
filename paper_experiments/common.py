@@ -56,6 +56,9 @@ class ExperimentConfig:
     broadcast_scan: bool = False
     discriminative_review: bool = False
     observable_stop: bool = False
+    # Scan-level signature rules (deterministic directed forensics). Off by default:
+    # enable with --scan-rules to measure their contribution separately.
+    scan_signature_rules: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -76,7 +79,7 @@ ABLATIONS = {
 def config_for(
     ablation: str = "full", *, max_rounds: int = 4, max_steps: int = 6,
     max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
-    epsilon: float = 0.075, v2: bool = False,
+    epsilon: float = 0.075, v2: bool = False, scan_rules: bool = False,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
@@ -85,7 +88,7 @@ def config_for(
             max_rounds=max_rounds, max_steps=max_steps, max_team_size=max_team_size,
             tool_optimization=tool_optimization, force_rounds=force_rounds, epsilon=epsilon,
             channel_experts=v2, broadcast_scan=v2, discriminative_review=v2,
-            observable_stop=v2,
+            observable_stop=v2, scan_signature_rules=scan_rules,
         ),
         **ABLATIONS[ablation],
     )

@@ -70,3 +70,144 @@ episodes:
         component: {kind: Deployment, name: home-timeline-service}
         system_level: Operating System
         fault_type: Network/Storage Issue
+
+  - episode_id: chaos_wf_partition_user__podkill_media--r001
+    repeat: 1
+    seed: 20261125
+    primary_problem_id: k8s_target_port-misconfig-analysis-2
+    workflow_yaml: scenario_augmentation/chaos_workflow/case_c_partition_user__podkill_media.yaml
+    workflow_name: parallel-case-c
+    templates:
+      - {name: partition-user-compose, kind: networkchaos}
+      - {name: podkill-media, kind: podchaos}
+    workload: &baseline_workload
+      name: baseline
+      implementation: native
+      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
+    single_fault_controls: []
+    faults:
+      - fault_id: partition_user
+        namespace: test-social-network
+        component: {kind: Deployment, name: user-service}
+        system_level: Operating System
+        fault_type: Network/Storage Issue
+      - fault_id: podkill_media
+        namespace: test-social-network
+        component: {kind: Deployment, name: media-frontend}
+        system_level: Virtualization
+        fault_type: Operation Error
+
+  - episode_id: chaos_wf_dns_compose__memstress_poststorage--r001
+    repeat: 1
+    seed: 20261125
+    primary_problem_id: k8s_target_port-misconfig-analysis-2
+    workflow_yaml: scenario_augmentation/chaos_workflow/case_d_dns_compose__memstress_poststorage.yaml
+    workflow_name: parallel-case-d
+    templates:
+      - {name: dns-compose, kind: dnschaos}
+      - {name: memstress-poststorage, kind: stresschaos}
+    workload: *baseline_workload
+    single_fault_controls: []
+    faults:
+      - fault_id: dns_compose
+        namespace: test-social-network
+        component: {kind: Deployment, name: compose-post-service}
+        system_level: Operating System
+        fault_type: Network/Storage Issue
+      - fault_id: memstress_poststorage
+        namespace: test-social-network
+        component: {kind: Deployment, name: post-storage-service}
+        system_level: Operating System
+        fault_type: Operation Error
+
+  - episode_id: chaos_wf_corrupt_text__containerkill_urlshorten--r001
+    repeat: 1
+    seed: 20261125
+    primary_problem_id: k8s_target_port-misconfig-analysis-2
+    workflow_yaml: scenario_augmentation/chaos_workflow/case_e_corrupt_text__containerkill_urlshorten.yaml
+    workflow_name: parallel-case-e
+    templates:
+      - {name: corrupt-text, kind: networkchaos}
+      - {name: containerkill-urlshorten, kind: podchaos}
+    workload: *baseline_workload
+    single_fault_controls: []
+    faults:
+      - fault_id: corrupt_text
+        namespace: test-social-network
+        component: {kind: Deployment, name: text-service}
+        system_level: Operating System
+        fault_type: Network/Storage Issue
+      - fault_id: containerkill_urlshorten
+        namespace: test-social-network
+        component: {kind: Deployment, name: url-shorten-service}
+        system_level: Virtualization
+        fault_type: Operation Error
+
+  - episode_id: chaos_wf_duplicate_redis__timeskew_user--r001
+    repeat: 1
+    seed: 20261125
+    primary_problem_id: k8s_target_port-misconfig-analysis-2
+    workflow_yaml: scenario_augmentation/chaos_workflow/case_f_duplicate_redis__timeskew_user.yaml
+    workflow_name: parallel-case-f
+    templates:
+      - {name: dup-redis, kind: networkchaos}
+      - {name: timeskew-user, kind: timechaos}
+    workload: *baseline_workload
+    single_fault_controls: []
+    faults:
+      - fault_id: duplicate_redis
+        namespace: test-social-network
+        component: {kind: Deployment, name: home-timeline-redis}
+        system_level: Operating System
+        fault_type: Network/Storage Issue
+      - fault_id: timeskew_user
+        namespace: test-social-network
+        component: {kind: Deployment, name: user-service}
+        system_level: Operating System
+        fault_type: Operation Error
+
+  - episode_id: chaos_wf_delay_nginx__cpustress_user--r001
+    repeat: 1
+    seed: 20261125
+    primary_problem_id: k8s_target_port-misconfig-analysis-2
+    workflow_yaml: scenario_augmentation/chaos_workflow/case_g_delay_nginx__cpustress_user.yaml
+    workflow_name: parallel-case-g
+    templates:
+      - {name: delay-nginx, kind: networkchaos}
+      - {name: cpustress-user, kind: stresschaos}
+    workload: *baseline_workload
+    single_fault_controls: []
+    faults:
+      - fault_id: delay_nginx
+        namespace: test-social-network
+        component: {kind: Deployment, name: nginx-thrift}
+        system_level: Operating System
+        fault_type: Network/Storage Issue
+      - fault_id: cpustress_user
+        namespace: test-social-network
+        component: {kind: Deployment, name: user-service}
+        system_level: Operating System
+        fault_type: Operation Error
+
+  - episode_id: chaos_wf_partition_hometimeline__podfailure_uniqueid--r001
+    repeat: 1
+    seed: 20261125
+    primary_problem_id: k8s_target_port-misconfig-analysis-2
+    workflow_yaml: scenario_augmentation/chaos_workflow/case_h_partition_hometimeline__podfailure_uniqueid.yaml
+    workflow_name: parallel-case-h
+    templates:
+      - {name: partition-hometimeline-redis, kind: networkchaos}
+      - {name: podfailure-uniqueid, kind: podchaos}
+    workload: *baseline_workload
+    single_fault_controls: []
+    faults:
+      - fault_id: partition_hometimeline
+        namespace: test-social-network
+        component: {kind: Deployment, name: home-timeline-service}
+        system_level: Operating System
+        fault_type: Network/Storage Issue
+      - fault_id: podfailure_uniqueid
+        namespace: test-social-network
+        component: {kind: Deployment, name: unique-id-service}
+        system_level: Virtualization
+        fault_type: Operation Error

@@ -2159,16 +2159,17 @@ async def diagnose(
     scan_followup_triggers: list[dict] = []
     if config.broadcast_scan:
         scan_seeds = await run_broadcast_scan(cached_backend, namespace)
-        # Two passes: rules may react to their own follow-up output (the port-map
-        # tables are fetched in pass 1 and only parsed for mismatches in pass 2).
-        for _ in range(2):
-            followup_queries, triggers = scan_signature_followups(scan_seeds, namespace)
-            scan_followup_triggers.extend(triggers)
-            if not followup_queries:
-                break
-            scan_seeds.update(await execute_seed_queries(
-                cached_backend, followup_queries, prefix="scanfx",
-            ))
+        if config.scan_signature_rules:
+            # Two passes: rules may react to their own follow-up output (port-map
+            # tables are fetched in pass 1 and only parsed for mismatches in pass 2).
+            for _ in range(2):
+                followup_queries, triggers = scan_signature_followups(scan_seeds, namespace)
+                scan_followup_triggers.extend(triggers)
+                if not followup_queries:
+                    break
+                scan_seeds.update(await execute_seed_queries(
+                    cached_backend, followup_queries, prefix="scanfx",
+                ))
     if config.channel_experts:
         # O1/O7: round 1 broadcasts to every channel expert whose tools exist here.
         available = set(getattr(backend, "actions", {}) or {}) or None

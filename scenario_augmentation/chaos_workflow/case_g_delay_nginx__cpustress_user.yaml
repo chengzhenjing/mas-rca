@@ -1,0 +1,39 @@
+# 案例 G：nginx-thrift 前端 300ms 延迟 + user-service CPU 压力
+# 真值：nginx-thrift (OS/Network-Storage Issue) + user-service (OS/Operation Error)
+# 清理：kubectl delete workflow parallel-case-g -n test-social-network
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: parallel-case-g
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+    - name: parallel-faults
+      templateType: Parallel
+      deadline: 900s
+      children: [delay-nginx, cpustress-user]
+    - name: delay-nginx
+      templateType: NetworkChaos
+      deadline: 900s
+      networkChaos:
+        action: delay
+        mode: all
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors: {app: nginx-thrift}
+        delay:
+          latency: 300ms
+          jitter: 20ms
+    - name: cpustress-user
+      templateType: StressChaos
+      deadline: 900s
+      stressChaos:
+        mode: all
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors: {app: user-service}
+        stressors:
+          cpu:
+            workers: 2
+            load: 90

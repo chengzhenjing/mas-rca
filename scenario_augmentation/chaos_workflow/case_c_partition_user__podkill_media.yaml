@@ -1,0 +1,39 @@
+# 案例 C：user-service → compose-post-service 网络分区 + media-frontend pod-kill
+# 真值：user-service (OS/Network-Storage Issue) + media-frontend (Virtualization/Operation Error)
+# 清理：kubectl delete workflow parallel-case-c -n test-social-network
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: parallel-case-c
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+    - name: parallel-faults
+      templateType: Parallel
+      deadline: 900s
+      children: [partition-user-compose, podkill-media]
+    - name: partition-user-compose
+      templateType: NetworkChaos
+      deadline: 900s
+      networkChaos:
+        action: partition
+        mode: all
+        direction: to
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors: {app: user-service}
+        target:
+          mode: all
+          selector:
+            namespaces: [test-social-network]
+            labelSelectors: {app: compose-post-service}
+    - name: podkill-media
+      templateType: PodChaos
+      deadline: 900s
+      podChaos:
+        action: pod-kill
+        mode: all
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors: {app: media-frontend}

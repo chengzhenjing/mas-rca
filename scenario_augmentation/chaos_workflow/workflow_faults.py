@@ -19,7 +19,7 @@ from typing import Any
 from scenario_augmentation.workload_adapter import run_workload
 
 ROOT = Path(__file__).resolve().parents[2]
-CHAOS_KINDS = ("networkchaos", "podchaos", "stresschaos")
+CHAOS_KINDS = ("networkchaos", "podchaos", "stresschaos", "dnschaos", "timechaos")
 
 
 def utc_now() -> str:
@@ -72,8 +72,13 @@ class WorkflowFaultEpisode:
 
     @staticmethod
     def _all_injected(item: dict) -> bool:
+        # AllRecovered 也算已触发：pod-kill 等一次性故障注入后立即恢复，
+        # 只能恢复已经注入过的东西。
         conditions = item.get("status", {}).get("conditions", [])
-        return any(c.get("type") == "AllInjected" and c.get("status") == "True" for c in conditions)
+        return any(
+            c.get("type") in {"AllInjected", "AllRecovered"} and c.get("status") == "True"
+            for c in conditions
+        )
 
     def _wait_injection(self, timeout: int = 240) -> list[dict]:
         deadline = time.time() + timeout

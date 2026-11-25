@@ -49,6 +49,10 @@ async def main() -> None:
              "discriminating-evidence review and observable stop signals",
     )
     parser.add_argument(
+        "--scan-rules", action="store_true",
+        help="Enable scan-level signature forensics rules (default: off)",
+    )
+    parser.add_argument(
         "--max-team-size", type=int, default=None,
         help="Maximum experts per round for our dynamic team (default: 3; 4 with --v2)",
     )
@@ -118,7 +122,7 @@ async def main() -> None:
             args.ablation, max_rounds=args.max_rounds or 4, max_steps=max_steps,
             max_team_size=max_team_size, tool_optimization=args.tool_optimization,
             force_rounds=args.force_rounds, epsilon=args.epsilon if args.epsilon is not None else 0.075,
-            v2=args.v2,
+            v2=args.v2, scan_rules=args.scan_rules,
         )
     elif args.method == "vanilla_mas":
         config = ExperimentConfig(

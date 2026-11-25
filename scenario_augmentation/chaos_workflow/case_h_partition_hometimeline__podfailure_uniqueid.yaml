@@ -1,0 +1,39 @@
+# 案例 H：home-timeline-service → home-timeline-redis 网络分区 + unique-id-service pod-failure
+# 真值：home-timeline-service (OS/Network-Storage Issue) + unique-id-service (Virtualization/Operation Error)
+# 清理：kubectl delete workflow parallel-case-h -n test-social-network
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: parallel-case-h
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+    - name: parallel-faults
+      templateType: Parallel
+      deadline: 900s
+      children: [partition-hometimeline-redis, podfailure-uniqueid]
+    - name: partition-hometimeline-redis
+      templateType: NetworkChaos
+      deadline: 900s
+      networkChaos:
+        action: partition
+        mode: all
+        direction: to
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors: {app: home-timeline-service}
+        target:
+          mode: all
+          selector:
+            namespaces: [test-social-network]
+            labelSelectors: {app: home-timeline-redis}
+    - name: podfailure-uniqueid
+      templateType: PodChaos
+      deadline: 900s
+      podChaos:
+        action: pod-failure
+        mode: all
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors: {app: unique-id-service}

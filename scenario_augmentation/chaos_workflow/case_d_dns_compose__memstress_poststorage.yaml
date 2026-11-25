@@ -1,0 +1,37 @@
+# 案例 D：compose-post-service DNS 解析错误 + post-storage-service 内存压力 128MB
+# 真值：compose-post-service (OS/Network-Storage Issue) + post-storage-service (OS/Operation Error)
+# 清理：kubectl delete workflow parallel-case-d -n test-social-network
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: parallel-case-d
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+    - name: parallel-faults
+      templateType: Parallel
+      deadline: 900s
+      children: [dns-compose, memstress-poststorage]
+    - name: dns-compose
+      templateType: DNSChaos
+      deadline: 900s
+      dnsChaos:
+        action: error
+        mode: all
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors: {app: compose-post-service}
+        patterns: ["text-service*"]
+    - name: memstress-poststorage
+      templateType: StressChaos
+      deadline: 900s
+      stressChaos:
+        mode: all
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors: {app: post-storage-service}
+        stressors:
+          memory:
+            workers: 1
+            size: 128MB
