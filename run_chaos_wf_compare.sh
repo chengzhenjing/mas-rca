@@ -1,5 +1,5 @@
 #!/bin/bash
-# Chaos Workflow 8 案例对照：ours (v2, 扫描规则默认关闭) vs vanilla_mas。
+# Chaos Workflow 8 案例对照：ours (v2, --scan-rules 显式打开) vs vanilla_mas。
 # 必须串行：所有案例共享同一个 social-network 应用，并行会让故障交叉污染。
 cd "$(dirname "$0")"
 PY=venv/bin/python
@@ -23,7 +23,7 @@ for ep in "${EPISODES[@]}"; do
   for method in ours vanilla_mas; do
     echo "[compare] start $method $ep $(date +%H:%M:%S)"
     extra=""
-    if [ "$method" = "ours" ]; then extra="--ablation full --v2"; fi
+    if [ "$method" = "ours" ]; then extra="--ablation full --v2 --scan-rules"; fi
     $PY -m paper_experiments.run --method "$method" \
       --plan "$PLAN" --episode-id "$ep" --max-rounds 4 $extra \
       --output-root "$OUT" \
