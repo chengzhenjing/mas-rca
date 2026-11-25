@@ -1,0 +1,46 @@
+# 组合故障案例 A：user-service 网络延迟 100ms + text-service pod-failure 不可用
+# 两个故障在同一诊断窗口内并行生效（Chaos Mesh Workflow Parallel 节点）。
+# 真值（ground truth）：
+#   - {kind: Pod, service: user-service, system_level: Virtualization, fault_type: Network/Storage Issue}
+#       机制：NetworkChaos delay latency=100ms jitter=10ms，作用于 app=user-service 全部 pod
+#   - {kind: Pod, service: text-service, system_level: Virtualization, fault_type: Operation Error}
+#       机制：PodChaos pod-failure，app=text-service 全部 pod 持续不可用
+# 验证要点：text-service pod 进入 Failed/Unavailable；user-service 延迟抬升且 pod 本身 Running。
+# 清理：kubectl delete workflow parallel-case-a -n test-social-network（pod-failure 删除后自动恢复）
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: parallel-case-a
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+    - name: parallel-faults
+      templateType: Parallel
+      deadline: 900s
+      children:
+        - netdelay-user
+        - podfailure-text
+    - name: netdelay-user
+      templateType: NetworkChaos
+      deadline: 900s
+      networkChaos:
+        action: delay
+        mode: all
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors:
+            app: user-service
+        delay:
+          latency: 100ms
+          jitter: 10ms
+    - name: podfailure-text
+      templateType: PodChaos
+      deadline: 900s
+      podChaos:
+        action: pod-failure
+        mode: all
+        selector:
+          namespaces: [test-social-network]
+          labelSelectors:
+            app: text-service
