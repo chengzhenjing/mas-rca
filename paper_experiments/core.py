@@ -37,9 +37,17 @@ FAULT_TYPE_GUIDELINES = """故障类型按根因机制而非表面症状判定�
 SYSTEM_LEVEL_GUIDELINES = """系统层级按根因机制所在的架构层判定，而非症状表现层：
 - Hardware：物理硬件或主机硬件资源故障。
 - Operating System：操作系统内核、系统调用或OS级资源限制导致的故障。
-- Virtualization：Kubernetes等编排层的资源对象被直接修改或异常，包括Deployment副本数、Service端口与选择器、调度与节点绑定、PV/PVC等声明式资源的状态；即使症状表现为应用报错或不可用，只要根因是对编排资源对象的直接操纵即归此层。
+- Virtualization：Kubernetes等编排层的资源对象被直接修改或异常，包括Deployment副本数、Service端口与选择器、调度与节点绑定、PV/PVC等声明式资源的状态；即使症状表现为应用报错或不可用，只有实际生效机制是对编排资源对象的直接操纵才归此层。
 - Application：应用自身的代码、配置、数据与权限状态，包括应用配置错误、程序缺陷、应用内认证授权状态和业务数据异常。
-应用层症状（报错、超时、不可用）不能作为层级判据；先定位根因机制落在哪一层，再确定system_level。"""
+应用层症状（报错、超时、不可用）不能作为层级判据；先定位根因机制落在哪一层，再确定system_level。
+Chaos Mesh 故障注入的层级判定：
+- NetworkChaos、PodChaos、StressChaos、TimeChaos、DNSChaos 以及 Workflow 只是描述“向哪里注入什么故障”的控制面对象，不是根因结论。对象存在、创建成功或 AllInjected=True 只能说明注入意图已下发，不能单独决定 system_level。
+- 必须区分“注入控制面”与“故障实际生效面”，根据 PodNetworkChaos、容器状态、日志、trace 和指标确认实际机制；不得仅因为故障由 Kubernetes CR 注入就判为 Virtualization。
+- NetworkChaos 若实际通过 tc/netem 等机制造成延迟、丢包、分区、损坏或重复，根因机制在 Pod 网络命名空间/OS 网络层，归 Operating System；NetworkChaos 对象名本身不是 Virtualization 证据。
+- StressChaos 实际造成 CPU/内存压力、TimeChaos 实际造成时钟偏移、DNSChaos 实际造成域名解析异常时，均按对应的 OS 级资源、时间或网络机制判定，而不是按注入器名称判定。
+- PodChaos 的 pod-failure、pod-kill、container-kill 若实际直接操纵 Pod/容器生命周期或定义，则实际生效机制仍在编排层，归 Virtualization。
+- 本实验把 Chaos Mesh 当作故障注入器，应按它模拟的实际故障机制分类；只有研究对象本身是 Chaos 控制器、CR 配置或下发链路错误时，才将该控制面异常作为根因。
+- system_level 与 fault_type 分别判断；不得从 Chaos 类型名称直接推出 Operation Error 或其他故障类型。候选标签与评估理由必须指向同一实际机制。"""
 
 EVIDENCE_SCORING_GUIDELINES = """所有候选采用同等证据标准评估：直接机制证据强于变更或基线对照加传播链，后者强于症状相关，机制猜测最弱。不得对某个候选放宽机制证明要求，却对另一个候选要求更严格的基线或变更证据。
 调整已有候选的分数必须在reason中写明依据：可以是新增SUPPORTS/REFUTES证据、原证据被证明无效或误归属，也可以是经多轮针对性取证仍无法获得该候选所宣称机制的直接证据——持续的定向取证失败会累积为不确定性，应当反映在分数上。单次未观察到证据不构成反证；无新信息时不得无理由波动分数。"""

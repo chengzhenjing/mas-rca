@@ -98,6 +98,15 @@ class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("不默认业务容器或节点存在docker、nc、ss、helm、crictl", prompt)
         self.assertIn("只有确认输出非空且确为JSON时才用JSON解析器", prompt)
 
+    async def test_expert_prompt_distinguishes_chaos_control_plane_from_mechanism(self):
+        llm = FakeLLM([json.dumps({"candidates": [candidate()]})])
+        await run_expert(APP, "task", NAMESPACE, Backend(), llm, ExperimentConfig(max_steps=2))
+        prompt = llm.calls[0][1][0]["content"]
+        self.assertIn("控制面对象，不是根因结论", prompt)
+        self.assertIn("不得仅因为故障由 Kubernetes CR 注入就判为 Virtualization", prompt)
+        self.assertIn("tc/netem", prompt)
+        self.assertIn("PodChaos 的 pod-failure、pod-kill、container-kill", prompt)
+
     async def test_nonfinal_command_text_gets_protocol_correction_and_tool_call(self):
         observation = "Read database URL: mongodb-geo:27777"
         final = candidate(evidence=[{
