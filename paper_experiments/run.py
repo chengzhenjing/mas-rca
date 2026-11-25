@@ -73,11 +73,16 @@ async def main() -> None:
             plan = args.plan or DEFAULT_PLAN
             row = load_episode(plan, args.episode_id)
             if "faults" in row:
-                from scenario_augmentation.parallel_faults import (
-                    ParallelFaultEpisode, load_episode as load_parallel_episode,
-                )
+                if row.get("workflow_yaml"):
+                    from scenario_augmentation.chaos_workflow.workflow_faults import WorkflowFaultEpisode
 
-                episode = ParallelFaultEpisode(load_parallel_episode(plan, args.episode_id))
+                    episode = WorkflowFaultEpisode(row)
+                else:
+                    from scenario_augmentation.parallel_faults import (
+                        ParallelFaultEpisode, load_episode as load_parallel_episode,
+                    )
+
+                    episode = ParallelFaultEpisode(load_parallel_episode(plan, args.episode_id))
             else:
                 episode = Episode(row)
         except (KeyError, ValueError, OSError) as exc:

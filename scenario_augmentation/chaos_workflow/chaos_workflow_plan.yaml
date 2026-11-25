@@ -1,0 +1,72 @@
+schema_version: 1.0.0
+mode: chaos_workflow_parallel
+experiment:
+  name: chaos_workflow_parallel_faults
+  seed: 20261125
+  description: >-
+    Chaos Mesh Workflow 并行双故障场景：网络延迟+Pod失效、CPU压力+网络丢包。
+    故障族超出原生 13 例（网络 tc/netem、资源耗尽），用于测试动态取证能力。
+execution:
+  command_template: >-
+    venv/bin/python -m paper_experiments.run --method ours
+    --plan scenario_augmentation/chaos_workflow/chaos_workflow_plan.yaml
+    --episode-id {episode_id} --ablation full --v2 --max-rounds 4
+    --output-root aiopslab/data/results/paper_experiments/chaos_wf
+  notes: >-
+    标签映射说明：NetworkChaos 的 tc/netem 作用于 pod 网络命名空间（OS 级网络机制），
+    归 Operating System / Network/Storage Issue；StressChaos 的 CPU 耗尽归
+    Operating System / Operation Error（注入的施压操作）；PodChaos pod-failure
+    直接操纵编排对象，归 Virtualization / Operation Error。
+
+episodes:
+  - episode_id: chaos_wf_netdelay_user__podfailure_text--r001
+    repeat: 1
+    seed: 20261125
+    primary_problem_id: k8s_target_port-misconfig-analysis-2
+    workflow_yaml: scenario_augmentation/chaos_workflow/case_a_netdelay_user__podfailure_text.yaml
+    workflow_name: parallel-case-a
+    templates:
+      - {name: netdelay-user, kind: networkchaos}
+      - {name: podfailure-text, kind: podchaos}
+    workload:
+      name: baseline
+      implementation: native
+      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
+    single_fault_controls: []
+    faults:
+      - fault_id: netdelay_user
+        namespace: test-social-network
+        component: {kind: Deployment, name: user-service}
+        system_level: Operating System
+        fault_type: Network/Storage Issue
+      - fault_id: podfailure_text
+        namespace: test-social-network
+        component: {kind: Deployment, name: text-service}
+        system_level: Virtualization
+        fault_type: Operation Error
+
+  - episode_id: chaos_wf_stress_compose__netloss_hometimeline--r001
+    repeat: 1
+    seed: 20261125
+    primary_problem_id: k8s_target_port-misconfig-analysis-2
+    workflow_yaml: scenario_augmentation/chaos_workflow/case_b_stress_compose__netloss_hometimeline.yaml
+    workflow_name: parallel-case-b
+    templates:
+      - {name: stress-compose, kind: stresschaos}
+      - {name: netloss-hometimeline, kind: networkchaos}
+    workload:
+      name: baseline
+      implementation: native
+      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
+    single_fault_controls: []
+    faults:
+      - fault_id: stress_compose
+        namespace: test-social-network
+        component: {kind: Deployment, name: compose-post-service}
+        system_level: Operating System
+        fault_type: Operation Error
+      - fault_id: netloss_hometimeline
+        namespace: test-social-network
+        component: {kind: Deployment, name: home-timeline-service}
+        system_level: Operating System
+        fault_type: Network/Storage Issue
