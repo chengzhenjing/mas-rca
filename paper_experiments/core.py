@@ -1835,6 +1835,15 @@ def scan_signature_followups(seeds: dict, namespace: str) -> tuple[list[tuple[st
     - empty endpoints -> svc describe
     - deployment desired replicas 0 -> replica spec evidence
     - Warning events -> object-specific describe/logs routing
+    - service port map mismatch -> endpoints port vs declared containerPort
+      (catches targetPort misconfiguration, whose symptoms live in client logs
+      that the scan never sees; the port-map queries are unconditional and cheap,
+      but a trigger is only recorded when an actual mismatch is found)
+
+    The caller may run this twice, executing the returned queries in between:
+    pass 1 requests the port-map tables, pass 2 parses them and only then fires
+    `port_map_mismatch`. Commands already present in `seeds` are never re-issued,
+    which keeps the second pass from duplicating pass-1 follow-ups.
     """
     outputs = {}
     for record in seeds.values():
@@ -1844,12 +1853,13 @@ def scan_signature_followups(seeds: dict, namespace: str) -> tuple[list[tuple[st
     triggers: list[dict] = []
     added: set[str] = set()
 
-    def add(rule: str, command: str, detail: str):
-        if command in added:
+    def add(rule: str, command: str, detail: str, record: bool = True):
+        if command in added or command in outputs:
             return
         added.add(command)
         queries.append(("exec_shell", {"command": command}))
-        triggers.append({"rule": rule, "command": command, "detail": detail})
+        if record:
+            triggers.append({"rule": rule, "command": command, "detail": detail})
 
     def describe_events(obj: str, rule: str, detail: str, tail: int = 40):
         add(rule, f"kubectl -n {namespace} describe {obj} | sed -n '/Events:/,$p' | head -{tail}", detail)
@@ -1942,6 +1952,73 @@ def scan_signature_followups(seeds: dict, namespace: str) -> tuple[list[tuple[st
             if obj.startswith("pod/"):
                 pod_logs(obj.split("/", 1)[1], "event_warning",
                          f"Warning {reason} on {obj}; container logs hold the failure detail")
+
+    # Port-map cross-check: targetPort misconfiguration keeps pods Running and
+    # endpoints populated, so nothing above fires; its symptoms (connection
+    # refused) only appear in client logs the scan never reads. The three
+    # mapping tables are unconditional and silent; a trigger is recorded only
+    # when the resolved endpoint port matches none of the declared container
+    # ports of the same-named deployment.
+    SVC_PORTS_CMD = (
+        f"kubectl -n {namespace} get svc -o custom-columns="
+        f"NAME:.metadata.name,PORT:.spec.ports[*].port,TARGET:.spec.ports[*].targetPort --no-headers"
+    )
+    EP_PORTS_CMD = (
+        f"kubectl -n {namespace} get endpoints -o custom-columns="
+        f"NAME:.metadata.name,PORTS:.subsets[*].ports[*].port"
+    )
+    DEPLOY_PORTS_CMD = (
+        f"kubectl -n {namespace} get deploy -o custom-columns="
+        f"NAME:.metadata.name,CPORT:.spec.template.spec.containers[*].ports[*].containerPort"
+    )
+    svc_rows = outputs.get(SVC_PORTS_CMD)
+    ep_rows = outputs.get(EP_PORTS_CMD)
+    deploy_rows = outputs.get(DEPLOY_PORTS_CMD)
+    if svc_rows is None or ep_rows is None or deploy_rows is None:
+        add("port_map_scan", SVC_PORTS_CMD, "service port map for targetPort cross-check", record=False)
+        add("port_map_scan", EP_PORTS_CMD, "resolved endpoint ports for targetPort cross-check", record=False)
+        add("port_map_scan", DEPLOY_PORTS_CMD, "declared container ports for targetPort cross-check", record=False)
+    else:
+        def _ports(row: str) -> set[int]:
+            ports = set()
+            for token in row.split():
+                for piece in token.split(","):
+                    if piece.isdigit():
+                        ports.add(int(piece))
+            return ports
+
+        def _table(text: str) -> dict[str, set[int]]:
+            rows = {}
+            for line in text.splitlines():
+                fields = line.split(None, 1)
+                if len(fields) == 2 and "<none>" not in fields[1]:
+                    rows[fields[0]] = _ports(fields[1])
+            return rows
+
+        endpoints_ports = _table(ep_rows)
+        container_ports = _table(deploy_rows)
+        for line in svc_rows.splitlines():
+            fields = line.split(None, 1)
+            if len(fields) < 2:
+                continue
+            service = fields[0]
+            resolved = endpoints_ports.get(service, set())
+            declared = container_ports.get(service, set())
+            if not resolved or not declared:
+                continue
+            if not (resolved & declared):
+                command = (
+                    f"kubectl -n {namespace} get svc {service} -o jsonpath='{{.spec.ports}}'; "
+                    f"kubectl -n {namespace} get endpoints {service} -o jsonpath='{{.subsets}}'")
+                before = len(triggers)
+                add("port_map_mismatch", command,
+                    f"service {service} endpoints resolve to port(s) {sorted(resolved)} but deployment "
+                    f"{service} declares containerPort(s) {sorted(declared)}; targetPort misconfiguration "
+                    f"signature (connection refused with Running pods)")
+                if len(triggers) > before:
+                    triggers[-1]["matched_ports"] = {
+                        "service": service,
+                        "endpoint_ports": sorted(resolved), "container_ports": sorted(declared)}
     return queries, triggers
 
 
@@ -2082,8 +2159,13 @@ async def diagnose(
     scan_followup_triggers: list[dict] = []
     if config.broadcast_scan:
         scan_seeds = await run_broadcast_scan(cached_backend, namespace)
-        followup_queries, scan_followup_triggers = scan_signature_followups(scan_seeds, namespace)
-        if followup_queries:
+        # Two passes: rules may react to their own follow-up output (the port-map
+        # tables are fetched in pass 1 and only parsed for mismatches in pass 2).
+        for _ in range(2):
+            followup_queries, triggers = scan_signature_followups(scan_seeds, namespace)
+            scan_followup_triggers.extend(triggers)
+            if not followup_queries:
+                break
             scan_seeds.update(await execute_seed_queries(
                 cached_backend, followup_queries, prefix="scanfx",
             ))
