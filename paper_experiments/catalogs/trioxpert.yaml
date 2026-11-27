@@ -1,0 +1,15 @@
+classification: trioxpert_original
+
+# TrioXpert 原版三类角色；Incident Expert 仅聚合，不独立取证。
+roles:
+  - id: numerical_expert
+    description: Numerical Expert。分析指标时序与服务拓扑等数值特征，验证异常检测、故障类型与根因定位结果，并给出推理证据。
+    tools: [get_metrics, read_metrics, get_traces, read_traces]
+
+  - id: textual_expert
+    description: Textual Expert。分析日志与调用链的文本摘要，解决不同文本来源之间的矛盾、提取共性并补充数值特征可能遗漏的细节。
+    tools: [get_logs, get_traces, read_traces]
+
+  - id: incident_expert
+    description: Incident Expert。接收 Numerical Expert 和 Textual Expert 的诊断结果及证据，解决冲突并输出统一的事故诊断结论。
+    tools: []

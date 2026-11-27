@@ -180,7 +180,7 @@ class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result[0]["fault_type"], "Misconfiguration")
         self.assertEqual(len(discarded), 1)
 
-    def test_invalid_evidence_is_filtered_without_discarding_candidate(self):
+    def test_nonverbatim_evidence_is_retained_with_warning(self):
         valid = "Read database URL: mongodb-geo:27777"
         tools = {
             "app_service:q1": {
@@ -198,18 +198,49 @@ class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
             {"source_id": "app_service:q1", "observation": valid, "relation": "SUPPORTS"},
             {"source_id": "app_service:q2", "observation": "port...27017", "relation": "SUPPORTS"},
         ])
-        discarded, discarded_evidence = [], []
+        discarded, discarded_evidence, evidence_warnings = [], [], []
         result = _parse_expert_output(
             {"candidates": [item]}, APP, NAMESPACE, tools, Backend(), discarded,
-            discarded_evidence=discarded_evidence,
+            discarded_evidence=discarded_evidence, evidence_warnings=evidence_warnings,
         )
         self.assertEqual(len(result), 1)
-        self.assertEqual([fact["observation"] for fact in result[0]["evidence"]], [valid])
+        self.assertEqual(
+            [fact["observation"] for fact in result[0]["evidence"]], [valid, "port...27017"],
+        )
+        self.assertEqual([fact["quote_verified"] for fact in result[0]["evidence"]], [True, False])
+        self.assertIn("quote_warning", result[0]["evidence"][1])
         self.assertEqual(discarded, [])
-        self.assertEqual(discarded_evidence, [{
+        self.assertEqual(discarded_evidence, [])
+        self.assertEqual(evidence_warnings, [{
             "candidate_index": 0, "evidence_index": 1, "source_id": "app_service:q2",
-            "error": "ValueError: Evidence observation must quote tool output",
+            "warning": "Evidence observation is not a verbatim substring of the cited tool output",
         }])
+
+    def test_nonverbatim_shared_evidence_is_retained_with_warning(self):
+        shared = {
+            "ev_shared": {
+                "observation": "port: 27017",
+                "source": {"tool": "exec_shell", "parameters": {}},
+                "time_range": {"start": "a", "end": "b"},
+            },
+        }
+        item = candidate(evidence=[{
+            "source_id": "ev_shared", "observation": "the service port is 27017",
+            "relation": "SUPPORTS",
+        }])
+        evidence_warnings = []
+        result = _parse_expert_output(
+            {"candidates": [item]}, APP, NAMESPACE, {}, Backend(),
+            evidence_warnings=evidence_warnings, external_evidence=shared,
+        )
+
+        self.assertEqual(len(result), 1)
+        fact = result[0]["evidence"][0]
+        self.assertEqual(fact["via"], "shared_registry")
+        self.assertFalse(fact["quote_verified"])
+        self.assertIn("quote_warning", fact)
+        self.assertEqual(len(evidence_warnings), 1)
+        self.assertEqual(evidence_warnings[0]["source_id"], "ev_shared")
 
 
 class AdjudicationTests(unittest.IsolatedAsyncioTestCase):
@@ -760,67 +791,6 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("calibration_constraints", workspace)
         self.assertEqual(workspace["memory_calibration"]["method"], "assessment_fallback")
         self.assertEqual(len(llm.calls), 2)
-
-
-class VanillaMultiRoundTests(unittest.IsolatedAsyncioTestCase):
-    @staticmethod
-    def roles():
-        return [
-            APP, RUNTIME, Role("k8s_control_plane", "Kubernetes"),
-            Role("network_mesh", "Must not run"),
-        ]
-
-    async def test_vanilla_llm_selects_three_once_and_keeps_team_fixed(self):
-        from .core import diagnose_vanilla
-
-        selected = {"roles": ["network_mesh", "app_service", "k8s_control_plane"]}
-        llm = FakeLLM([selected] + [json.dumps({"candidates": [candidate()]}) for _ in range(9)])
-        result = await diagnose_vanilla(
-            "task", NAMESPACE, Backend(), self.roles(), llm,
-            ExperimentConfig(max_rounds=3, max_steps=2, dynamic_team=False,
-                             use_memory=False, calibration=False, share_evidence=False),
-        )
-        expected_team = selected["roles"]
-        self.assertEqual(len(result["rounds"]), 3)
-        self.assertEqual([item["team"] for item in result["rounds"]], [expected_team] * 3)
-        self.assertEqual(result["team_selection"], {
-            "method": "llm_once_per_case", "roles": expected_team, "team_size": 3,
-        })
-        self.assertEqual([item["decision"]["action"] for item in result["rounds"]],
-                         ["continue", "continue", "stop"])
-        self.assertTrue(all(not item["history_ids"] for item in result["rounds"]))
-        self.assertTrue(all(item["workspace"]["vote_aggregation"]["valid_votes"] == 3
-                            for item in result["rounds"]))
-        self.assertEqual(sum(call[0] == "vanilla_team_selection" for call in llm.calls), 1)
-        self.assertFalse(any(call[0].startswith("expert:container_runtime:") for call in llm.calls))
-        self.assertEqual(result["prediction"]["fault_type"], "Misconfiguration")
-
-    async def test_vanilla_rejects_invalid_llm_team_without_fallback(self):
-        from .core import diagnose_vanilla
-
-        llm = FakeLLM([{"roles": ["app_service", "app_service", "k8s_control_plane"]}])
-        with self.assertRaisesRegex(ValueError, "exactly three unique"):
-            await diagnose_vanilla(
-                "task", NAMESPACE, Backend(), self.roles(), llm,
-                ExperimentConfig(max_rounds=3, max_steps=2, dynamic_team=False),
-            )
-        self.assertEqual(len(llm.calls), 1)
-        self.assertEqual(llm.calls[0][0], "vanilla_team_selection")
-
-    async def test_vanilla_majority_vote_overrides_confidence_average(self):
-        from .core import aggregate_vanilla, build_workspace, ranked
-
-        workspace = build_workspace({
-            "app_service": {"candidates": [candidate("Misconfiguration", 0.2)]},
-            "container_runtime": {"candidates": [candidate("Misconfiguration", 0.4)]},
-            "k8s_control_plane": {"candidates": [candidate("Code Defect", 0.99)]},
-        })
-        aggregate_vanilla(workspace)
-        top = ranked(workspace)[0]
-        self.assertEqual(top["fault_type"], "Misconfiguration")
-        self.assertAlmostEqual(top["confidence"], 2 / 3)
-        self.assertEqual(top["aggregation"]["expert_votes"], 2)
-        self.assertEqual(top["aggregation"]["method"], "majority_vote")
 
 
 class ToolBackendTests(unittest.IsolatedAsyncioTestCase):

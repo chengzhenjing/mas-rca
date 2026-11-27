@@ -10,10 +10,10 @@ from paper_experiments.core import build_workspace, diagnose
 from paper_experiments.multi_root import adjudicate_root_causes, evaluate_root_causes
 
 
-def candidate(name, fault_type="Operation Error", observation="replicas: 0"):
+def candidate(name, fault_type="Operation Error", observation="replicas: 0", system_level="Virtualization"):
     return {
         "component": {"namespace": "ns", "kind": "Deployment", "name": name},
-        "system_level": "Virtualization", "fault_type": fault_type,
+        "system_level": system_level, "fault_type": fault_type,
         "confidence": 0.8,
         "evidence": [{"source_id": "k8s:q1", "observation": observation, "relation": "SUPPORTS"}],
         "gaps": [],
@@ -29,12 +29,24 @@ def workspace_with(*candidates):
     return build_workspace({"k8s": {"candidates": enriched}})
 
 
+def decision(item, *, evidence_ids=None, system_level=None, fault_type=None, reason="direct evidence"):
+    return {
+        "candidate_id": item["id"],
+        "system_level": system_level or item["system_level"],
+        "fault_type": fault_type or item["fault_type"],
+        "evidence_ids": evidence_ids or [],
+        "reason": reason,
+    }
+
+
 class AdjudicationLLM:
     def __init__(self, response):
         self.response = response
+        self.calls = []
 
     async def json(self, stage, messages, **kwargs):
         assert stage == "parallel_root_cause_adjudication"
+        self.calls.append({"stage": stage, "messages": messages, **kwargs})
         return self.response
 
 
@@ -45,7 +57,7 @@ def test_dual_adjudication_selects_two_different_components():
     )
     response = {
         "root_causes": [
-            {"candidate_id": item["id"], "evidence_ids": [item["evidence"][0]["id"]], "reason": "direct evidence"}
+            decision(item, evidence_ids=[item["evidence"][0]["id"]])
             for item in workspace["candidates"]
         ]
     }
@@ -59,9 +71,7 @@ def test_dual_adjudication_selects_two_different_components():
 def test_dual_adjudication_allows_single_root_when_count_is_unknown():
     workspace = workspace_with(candidate("a-service"), candidate("b-service"))
     selected = workspace["candidates"][0]
-    response = {"root_causes": [
-        {"candidate_id": selected["id"], "evidence_ids": [], "reason": "only one supported root"},
-    ]}
+    response = {"root_causes": [decision(selected, reason="only one supported root")]}
     roots, record = asyncio.run(adjudicate_root_causes(workspace, [], [], AdjudicationLLM(response)))
     assert len(roots) == 1
     assert roots[0]["component"]["name"] == "a-service"
@@ -71,8 +81,14 @@ def test_dual_adjudication_allows_single_root_when_count_is_unknown():
 @pytest.mark.parametrize("selected", [
     [],
     [
-        {"candidate_id": "c1", "evidence_ids": [], "reason": "first"},
-        {"candidate_id": "unknown", "evidence_ids": [], "reason": "unknown"},
+        {
+            "candidate_id": "c1", "system_level": "Virtualization",
+            "fault_type": "Operation Error", "evidence_ids": [], "reason": "first",
+        },
+        {
+            "candidate_id": "unknown", "system_level": "Virtualization",
+            "fault_type": "Operation Error", "evidence_ids": [], "reason": "unknown",
+        },
     ],
 ])
 def test_dual_adjudication_rejects_empty_output_and_unknown_candidate(selected):
@@ -92,10 +108,7 @@ def test_dual_adjudication_rejects_duplicate_component():
     same_component = [
         item for item in workspace["candidates"] if item["component"]["name"] == "a-service"
     ]
-    response = {"root_causes": [
-        {"candidate_id": item["id"], "evidence_ids": [], "reason": "same component"}
-        for item in same_component
-    ]}
+    response = {"root_causes": [decision(item, reason="same component") for item in same_component]}
     with pytest.raises(ValueError, match="不同组件"):
         asyncio.run(adjudicate_root_causes(workspace, [], [], AdjudicationLLM(response)))
 
@@ -108,11 +121,37 @@ def test_dual_adjudication_rejects_evidence_from_another_candidate():
     first, second = workspace["candidates"]
     foreign_evidence = second["evidence"][0]["id"]
     response = {"root_causes": [
-        {"candidate_id": first["id"], "evidence_ids": [foreign_evidence], "reason": "invalid"},
-        {"candidate_id": second["id"], "evidence_ids": [], "reason": "valid"},
+        decision(first, evidence_ids=[foreign_evidence], reason="invalid"),
+        decision(second, reason="valid"),
     ]}
     with pytest.raises(ValueError, match="属于所选候选"):
         asyncio.run(adjudicate_root_causes(workspace, [], [], AdjudicationLLM(response)))
+
+
+def test_dual_adjudication_corrects_labels_to_match_direct_mechanism_reason():
+    workspace = workspace_with(candidate(
+        "post-storage", fault_type="Network/Storage Issue", system_level="Operating System",
+        observation="stress-ng --vm 1 --vm-bytes 90%",
+    ))
+    selected = workspace["candidates"][0]
+    reason = "stress-ng直接造成OS内存资源压力；MongoDB连接错误只是下游症状"
+    response = {"root_causes": [decision(
+        selected, evidence_ids=[selected["evidence"][0]["id"]],
+        fault_type="Operation Error", reason=reason,
+    )]}
+    llm = AdjudicationLLM(response)
+
+    roots, record = asyncio.run(adjudicate_root_causes(workspace, [], [], llm))
+
+    assert roots[0]["system_level"] == "Operating System"
+    assert roots[0]["fault_type"] == "Operation Error"
+    assert roots[0]["label_changed_from_candidate"] is True
+    assert roots[0]["adjudication_reason"] == reason
+    assert record["label_contract"] == "explicit_reason_consistent_labels_v1"
+    assert record["root_causes"][0]["label_changed_from_candidate"] is True
+    system_prompt = llm.calls[0]["messages"][0]["content"]
+    assert "理由与标签不一致" in system_prompt
+    assert "MongoDB" in system_prompt
 
 
 def root(name, fault_type="Operation Error"):

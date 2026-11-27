@@ -7,8 +7,7 @@ import pytest
 from paper_experiments.baselines import external_prediction
 from paper_experiments.common import ExperimentConfig, Role, config_for
 from paper_experiments.core import (
-    MemoryStore, aggregate_vanilla, build_workspace, candidate_key, diagnose, diagnose_vanilla,
-    ranked, stop_or_adjust,
+    MemoryStore, build_workspace, candidate_key, diagnose, ranked, stop_or_adjust,
 )
 from paper_experiments.runner import make_result, run_external_problem, write_summary
 
@@ -231,57 +230,3 @@ def test_memory_reads_original_markdown_snapshot(tmp_path):
     assert memory.latest_services(
         context=record["context"], before="2026-01-02T00:00:00+00:00",
     )["round_id"] == "old-round"
-
-
-def test_vanilla_aggregation_uses_one_majority_vote_per_expert():
-    workspace = build_workspace({
-        "a": {"candidates": [candidate(confidence=0.2)]},
-        "b": {"candidates": [candidate(confidence=0.8)]},
-        "c": {"candidates": [candidate("other-service", confidence=0.99)]},
-    })
-    aggregate_vanilla(workspace)
-    top = ranked(workspace)[0]
-    assert top["component"]["name"] == "user-service"
-    assert top["confidence"] == pytest.approx(2 / 3)
-    assert top["aggregation"] == {
-        "method": "majority_vote", "expert_votes": 2, "total_expert_votes": 3,
-        "vote_share": pytest.approx(2 / 3), "mean_vote_confidence": pytest.approx(0.5),
-    }
-    assert workspace["vote_aggregation"]["valid_votes"] == 3
-
-
-def test_vanilla_diagnosis_has_no_coordination_or_memory_stages():
-    class VanillaLLM:
-        def __init__(self):
-            self.stages = []
-
-        async def complete(self, stage, messages, **kwargs):
-            self.stages.append(stage)
-            return Message(content=json.dumps({"candidates": [candidate()]}))
-
-        async def json(self, stage, messages, **kwargs):
-            self.stages.append(stage)
-            assert stage == "vanilla_team_selection"
-            return {"roles": ["unused", "k8s", "runtime"]}
-
-    llm = VanillaLLM()
-    roles = [
-        Role("k8s", "Kubernetes"), Role("infra", "Infrastructure"),
-        Role("runtime", "Runtime"), Role("unused", "Must not run"),
-    ]
-    outcome = asyncio.run(diagnose_vanilla(
-        "diagnose", "ns", Backend(), roles, llm,
-        ExperimentConfig(max_rounds=1, max_steps=2),
-    ))
-    assert len(outcome["rounds"]) == 1
-    assert outcome["prediction"]["confidence"] == 1.0
-    assert outcome["team_selection"] == {
-        "method": "llm_once_per_case", "roles": ["unused", "k8s", "runtime"], "team_size": 3,
-    }
-    assert outcome["rounds"][0]["team"] == ["unused", "k8s", "runtime"]
-    assert not any(stage.startswith("expert:infra:") for stage in llm.stages)
-    assert llm.stages.count("vanilla_team_selection") == 1
-    assert "team_selection" not in llm.stages
-    assert "workspace_assessment" not in llm.stages
-    assert "memory_calibration" not in llm.stages
-    assert "stop_adjust" not in llm.stages

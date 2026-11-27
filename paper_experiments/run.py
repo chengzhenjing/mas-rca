@@ -19,7 +19,9 @@ from .runner import run_batch
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--method", required=True, choices=["ours", "vanilla_mas", "react", "stratus", "aoi", "flash"])
+    parser.add_argument("--method", required=True, choices=[
+        "ours", "vanilla_mas", "trioxpert_style", "mabc_style", "react", "stratus", "aoi", "flash",
+    ])
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--episode-id", help="One augmentation episode from --plan")
     parser.add_argument("--plan", type=Path, help="Expanded scenario plan (default: scenario_augmentation/expanded_plan.yaml)")
@@ -36,7 +38,7 @@ async def main() -> None:
     parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"], default="system_layer")
     parser.add_argument(
         "--max-rounds", type=int,
-        help="Round budget (default: ours 4; vanilla_mas 3)",
+        help="Diagnosis/vote rounds (default: ours 4; vanilla_mas 3)",
     )
     parser.add_argument("--epsilon", type=float, help="Delta-stop marginal-gain threshold for ours (default: config value)")
     parser.add_argument(
@@ -54,9 +56,13 @@ async def main() -> None:
     )
     parser.add_argument(
         "--max-team-size", type=int, default=None,
-        help="Maximum experts per round for our dynamic team (default: 3; 4 with --v2)",
+        help="Expert count: dynamic-team cap for ours; random team size for vanilla_mas (default: 3; ours --v2: 4)",
     )
-    parser.add_argument("--max-steps", type=int, help="Our method: default 6; ReAct/FLASH: default 20")
+    parser.add_argument(
+        "--vanilla-seed", type=int, default=0,
+        help="Base seed for reproducible random vanilla_mas expert selection (default: 0)",
+    )
+    parser.add_argument("--max-steps", type=int, help="Our method/vanilla_mas: default 6; ReAct/FLASH: default 20")
     parser.add_argument(
         "--no-tool-optimization", action="store_false", dest="tool_optimization", default=True,
         help="Disable tool-output trimming and per-round query caching for ours/vanilla_mas",
@@ -71,8 +77,8 @@ async def main() -> None:
     if args.episode_id:
         from scenario_augmentation.episode import Episode
         from scenario_augmentation.target_topology_adapter import DEFAULT_PLAN, load_episode
-        if args.method not in {"ours", "vanilla_mas"} or args.repeats != 1:
-            parser.error("--episode-id selects one ours/vanilla_mas run including its planned repeat")
+        if args.method not in {"ours", "vanilla_mas", "trioxpert_style", "mabc_style"} or args.repeats != 1:
+            parser.error("--episode-id selects one multi-agent run including its planned repeat")
         try:
             plan = args.plan or DEFAULT_PLAN
             row = load_episode(plan, args.episode_id)
@@ -102,13 +108,23 @@ async def main() -> None:
     ids = ([episode.problem_id] if episode else [args.problem] if args.problem else
            sorted(GROUND_TRUTH) if args.problems == "all" else args.problems.split(","))
     config = None
+    static_styles = {"trioxpert_style", "mabc_style"}
     max_steps = args.max_steps or 20
-    if args.method in {"ours", "vanilla_mas"}:
+    if args.method in {"ours", "vanilla_mas", *static_styles}:
         max_steps = args.max_steps or 6
     if args.v2 and args.method != "ours":
         parser.error("--v2 is only supported for ours")
-    max_team_size = args.max_team_size if args.max_team_size is not None else (4 if args.v2 else 3)
-    classification = "channels" if args.v2 else args.classification
+    if args.method in static_styles and args.max_team_size is not None:
+        parser.error("Paper-style baselines always use all original roles; do not set --max-team-size")
+    if args.method in static_styles and args.max_rounds not in {None, 1}:
+        parser.error("Paper-style static baselines use exactly one coordination pass")
+    default_team_size = 7 if args.method == "mabc_style" else 3
+    max_team_size = args.max_team_size if args.max_team_size is not None else (4 if args.v2 else default_team_size)
+    classification = (
+        "trioxpert" if args.method == "trioxpert_style" else
+        "mabc" if args.method == "mabc_style" else
+        "channels" if args.v2 else args.classification
+    )
     if args.max_rounds is not None and args.max_rounds < 1:
         parser.error("--max-rounds must be >= 1")
     if max_team_size < 1:
@@ -128,13 +144,20 @@ async def main() -> None:
         config = ExperimentConfig(
             max_rounds=args.max_rounds or 3, max_steps=max_steps, dynamic_team=False, max_team_size=max_team_size,
             use_memory=False, calibration=False, share_evidence=False, adjudication=False,
-            tool_optimization=args.tool_optimization, force_rounds=args.force_rounds,
+            tool_optimization=args.tool_optimization, force_rounds=False,
+        )
+    elif args.method in static_styles:
+        config = ExperimentConfig(
+            max_rounds=1, max_steps=max_steps, dynamic_team=False, max_team_size=max_team_size,
+            use_memory=False, calibration=False, share_evidence=False, adjudication=False,
+            tool_optimization=args.tool_optimization, force_rounds=False,
         )
     root, summary = await run_batch(
         args.method, ids, provider=args.provider, model=args.model, ablation=args.ablation, config=config,
         repeats=args.repeats, max_steps=max_steps, classification=classification,
         memory_snapshot=args.memory_snapshot, external_results=args.external_results,
         output_root=args.output_root, episode=episode, reasoning_effort=args.reasoning_effort,
+        vanilla_seed=args.vanilla_seed,
     )
     print(
         f"\nDone: {summary['completed']}/{summary['runs']} completed; "

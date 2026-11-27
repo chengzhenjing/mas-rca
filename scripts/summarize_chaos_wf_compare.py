@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize the eight-case ours/vanilla_mas Chaos Workflow comparison."""
+"""Summarize the eight-case four-method Chaos Workflow comparison."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-METHODS = ("ours", "vanilla_mas")
+METHODS = ("ours", "vanilla_mas", "trioxpert_style", "mabc_style")
 
 
 def mean(values: list[float]) -> float | None:
@@ -34,6 +34,8 @@ def latest_result(root: Path, episode_id: str, method: str) -> Path | None:
 def summarize(root: Path, plan_path: Path) -> dict:
     plan = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
     episode_ids = [row["episode_id"] for row in plan["episodes"]]
+    expected_per_method = len(episode_ids)
+    expected_runs = expected_per_method * len(METHODS)
     rows: list[dict] = []
     missing: list[dict] = []
     for episode_id in episode_ids:
@@ -57,6 +59,10 @@ def summarize(root: Path, plan_path: Path) -> dict:
                 "exact_root_causes_found": sum(item.get("exact_match") is True for item in per_root),
                 "components_found": sum(item.get("component_correct") is True for item in per_root),
                 "rounds": result.get("rounds"),
+                "TTA": result.get("TTA"),
+                "llm_calls": result.get("llm_calls"),
+                "in_tokens": result.get("in_tokens"),
+                "out_tokens": result.get("out_tokens"),
                 "scan_rules_enabled": (result.get("config") or {}).get("scan_signature_rules"),
                 "scan_followup_trigger_count": len(triggers),
                 "scan_followup_triggers": triggers,
@@ -70,7 +76,7 @@ def summarize(root: Path, plan_path: Path) -> dict:
         methods[method] = {
             "completed": len(all_rows),
             "valid": len(valid),
-            "invalid_or_missing": 8 - len(valid),
+            "invalid_or_missing": expected_per_method - len(valid),
             "exact_set_correct": sum(row["success"] is True for row in valid),
             "exact_set_accuracy": mean([float(row["success"] is True) for row in valid]),
             "mean_root_cause_f1": mean([row["root_cause_f1"] for row in valid]),
@@ -81,12 +87,16 @@ def summarize(root: Path, plan_path: Path) -> dict:
             "components_found_distribution": dict(sorted(Counter(
                 row["components_found"] for row in valid
             ).items())),
+            "mean_TTA": mean([row["TTA"] for row in valid if row["TTA"] is not None]),
+            "mean_llm_calls": mean([row["llm_calls"] for row in valid if row["llm_calls"] is not None]),
+            "total_in_tokens": sum(row["in_tokens"] or 0 for row in valid),
+            "total_out_tokens": sum(row["out_tokens"] or 0 for row in valid),
             "scan_rules_enabled_all": all(row["scan_rules_enabled"] is True for row in valid) if method == "ours" else all(row["scan_rules_enabled"] is False for row in valid),
             "scan_followup_trigger_total": sum(row["scan_followup_trigger_count"] for row in valid),
         }
     return {
-        "complete": not missing and len(rows) == 16,
-        "expected_runs": 16,
+        "complete": not missing and len(rows) == expected_runs,
+        "expected_runs": expected_runs,
         "completed_runs": len(rows),
         "missing": missing,
         "methods": methods,

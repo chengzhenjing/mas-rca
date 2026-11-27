@@ -32,7 +32,8 @@ FAULT_TYPE_GUIDELINES = """故障类型按根因机制而非表面症状判定�
 - Authentication Issue 与 Network/Storage Issue：根因是权限、角色或凭证本身被撤销、缺失或配置错误时归Authentication Issue；根因是数据库或存储中的数据状态异常（如记录被删除、数据损坏、存储机制不可用）时归Network/Storage Issue，即使表面症状是认证或登录报错。判据是根因作用于权限配置还是数据状态，而不是报错文本中是否出现认证字样。
 - Dependency Problem 还包括配置引用的目标依赖（节点、服务、存储等）不存在或不可用：此时配置字段本身可以取合法值，问题在于目标缺失，不应仅因存在配置字段而判为Misconfiguration。
 - 只要已经观测到配置引用的节点、服务或存储目标不存在或不可用，就直接归为Dependency Problem；无需证明该目标曾经存在、本应预配，或配置字段由人工修改。
-- Operation Error 与 Misconfiguration：合法运维操作被误执行（如缩容至零副本、未保留存储的重部署）归Operation Error；配置字段的值本身写错归Misconfiguration。"""
+- Operation Error 与 Misconfiguration：合法运维操作被误执行（如缩容至零副本、未保留存储的重部署）归Operation Error；配置字段的值本身写错归Misconfiguration。
+- CPU、内存等直接资源压力按实际压力机制分类；下游数据库、存储或网络连接失败只是传播症状，不得据此把直接资源压力改标为Network/Storage Issue。"""
 
 SYSTEM_LEVEL_GUIDELINES = """系统层级按根因机制所在的架构层判定，而非症状表现层：
 - Hardware：物理硬件或主机硬件资源故障。
@@ -541,6 +542,7 @@ def _parse_expert_output(
     data: dict, role: Role, namespace: str, tools: dict, backend,
     discarded: list[dict] | None = None, full_category_scores: bool = False,
     discarded_evidence: list[dict] | None = None,
+    evidence_warnings: list[dict] | None = None,
     external_evidence: dict | None = None,
 ) -> list[dict]:
     if set(data) != {"candidates"} or not isinstance(data["candidates"], list) or not data["candidates"]:
@@ -589,19 +591,37 @@ def _parse_expert_output(
                         raise ValueError("Evidence relation must be SUPPORTS or REFUTES")
                     if shared_entry is not None:
                         # C2: cross-expert citation of the shared deduplicated registry.
-                        if _text(fact["observation"]) != _text(shared_entry["observation"]):
-                            raise ValueError("Shared evidence citation must quote the registry observation verbatim")
-                        evidence.append({
+                        checked = {
                             **fact, "source": copy.deepcopy(shared_entry["source"]),
                             "time_range": copy.deepcopy(shared_entry.get("time_range")),
                             "via": "shared_registry",
-                        })
+                            "quote_verified": _text(fact["observation"]) == _text(shared_entry["observation"]),
+                        }
+                        if not checked["quote_verified"]:
+                            warning = "Shared evidence observation does not match the registry observation verbatim"
+                            checked["quote_warning"] = warning
+                            if evidence_warnings is not None:
+                                evidence_warnings.append({
+                                    "candidate_index": index, "evidence_index": evidence_index,
+                                    "source_id": fact["source_id"], "warning": warning,
+                                })
+                        evidence.append(checked)
                         continue
                     if not record["ok"]:
                         raise ValueError("Evidence must cite a successful tool result")
-                    if _text(fact["observation"]) not in _text(record["output"]):
-                        raise ValueError("Evidence observation must quote tool output")
-                    evidence.append({**fact, "source": record["source"], "time_range": record["time_range"]})
+                    checked = {
+                        **fact, "source": record["source"], "time_range": record["time_range"],
+                        "quote_verified": _text(fact["observation"]) in _text(record["output"]),
+                    }
+                    if not checked["quote_verified"]:
+                        warning = "Evidence observation is not a verbatim substring of the cited tool output"
+                        checked["quote_warning"] = warning
+                        if evidence_warnings is not None:
+                            evidence_warnings.append({
+                                "candidate_index": index, "evidence_index": evidence_index,
+                                "source_id": fact["source_id"], "warning": warning,
+                            })
+                    evidence.append(checked)
                 except Exception as exc:
                     error = f"{type(exc).__name__}: {exc}"
                     evidence_errors.append(error)
@@ -740,7 +760,7 @@ async def run_expert(
     if external_evidence and previous_workspace:
         cross_note = (
             "\n跨专家证据引用：上方工作区 evidence 目录中的 ev_* 条目可以直接作为 source_id 引用，"
-            "用于 SUPPORTS 或 REFUTES 任何候选；observation 必须与该目录条目逐字一致。"
+            "用于 SUPPORTS 或 REFUTES 任何候选；observation 应与该目录条目一致，未逐字匹配只记录警告。"
             "引用他人证据不代替自己的取证，反驳他人候选时应优先自行取得反证。"
         )
     stance = f"\n{stance_note}" if stance_note else ""
@@ -751,7 +771,7 @@ system_level_scores必须恰好包含 {json.dumps(SYSTEM_LEVELS)} 四个键；fa
 所有分数独立取0到1，不要求总和为1；没有证据的类别给低分，不得遗漏类别或编造证据。
 {FAULT_TYPE_GUIDELINES}
 {SYSTEM_LEVEL_GUIDELINES}
-evidence只能引用本角色成功工具返回的source_id，observation必须逐字摘录连续原文，relation为SUPPORTS或REFUTES。
+evidence只能引用本角色成功工具返回的source_id，observation应尽量摘录连续原文；未逐字匹配时只记录警告，不影响提交，relation为SUPPORTS或REFUTES。
 gaps只列尚未取得且可能改变最终排序的信息；tool填已注册工具名，args按工具签名顺序填字符串，decision_impact说明如何改变候选排序。
 没有证据或缺口时对应数组为空。只输出：
 {{"candidates":[{{"component":{{"namespace":"{namespace}","kind":"Deployment","name":"实际资源名"}},
@@ -765,7 +785,7 @@ gaps只列尚未取得且可能改变最终排序的信息；tool填已注册工
 system_level只能是 {json.dumps(SYSTEM_LEVELS)}；fault_type只能是 {json.dumps(FAULT_TYPES)}。
 {FAULT_TYPE_GUIDELINES}
 {SYSTEM_LEVEL_GUIDELINES}
-confidence为0到1的原始置信度。evidence只能引用本角色成功工具返回的source_id，observation必须逐字摘录连续原文，relation为SUPPORTS或REFUTES。
+confidence为0到1的原始置信度。evidence只能引用本角色成功工具返回的source_id，observation应尽量摘录连续原文；未逐字匹配时只记录警告，不影响提交，relation为SUPPORTS或REFUTES。
 gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名，args按工具签名顺序填字符串，decision_impact说明如何改变候选排序。
 没有证据或缺口时对应数组为空，不要编造。只输出：
 {{"candidates":[{{"component":{{"namespace":"{namespace}","kind":"Deployment","name":"实际资源名"}},
@@ -813,12 +833,14 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
         if not message.tool_calls:
             discarded: list[dict] = []
             discarded_evidence: list[dict] = []
+            evidence_warnings: list[dict] = []
             try:
                 data = parse_json(message.content or "")
                 candidates = _parse_expert_output(
                     data, role, namespace, records, backend, discarded,
                     full_category_scores=full_category_scores,
                     discarded_evidence=discarded_evidence,
+                    evidence_warnings=evidence_warnings,
                     external_evidence=external_evidence,
                 )
             except Exception as exc:
@@ -829,7 +851,7 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                         message.model_dump(exclude_none=True),
                         {"role": "user", "content": (
                             f"校验失败：{error}。仅修正格式或证据引用，保持候选和事实不变；"
-                            "证据必须逐字来自已有工具输出。只返回修复后的规定JSON。"
+                            "证据必须引用本人成功工具结果或共享证据目录。只返回修复后的规定JSON。"
                         )},
                     ])
                     continue
@@ -853,6 +875,7 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
             return {
                 "candidates": candidates, "tool_results": records,
                 "discarded_candidates": discarded, "discarded_evidence": discarded_evidence,
+                "evidence_warnings": evidence_warnings,
                 "repair": repair, "protocol_corrections": protocol_corrections,
             }
         if submitting:
@@ -2293,6 +2316,10 @@ async def diagnose(
                 role: output["discarded_evidence"] for role, output in outputs.items()
                 if output["discarded_evidence"]
             },
+            "evidence_warnings": {
+                role: output["evidence_warnings"] for role, output in outputs.items()
+                if output.get("evidence_warnings")
+            },
             "repairs": {
                 role: output["repair"] for role, output in outputs.items() if output["repair"]
             },
@@ -2484,135 +2511,3 @@ async def diagnose(
     if root_cause_count == 2:
         result["root_causes"] = root_causes
     return result
-
-
-VANILLA_TEAM_SIZE = 3
-
-
-def aggregate_vanilla(workspace: dict) -> None:
-    """One top-1 vote per expert per round; deterministic candidate-ID ties."""
-    if not workspace["candidates"]:
-        raise ValueError("No valid expert candidates")
-
-    # An expert may propose several candidates, but contributes only one ballot.
-    # Candidates are visited by stable ID so equal-confidence choices are deterministic.
-    ballots: dict[str, dict] = {}
-    for candidate in sorted(workspace["candidates"], key=lambda item: item["id"]):
-        for score in candidate["raw_scores"]:
-            agent = score["agent"]
-            previous = ballots.get(agent)
-            if previous is None or score["confidence"] > previous["confidence"]:
-                ballots[agent] = {"candidate": candidate, "confidence": score["confidence"]}
-    if not ballots:
-        raise ValueError("Vanilla MAS requires at least one expert ballot")
-
-    total_votes = len(ballots)
-    for candidate in workspace["candidates"]:
-        votes = [
-            {"agent": agent, "confidence": ballot["confidence"]}
-            for agent, ballot in ballots.items() if ballot["candidate"] is candidate
-        ]
-        vote_count = len(votes)
-        candidate["confidence"] = vote_count / total_votes
-        candidate["aggregation"] = {
-            "method": "majority_vote",
-            "expert_votes": vote_count,
-            "total_expert_votes": total_votes,
-            "vote_share": candidate["confidence"],
-            "mean_vote_confidence": (
-                sum(item["confidence"] for item in votes) / vote_count if votes else None
-            ),
-        }
-    workspace["vote_aggregation"] = {
-        "method": "per_round_majority_vote",
-        "valid_votes": total_votes,
-        "ballots": [
-            {"agent": agent, "candidate_id": ballot["candidate"]["id"],
-             "confidence": ballot["confidence"]}
-            for agent, ballot in sorted(ballots.items())
-        ],
-        "winner_candidate_id": ranked(workspace)[0]["id"],
-        "tie_break": "candidate_id",
-    }
-
-
-async def select_vanilla_team(
-    roles: list[Role], task: str, namespace: str, llm: TrackedLLM,
-) -> tuple[list[Role], dict]:
-    """Select exactly three experts once per case, without history or catalog-order fallback."""
-    catalog = [{"role_id": role.id, "description": role.description} for role in roles]
-    messages = [
-        {"role": "system", "content": (
-            "你是多智能体故障诊断基线的组队器。仅在当前诊断案例开始时选择一次专家。"
-            "根据任务描述和专家池，选择恰好3个最适合本案的角色；不要按目录顺序选择，不使用历史根因。"
-            "选定后这三位专家将在所有诊断轮次中保持不变。只返回JSON："
-            '{"roles":["role_id_1","role_id_2","role_id_3"]}。'
-        )},
-        {"role": "user", "content": json.dumps(
-            {"task": task, "namespace": namespace, "expert_pool": catalog}, ensure_ascii=False,
-        )},
-    ]
-    data = await llm.json("vanilla_team_selection", messages, max_tokens=512)
-    picked = data.get("roles") if isinstance(data, dict) else None
-    by_id = {role.id: role for role in roles}
-    if (
-        not isinstance(picked, list) or len(picked) != VANILLA_TEAM_SIZE
-        or len(set(picked)) != VANILLA_TEAM_SIZE
-        or any(not isinstance(role_id, str) or role_id not in by_id for role_id in picked)
-    ):
-        raise ValueError("vanilla_mas team selection requires exactly three unique expert-pool role IDs")
-    return [by_id[role_id] for role_id in picked], {
-        "method": "llm_once_per_case", "roles": picked, "team_size": VANILLA_TEAM_SIZE,
-    }
-
-
-async def diagnose_vanilla(
-    task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
-    config: ExperimentConfig, *, round_callback=None,
-) -> dict:
-    """Vanilla MAS: one LLM-selected three-expert team, fixed rounds and per-round voting."""
-    if len(roles) < VANILLA_TEAM_SIZE:
-        raise ValueError("vanilla_mas requires at least three experts in the catalog")
-    team, selection = await select_vanilla_team(roles, task, namespace, llm)
-    rounds = []
-    cached_backend = CachedToolBackend(
-        backend, config.tool_output_chars, enabled=config.tool_optimization,
-    )
-    for round_num in range(1, config.max_rounds + 1):
-        outputs, errors, tool_calls, tool_stats = await collect_evidence(
-            team, task, namespace, backend, llm, config,
-            previous_workspace=None, focus_gap=None, cached_backend=cached_backend,
-        )
-        workspace = build_workspace(outputs)
-        aggregate_vanilla(workspace)
-        final = round_num == config.max_rounds
-        rounds.append({
-            "round": round_num, "team": [role.id for role in team], "errors": errors,
-            "answer": copy.deepcopy(ranked(workspace)[0]), "root_cause_answers": [],
-            "discarded_candidates": {
-                role: output["discarded_candidates"] for role, output in outputs.items()
-                if output["discarded_candidates"]
-            },
-            "discarded_evidence": {
-                role: output["discarded_evidence"] for role, output in outputs.items()
-                if output["discarded_evidence"]
-            },
-            "repairs": {
-                role: output["repair"] for role, output in outputs.items() if output["repair"]
-            },
-            "tool_calls": tool_calls, "tool_stats": tool_stats, "workspace": workspace,
-            "decision": {
-                "action": "stop" if final else "continue",
-                "reason": "vanilla_mas LLM-selected team held fixed with per-round majority vote",
-                "forced": final,
-            },
-            "history_ids": [],
-        })
-        if round_callback:
-            round_callback(copy.deepcopy(rounds[-1]))
-    final = rounds[-1]["workspace"]
-    return {
-        "prediction": ranked(final)[0], "workspace": final, "rounds": rounds,
-        "team_selection": selection,
-        "tool_records": cached_backend.record_snapshot(),
-    }

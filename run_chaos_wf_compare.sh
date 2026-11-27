@@ -22,10 +22,10 @@ sleep 30
 for ep in "${EPISODES[@]}"; do
   for method in ours vanilla_mas; do
     echo "[compare] start $method $ep $(date +%H:%M:%S)"
-    extra=""
-    if [ "$method" = "ours" ]; then extra="--ablation full --v2 --scan-rules"; fi
+    extra="--vanilla-seed 20261126 --max-rounds 4"
+    if [ "$method" = "ours" ]; then extra="--ablation full --v2 --scan-rules --max-rounds 4"; fi
     $PY -m paper_experiments.run --method "$method" \
-      --plan "$PLAN" --episode-id "$ep" --max-rounds 4 $extra \
+      --plan "$PLAN" --episode-id "$ep" $extra \
       --output-root "$OUT" \
       > "logs/compare_${method}_${ep}.log" 2>&1
     echo "[compare] done  $method $ep rc=$? $(date +%H:%M:%S)"

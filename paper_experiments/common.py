@@ -115,6 +115,8 @@ def load_roles(classification: str = "system_layer") -> list[Role]:
         "fault_type": "fault_type.yaml",
         "observability": "observability.yaml",
         "channels": "channels.yaml",
+        "trioxpert": "trioxpert.yaml",
+        "mabc": "mabc.yaml",
     }
     if classification not in filenames:
         raise ValueError(f"Unknown classification: {classification}")
@@ -123,7 +125,7 @@ def load_roles(classification: str = "system_layer") -> list[Role]:
     return [
         Role(
             item["id"], item["description"],
-            tuple(item["tools"]) if item.get("tools") else None,
+            tuple(item["tools"]) if "tools" in item else None,
         )
         for item in data["roles"] if item.get("kind", "domain") == "domain"
     ]

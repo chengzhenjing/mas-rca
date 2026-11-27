@@ -1,0 +1,32 @@
+classification: mabc_original
+
+# mABC 原版七角色。为适配统一 RCA 输出，各角色按固定顺序给出根因组合，
+# 后序角色可见前序摘要，最后由 Agent Chain 对完整组合投票。
+roles:
+  - id: alert_receiver
+    description: Alert Receiver。按时间、紧急程度和影响范围对待处理告警排序，并将最高优先级告警交给 Process Scheduler。
+    tools: []
+
+  - id: process_scheduler
+    description: Process Scheduler。编排根因分析子任务，协调数据收集、依赖分析、故障概率评估、故障图构建和最终诊断，检查现有结论是否充分。
+    tools: []
+
+  - id: data_detective
+    description: Data Detective。收集并分析指定节点和时间窗口的数据，包括延迟、流量、错误率、资源饱和度与并发量，为根因分析提供事实基础。
+    tools: [get_metrics, read_metrics, get_logs, get_traces, read_traces, exec_shell]
+
+  - id: dependency_explorer
+    description: Dependency Explorer。利用全局拓扑和调用关系识别直接与间接依赖节点，分析故障传播路径和受影响节点。
+    tools: [get_traces, read_traces, exec_shell]
+
+  - id: probability_oracle
+    description: Probability Oracle。根据节点可达性、响应时间、错误率、资源利用率及指标相关性评估各节点的故障概率。
+    tools: [get_metrics, read_metrics]
+
+  - id: fault_mapper
+    description: Fault Mapper。根据前序诊断和故障概率构建、更新故障影响图，呈现故障源、传播关系与影响范围。
+    tools: []
+
+  - id: solution_engineer
+    description: Solution Engineer。综合节点数据、指标、拓扑和故障图进行最终根因分析，并参考历史案例形成解决方案。
+    tools: [get_metrics, read_metrics, get_logs, get_traces, read_traces, exec_shell]

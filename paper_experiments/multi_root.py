@@ -26,8 +26,12 @@ async def adjudicate_root_causes(
     workspace: dict, scorecards: list[dict], history: list[dict], llm: TrackedLLM,
     *, tau: float = 0.8,
 ) -> tuple[list[dict], dict]:
-    """从已有工作区选择一个或多个不同组件根因，不向模型透露真值数量。"""
-    from .core import _workspace_prompt, candidate_evidence
+    """Select roots and explicitly confirm/correct labels without revealing root count."""
+    from .common import FAULT_TYPES, SYSTEM_LEVELS
+    from .core import (
+        FAULT_TYPE_GUIDELINES, SYSTEM_LEVEL_GUIDELINES,
+        _workspace_prompt, candidate_evidence,
+    )
 
     candidates = workspace.get("candidates", [])
     if not candidates:
@@ -54,9 +58,17 @@ async def adjudicate_root_causes(
             "你是并行独立故障的最终根因裁决器。本事故可能有一个或多个独立根因，具体数量未知。"
             "根据直接证据自行决定输出一个或多个根因；每个根因必须选择不同组件的candidate_id。"
             "不得为凑数量选择证据不足的候选，也不得因已找到一个根因而忽略其他有直接证据的独立故障。"
-            "不得新增组件、标签或事实。每个根因的证据只能引用该候选已经关联的evidence id。"
+            "不得新增组件或事实。每个根因的证据只能引用该候选已经关联的evidence id。"
+            "你必须显式确认或修正候选的system_level和fault_type，不能不加检查地继承候选标签。"
             "直接根因机制优先于下游症状，历史根因不能替代当前证据，不得按多数票直接裁决。"
-            '只返回JSON：{"root_causes":[{"candidate_id":"c1","evidence_ids":[],"reason":"..."}]}。'
+            "每个reason必须直接解释本项component、system_level和fault_type；三者必须指向同一实际机制。"
+            "禁止根据下游数据库、存储或网络连接报错填写fault_type；"
+            "例如直接机制是CPU/内存资源压力时，不能因下游MongoDB连接失败而标为Network/Storage Issue。"
+            "如果理由与标签不一致，必须修正标签或改选候选，不得保留矛盾结论。"
+            "提交前逐项自检：reason中陈述的直接机制是否能推出所填system_level和fault_type。\n"
+            f"{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}\n"
+            '只返回JSON：{"root_causes":[{"candidate_id":"c1","system_level":"...",'
+            '"fault_type":"...","evidence_ids":[],"reason":"..."}]}。'
             "root_causes数组可以包含一个或多个对象。"
         )},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
@@ -68,12 +80,15 @@ async def adjudicate_root_causes(
         raise ValueError("根因裁决必须输出至少一个根因")
     by_id = {item["id"]: item for item in candidates}
     roots, seen_ids, seen_components, records = [], set(), set(), []
+    required = {"candidate_id", "system_level", "fault_type", "evidence_ids", "reason"}
     for item in selected:
-        if not isinstance(item, dict) or set(item) != {"candidate_id", "evidence_ids", "reason"}:
-            raise ValueError("每个根因必须恰好包含 candidate_id、evidence_ids、reason")
+        if not isinstance(item, dict) or set(item) != required:
+            raise ValueError(f"每个根因必须恰好包含 {sorted(required)}")
         candidate_id = item["candidate_id"]
         if candidate_id not in by_id or candidate_id in seen_ids:
             raise ValueError("根因引用未知或重复的 candidate_id")
+        if item["system_level"] not in SYSTEM_LEVELS or item["fault_type"] not in FAULT_TYPES:
+            raise ValueError("根因裁决包含未知system_level或fault_type")
         if not isinstance(item["reason"], str) or not item["reason"].strip():
             raise ValueError("根因裁决理由不能为空")
         candidate = by_id[candidate_id]
@@ -86,14 +101,27 @@ async def adjudicate_root_causes(
             raise ValueError("根因证据ID必须唯一且属于所选候选")
         root = copy.deepcopy(candidate)
         root["id"] = f"adjudicated:{candidate_id}"
+        root["system_level"] = item["system_level"]
+        root["fault_type"] = item["fault_type"]
         root["evidence"] = candidate_evidence(workspace, candidate, set(evidence_ids))
         root["adjudication_reason"] = item["reason"]
+        label_changed = (
+            item["system_level"] != candidate["system_level"]
+            or item["fault_type"] != candidate["fault_type"]
+        )
+        root["label_changed_from_candidate"] = label_changed
         roots.append(root)
-        records.append({"candidate_id": candidate_id, "evidence_ids": evidence_ids, "reason": item["reason"]})
+        records.append({
+            "candidate_id": candidate_id,
+            "system_level": item["system_level"], "fault_type": item["fault_type"],
+            "evidence_ids": evidence_ids, "reason": item["reason"],
+            "label_changed_from_candidate": label_changed,
+        })
         seen_ids.add(candidate_id)
         seen_components.add(component)
     return roots, {
         "method": "evidence_aware_parallel_root_selection",
+        "label_contract": "explicit_reason_consistent_labels_v1",
         "root_count_known_to_agent": False,
         "root_causes": records,
     }

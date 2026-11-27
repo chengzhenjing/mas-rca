@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import atexit
 import csv
 import re
@@ -21,7 +22,11 @@ from aiopslab.paths import RESULTS_DIR
 
 from .baselines import FlashAgent, ReActAgent, external_metrics, external_prediction, external_submission
 from .common import ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for, dump, ground_truth_for, joint_rca_summary, load_roles
-from .core import MemoryStore, diagnose, diagnose_vanilla
+from .core import MemoryStore, diagnose
+from .vanilla_mas import diagnose_vanilla
+from .static_mas import diagnose_mabc, diagnose_trioxpert
+
+STATIC_STYLE_METHODS = {"trioxpert_style", "mabc_style"}
 
 RESULT_FIELDS = [
     "method", "condition", "problem_id", "episode_id", "pair_id", "observability_pair_id",
@@ -81,11 +86,24 @@ def make_result(
 
 
 def error_result(method: str, problem_id: str, repeat: int, condition: str, exc: Exception) -> dict:
-    return {
+    result = {
         **{key: None for key in RESULT_FIELDS},
         "method": method, "problem_id": problem_id, "repeat": repeat, "condition": condition,
         "error": f"{type(exc).__name__}: {exc}",
     }
+    if method == "vanilla_mas":
+        # A validation failure is an incorrect prediction, not a missing evaluation.
+        # Never schedule a retry: keep the error for diagnosis and score every metric as false.
+        result.update(
+            success=False,
+            system_level_correct=False,
+            fault_type_correct=False,
+            component_correct=False,
+            root_cause_exact_set=False,
+            component_exact_set=False,
+            predicted_root_cause_count=0,
+        )
+    return result
 
 
 def _cleanup(orch: Orchestrator, *, native_recovery: bool = True) -> None:
@@ -120,7 +138,7 @@ def _collect_services(orch, namespace: str, memory: MemoryStore | None, context:
 async def run_ours_problem(
     problem_id: str, folder: Path, llm: TrackedLLM, config: ExperimentConfig,
     memory: MemoryStore | None, classification: str, repeat: int, condition: str,
-    method: str = "ours", episode=None,
+    method: str = "ours", episode=None, vanilla_seed: int | str = 0,
 ) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     call_offset = len(llm.calls)
@@ -160,7 +178,15 @@ async def run_ours_problem(
         if method == "vanilla_mas":
             outcome = await diagnose_vanilla(
                 task, problem.namespace, orch.action_backend, roles, llm, config,
+                root_cause_count=root_cause_count,
+                seed=f"{vanilla_seed}:{problem_id}:{repeat}",
                 round_callback=save_round,
+            )
+        elif method in STATIC_STYLE_METHODS:
+            diagnose_static = diagnose_trioxpert if method == "trioxpert_style" else diagnose_mabc
+            outcome = await diagnose_static(
+                task, problem.namespace, orch.action_backend, roles, llm, config,
+                root_cause_count=root_cause_count, round_callback=save_round,
             )
         else:
             app_name = getattr(problem.app, "name", problem.namespace)
@@ -263,6 +289,14 @@ async def run_ours_problem(
         }
         if root_cause_count == 2:
             trace["root_causes"] = outcome["root_causes"]
+        if method == "vanilla_mas" or method in STATIC_STYLE_METHODS:
+            trace[method] = {
+                "inter_round_context": outcome["inter_round_context"],
+                "expert_proposals": outcome["expert_proposals"],
+                "votes": outcome["votes"],
+                "aggregation": outcome.get("aggregation"),
+                "tool_records": outcome.get("tool_records", {}),
+            }
         dump(folder / "trace.json", trace)
         round_answers.update(complete=True, error=None)
         dump(round_answers_path, round_answers)
@@ -386,21 +420,32 @@ async def run_batch(
     ablation: str = "full", config: ExperimentConfig | None = None, repeats: int = 1, max_steps: int = 20,
     classification: str = "system_layer", memory_snapshot: str | Path | None = None,
     external_results: str | Path | None = None, output_root: str | Path | None = None, episode=None,
-    reasoning_effort: str | None = None,
+    reasoning_effort: str | None = None, vanilla_seed: int | str = 0,
 ) -> tuple[Path, dict]:
-    if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in {"ours", "vanilla_mas"}):
-        raise ValueError("One episode requires one matching ours/vanilla_mas run")
+    multi_agent_methods = {"ours", "vanilla_mas", *STATIC_STYLE_METHODS}
+    if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in multi_agent_methods):
+        raise ValueError("One episode requires one matching multi-agent run")
     unknown = [problem_id for problem_id in problem_ids if problem_id not in GROUND_TRUTH]
     if unknown:
         raise ValueError(f"Unknown analysis problems: {unknown}")
     if repeats < 1:
         raise ValueError("repeats must be >= 1")
+    if method == "trioxpert_style":
+        classification = "trioxpert"
+    elif method == "mabc_style":
+        classification = "mabc"
     if method == "ours" and config is None:
         config = config_for(ablation, max_steps=max_steps)
     if method == "vanilla_mas" and config is None:
         config = ExperimentConfig(
             max_rounds=3, max_steps=max_steps, dynamic_team=False, use_memory=False,
             calibration=False, share_evidence=False, adjudication=False,
+        )
+    if method in STATIC_STYLE_METHODS and config is None:
+        config = ExperimentConfig(
+            max_rounds=1, max_steps=max_steps, dynamic_team=False,
+            max_team_size=3 if method == "trioxpert_style" else 7,
+            use_memory=False, calibration=False, share_evidence=False, adjudication=False,
         )
     stamp = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d_%H%M%S")
     base = Path(output_root) if output_root else RESULTS_DIR / "paper_experiments" / method / ablation
@@ -428,7 +473,7 @@ async def run_batch(
                         row = run_external_problem(method, problem_id, folder, Path(external_results), repeat, ablation)
                     elif method in {"react", "flash"}:
                         row = await run_text_problem(method, problem_id, folder, llm, max_steps, repeat, ablation)
-                    elif method in {"ours", "vanilla_mas"}:
+                    elif method in multi_agent_methods:
                         memory = None
                         if method == "ours" and config.use_memory:
                             # Freeze the same training history for every case. A per-case
@@ -439,7 +484,7 @@ async def run_batch(
                             memory = MemoryStore(memory_path, retriever=retriever)
                         row = await run_ours_problem(
                             problem_id, folder, llm, config, memory, classification, repeat, ablation,
-                            method=method, episode=episode,
+                            method=method, episode=episode, vanilla_seed=vanilla_seed,
                         )
                     else:
                         raise ValueError(f"Unknown method: {method}")
@@ -477,7 +522,7 @@ async def run_batch(
         "method": method, "provider": provider if llm else None, "model": llm.model if llm else None,
         "reasoning_effort": llm.reasoning_effort if llm else None,
         "ablation": ablation, "config": config.to_dict() if config else None,
-        "classification": classification if method in {"ours", "vanilla_mas"} else None,
+        "classification": classification if method in multi_agent_methods else None,
         "memory_snapshot": str(memory_snapshot) if memory_snapshot else None,
         "memory_retrieval": retriever.metadata() if retriever else None,
     }
