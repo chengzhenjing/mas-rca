@@ -48,13 +48,10 @@ class ExperimentConfig:
     epsilon: float = 0.075
     tool_output_chars: int = 12000
     tool_optimization: bool = True
-    evidence_budget_chars: int = 30000
-    evidence_item_chars: int = 1200
     # v2 mechanisms: channel-isolated experts, hypothesis-free broadcast scan,
-    # discriminating-evidence review, observable stop signals.
+    # and observable stop signals.
     channel_experts: bool = False
     broadcast_scan: bool = False
-    discriminative_review: bool = False
     observable_stop: bool = False
     # Scan-level signature rules (deterministic directed forensics). Off by default:
     # enable with --scan-rules to measure their contribution separately.
@@ -91,7 +88,7 @@ def config_for(
         ExperimentConfig(
             max_rounds=max_rounds, max_steps=max_steps, max_team_size=max_team_size,
             tool_optimization=tool_optimization, force_rounds=force_rounds, epsilon=epsilon,
-            channel_experts=v2, broadcast_scan=v2, discriminative_review=v2,
+            channel_experts=v2, broadcast_scan=v2,
             observable_stop=v2, scan_signature_rules=scan_rules,
             combination_adjudication=combination_adjudication,
         ),
@@ -107,10 +104,6 @@ def config_for(
         raise ValueError("Unknown stop rule")
     if config.tool_output_chars < 256:
         raise ValueError("tool_output_chars must be at least 256")
-    if config.evidence_item_chars < 256:
-        raise ValueError("evidence_item_chars must be at least 256")
-    if config.evidence_budget_chars < config.evidence_item_chars:
-        raise ValueError("evidence_budget_chars must be >= evidence_item_chars")
     return config
 
 

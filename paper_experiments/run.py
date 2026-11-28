@@ -47,8 +47,8 @@ async def main() -> None:
     )
     parser.add_argument(
         "--v2", action="store_true",
-        help="Enable channel-isolated experts, hypothesis-free broadcast scan, "
-             "discriminating-evidence review and observable stop signals",
+        help="Enable channel-isolated experts, hypothesis-free broadcast scan "
+             "and observable stop signals",
     )
     parser.add_argument(
         "--scan-rules", action="store_true",
@@ -56,11 +56,11 @@ async def main() -> None:
     )
     parser.add_argument(
         "--combination-adjudication", action="store_true",
-        help="Dual-fault ours only: preserve complete expert root sets for final select/repair/synthesize",
+        help="Dual-fault ours only: select/repair/synthesize expert root sets while inheriting candidate labels",
     )
     parser.add_argument(
         "--max-team-size", type=int, default=None,
-        help="Expert count: dynamic-team cap for ours; random team size for vanilla_mas (default: 3; ours --v2: 4)",
+        help="Expert count: dynamic-team cap for ours; random team size for vanilla_mas (default: 3)",
     )
     parser.add_argument(
         "--vanilla-seed", type=int, default=0,
@@ -127,7 +127,7 @@ async def main() -> None:
     if args.method in static_styles and args.max_rounds not in {None, 1}:
         parser.error("Paper-style static baselines use exactly one coordination pass")
     default_team_size = 7 if args.method == "mabc_style" else 3
-    max_team_size = args.max_team_size if args.max_team_size is not None else (4 if args.v2 else default_team_size)
+    max_team_size = args.max_team_size if args.max_team_size is not None else default_team_size
     classification = (
         "trioxpert" if args.method == "trioxpert_style" else
         "mabc" if args.method == "mabc_style" else

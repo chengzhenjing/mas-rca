@@ -26,8 +26,7 @@ async def adjudicate_root_causes(
     workspace: dict, scorecards: list[dict], history: list[dict], llm: TrackedLLM,
     *, tau: float = 0.8, combinations: list[dict] | None = None,
 ) -> tuple[list[dict], dict]:
-    """Select roots and explicitly confirm/correct labels without revealing root count."""
-    from .common import FAULT_TYPES, SYSTEM_LEVELS
+    """Select existing roots and inherit their labels without revealing root count."""
     from .core import (
         FAULT_TYPE_GUIDELINES, SYSTEM_LEVEL_GUIDELINES,
         _workspace_prompt, candidate_evidence,
@@ -56,27 +55,23 @@ async def adjudicate_root_causes(
     }
     combination_instructions = ""
     output_contract = (
-        '只返回JSON：{"root_causes":[{"candidate_id":"c1","system_level":"...",'
-        '"fault_type":"...","evidence_ids":[],"reason":"..."}]}。'
+        '只返回JSON：{"root_causes":[{"candidate_id":"c1","evidence_ids":[],"reason":"..."}]}。'
         "root_causes数组可以包含一个或两个对象。"
     )
     if combination_mode:
         payload["expert_combinations"] = combinations
         combination_instructions = (
-            "expert_combinations保留各专家提出的完整根因集合及其fresh/reused来源。"
-            "支持人数和fresh_support_count只用于溯源，不是票数，也不得作为多数决依据；必须逐项核对直接证据。"
-            "先检查完整组合是否遗漏独立根因、混入下游症状或存在标签错误，再选择combo_action："
-            "select表示采用某个selectable=true组合的完整candidate_id集合，仍可修正标签；"
-            "repair表示以某个已有组合为起点增删候选或修正标签；"
-            "synthesize表示跨专家、跨组合综合，source_combination_id必须为null。"
-            "select和repair必须引用已有source_combination_id，repair不必保持原候选集合。"
-            "所有combo_action最终都只能输出一到两个根因，synthesize同样不得超过两个。"
+            "expert_combinations保留各专家提出的完整根因集合及其supporters支持来源。"
+            "支持来源只用于溯源，不是票数，也不得作为多数决依据；必须逐项核对直接证据。"
+            "select表示采用某个selectable=true组合的完整candidate_id集合；"
+            "repair表示以某个已有组合为起点增删候选；synthesize表示跨专家、跨组合综合。"
+            "select和repair必须引用已有source_combination_id，synthesize的source_combination_id必须为null。"
+            "所有动作都只能输出一到两个根因，并继承所选候选的既有标签，不得修正标签。"
         )
         output_contract = (
             '只返回JSON：{"source_combination_id":"combo_1或null","combo_action":"select|repair|synthesize",'
-            '"root_causes":[{"candidate_id":"c1","system_level":"...",'
-            '"fault_type":"...","evidence_ids":[],"reason":"..."}]}。'
-            "root_causes数组可以包含一个或两个对象。"
+            '"root_causes":[{"candidate_id":"c1","evidence_ids":[],"reason":"..."}]}。'
+            "root_causes数组可以包含一个或两个对象；select时必须与来源组合完全一致。"
         )
     data = await llm.json("parallel_root_cause_adjudication", [
         {"role": "system", "content": (
@@ -84,13 +79,12 @@ async def adjudicate_root_causes(
             "根据直接证据自行决定输出一个或两个根因；每个根因必须选择不同组件的candidate_id。"
             "不得为凑数量选择证据不足的候选，也不得因已找到一个根因而忽略其他有直接证据的独立故障。"
             "不得新增组件或事实。每个根因的证据只能引用该候选已经关联的evidence id。"
-            "你必须显式确认或修正候选的system_level和fault_type，不能不加检查地继承候选标签。"
+            "最终裁决只选择候选并继承其system_level和fault_type，不得在本阶段修改标签。"
             "直接根因机制优先于下游症状，历史根因不能替代当前证据，不得按多数票直接裁决。"
-            "每个reason必须直接解释本项component、system_level和fault_type；三者必须指向同一实际机制。"
+            "每个reason必须解释所选候选的component及其现有system_level和fault_type为何符合直接机制。"
+            "如果现有标签与直接机制不一致，应改选其他候选，不得在本阶段修正标签。"
             "禁止根据下游数据库、存储或网络连接报错填写fault_type；"
-            "例如直接机制是CPU/内存资源压力时，不能因下游MongoDB连接失败而标为Network/Storage Issue。"
-            "如果理由与标签不一致，必须修正标签或改选候选，不得保留矛盾结论。"
-            "提交前逐项自检：reason中陈述的直接机制是否能推出所填system_level和fault_type。\n"
+            "例如直接机制是CPU/内存资源压力时，不能因下游MongoDB连接失败而标为Network/Storage Issue。\n"
             f"{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}\n"
             f"{combination_instructions}{output_contract}"
         )},
@@ -123,15 +117,13 @@ async def adjudicate_root_causes(
         raise ValueError("根因裁决必须输出一到两个根因，最多两个")
     by_id = {item["id"]: item for item in candidates}
     roots, seen_ids, seen_components, records = [], set(), set(), []
-    required = {"candidate_id", "system_level", "fault_type", "evidence_ids", "reason"}
+    required = {"candidate_id", "evidence_ids", "reason"}
     for item in selected:
         if not isinstance(item, dict) or set(item) != required:
             raise ValueError(f"每个根因必须恰好包含 {sorted(required)}")
         candidate_id = item["candidate_id"]
         if candidate_id not in by_id or candidate_id in seen_ids:
             raise ValueError("根因引用未知或重复的 candidate_id")
-        if item["system_level"] not in SYSTEM_LEVELS or item["fault_type"] not in FAULT_TYPES:
-            raise ValueError("根因裁决包含未知system_level或fault_type")
         if not isinstance(item["reason"], str) or not item["reason"].strip():
             raise ValueError("根因裁决理由不能为空")
         candidate = by_id[candidate_id]
@@ -141,21 +133,13 @@ async def adjudicate_root_causes(
         evidence_ids = item["evidence_ids"]
         root = copy.deepcopy(candidate)
         root["id"] = f"adjudicated:{candidate_id}"
-        root["system_level"] = item["system_level"]
-        root["fault_type"] = item["fault_type"]
         root["evidence"] = candidate_evidence(workspace, candidate, set(evidence_ids))
         root["adjudication_reason"] = item["reason"]
-        label_changed = (
-            item["system_level"] != candidate["system_level"]
-            or item["fault_type"] != candidate["fault_type"]
-        )
-        root["label_changed_from_candidate"] = label_changed
         roots.append(root)
         records.append({
             "candidate_id": candidate_id,
-            "system_level": item["system_level"], "fault_type": item["fault_type"],
+            "system_level": candidate["system_level"], "fault_type": candidate["fault_type"],
             "evidence_ids": evidence_ids, "reason": item["reason"],
-            "label_changed_from_candidate": label_changed,
         })
         seen_ids.add(candidate_id)
         seen_components.add(component)
@@ -163,7 +147,7 @@ async def adjudicate_root_causes(
         raise ValueError("select的root_causes必须与来源组合的candidate_id集合一致")
     record = {
         "method": "evidence_aware_parallel_root_selection",
-        "label_contract": "explicit_reason_consistent_labels_v1",
+        "label_contract": "inherited_candidate_labels_v1",
         "root_count_known_to_agent": False,
         "root_causes": records,
     }

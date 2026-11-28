@@ -1,4 +1,4 @@
-"""Unit tests for scan-level signature follow-ups (no LLM, no cluster)."""
+"""Unit tests for high-precision scan follow-ups (no LLM, no cluster)."""
 
 from paper_experiments.core import scan_signature_followups
 
@@ -17,12 +17,6 @@ DEPLOYS = f"kubectl -n {NS} get deploy -o wide"
 SVC_EP = f"kubectl -n {NS} get svc,endpoints"
 EVENTS = f"kubectl -n {NS} get events --sort-by=.lastTimestamp"
 PVC = f"kubectl -n {NS} get pvc"
-SVC_PORTS = (f"kubectl -n {NS} get svc -o custom-columns="
-             "NAME:.metadata.name,PORT:.spec.ports[*].port,TARGET:.spec.ports[*].targetPort --no-headers")
-EP_PORTS = (f"kubectl -n {NS} get endpoints -o custom-columns="
-            "NAME:.metadata.name,PORTS:.subsets[*].ports[*].port")
-DEPLOY_PORTS = (f"kubectl -n {NS} get deploy -o custom-columns="
-                "NAME:.metadata.name,CPORT:.spec.template.spec.containers[*].ports[*].containerPort")
 
 HEALTHY_TABLES = {
     PODS: "NAME        READY   STATUS    RESTARTS   AGE\nweb-1       1/1     Running   0          5m",
@@ -33,61 +27,60 @@ HEALTHY_TABLES = {
 }
 
 
-def test_healthy_env_records_no_triggers_and_pass2_is_empty():
-    seeds = _seeds(HEALTHY_TABLES)
-    queries, triggers = scan_signature_followups(seeds, NS)
-    assert triggers == []  # port-map tables are fetched silently
-    silent_cmds = {q[1]["command"] for q in queries}
-    assert {SVC_PORTS, EP_PORTS, DEPLOY_PORTS} <= silent_cmds
-
-    # Pass 2: tables present and consistent -> nothing new, still no triggers.
-    seeds.update(_seeds({
-        SVC_PORTS: "web 9090 9090",
-        EP_PORTS: "NAME   PORTS\nweb    9090",
-        DEPLOY_PORTS: "NAME   CPORT\nweb    9090",
-    }))
-    queries2, triggers2 = scan_signature_followups(seeds, NS)
-    assert queries2 == [] and triggers2 == []
-
-
-def test_targetport_mismatch_fires_in_pass2_with_matched_ports():
-    seeds = _seeds(HEALTHY_TABLES)
-    queries, triggers = scan_signature_followups(seeds, NS)
+def test_healthy_env_needs_no_queries_or_triggers():
+    queries, triggers = scan_signature_followups(_seeds(HEALTHY_TABLES), NS)
+    assert queries == []
     assert triggers == []
-    seeds.update(_seeds({cmd: out for (tool, params), out in  # execute pass 1
-                         zip(queries, ["web 9090 9999\ntext 8080 8080",
-                                       "NAME   PORTS\nweb    9999\ntext   8080",
-                                       "NAME   CPORT\nweb    9090\ntext   8080"])
-                         for cmd in [params["command"]]}))
-    queries2, triggers2 = scan_signature_followups(seeds, NS)
-    mismatches = [t for t in triggers2 if t["rule"] == "port_map_mismatch"]
-    assert len(mismatches) == 1
-    assert mismatches[0]["matched_ports"]["service"] == "web"
-    assert mismatches[0]["matched_ports"]["endpoint_ports"] == [9999]
-    assert mismatches[0]["matched_ports"]["container_ports"] == [9090]
-    assert any("svc web" in q[1]["command"] for q in queries2)
 
 
-def test_pass2_does_not_reissue_pass1_followups():
+def test_pending_pod_followups_are_idempotent():
     outputs = dict(HEALTHY_TABLES)
     outputs[PODS] = ("NAME   READY   STATUS    RESTARTS   AGE\n"
                      "db-1   0/1     Pending   0          5m")
     seeds = _seeds(outputs)
     queries1, triggers1 = scan_signature_followups(seeds, NS)
     assert any(t["rule"] == "pending_pod" for t in triggers1)
+    assert any("describe pod db-1" in q[1]["command"] for q in queries1)
+    assert any("NODESELECTOR" in q[1]["command"] for q in queries1)
+
     seeds.update(_seeds({q[1]["command"]: "some output" for q in queries1}))
-    seeds.update(_seeds({SVC_PORTS: "db 9090 9090", EP_PORTS: "NAME PORTS\ndb 9090",
-                         DEPLOY_PORTS: "NAME CPORT\ndb 9090"}))
-    queries2, _ = scan_signature_followups(seeds, NS)
-    assert queries2 == []  # every pass-1 command is already in seeds
+    queries2, triggers2 = scan_signature_followups(seeds, NS)
+    assert queries2 == []
+    assert triggers2 == []
 
 
-def test_missing_container_port_never_false_fires():
-    seeds = _seeds(HEALTHY_TABLES)
-    seeds.update(_seeds({
-        SVC_PORTS: "web 9090 9999",
-        EP_PORTS: "NAME   PORTS\nweb    9999",
-        DEPLOY_PORTS: "NAME   CPORT\nweb    <none>",  # nothing declared: cannot compare
-    }))
-    queries, triggers = scan_signature_followups(seeds, NS)
-    assert [t for t in triggers if t["rule"] == "port_map_mismatch"] == []
+def test_generic_warning_and_failed_mount_do_not_trigger():
+    outputs = dict(HEALTHY_TABLES)
+    outputs[EVENTS] = (
+        "LAST SEEN   TYPE      REASON        OBJECT    MESSAGE\n"
+        "1m          Warning   FailedMount   pod/web   generic mount warning\n"
+        "1m          Warning   Unhealthy     pod/web   generic probe warning"
+    )
+    queries, triggers = scan_signature_followups(_seeds(outputs), NS)
+    assert queries == []
+    assert triggers == []
+
+
+def test_failed_scheduling_still_triggers_targeted_followups():
+    outputs = dict(HEALTHY_TABLES)
+    outputs[EVENTS] = (
+        "LAST SEEN   TYPE      REASON             OBJECT    MESSAGE\n"
+        "1m          Warning   FailedScheduling   pod/db    no nodes available"
+    )
+    queries, triggers = scan_signature_followups(_seeds(outputs), NS)
+    assert any(t["rule"] == "event_failed_scheduling" for t in triggers)
+    assert any("describe pod/db" in q[1]["command"] for q in queries)
+    assert any("NODESELECTOR" in q[1]["command"] for q in queries)
+
+
+def test_zero_replicas_pvc_and_empty_endpoints_remain_covered():
+    outputs = dict(HEALTHY_TABLES)
+    outputs[DEPLOYS] = "NAME   READY   UP-TO-DATE   AVAILABLE   AGE\nweb    0/0     0            0           5m"
+    outputs[PVC] = "NAME   STATUS    VOLUME   CAPACITY\ndata   Pending   <none>   <none>"
+    outputs[SVC_EP] = "NAME             ENDPOINTS   AGE\nendpoints/web    <none>      5m"
+    queries, triggers = scan_signature_followups(_seeds(outputs), NS)
+    rules = {item["rule"] for item in triggers}
+    assert {"zero_replicas", "pvc_unbound", "empty_endpoints"} <= rules
+    assert any("get deploy web" in q[1]["command"] for q in queries)
+    assert any("describe pvc data" in q[1]["command"] for q in queries)
+    assert any("describe svc web" in q[1]["command"] for q in queries)
