@@ -55,6 +55,10 @@ async def main() -> None:
         help="Enable scan-level signature forensics rules (default: off)",
     )
     parser.add_argument(
+        "--combination-adjudication", action="store_true",
+        help="Dual-fault ours only: preserve complete expert root sets for final select/repair/synthesize",
+    )
+    parser.add_argument(
         "--max-team-size", type=int, default=None,
         help="Expert count: dynamic-team cap for ours; random team size for vanilla_mas (default: 3; ours --v2: 4)",
     )
@@ -87,6 +91,10 @@ async def main() -> None:
                     from scenario_augmentation.chaos_workflow.workflow_faults import WorkflowFaultEpisode
 
                     episode = WorkflowFaultEpisode(row)
+                elif row.get("native_fault"):
+                    from scenario_augmentation.dynamic_single.native.native_faults import NativeMechanismEpisode
+
+                    episode = NativeMechanismEpisode(row)
                 else:
                     from scenario_augmentation.parallel_faults import (
                         ParallelFaultEpisode, load_episode as load_parallel_episode,
@@ -133,12 +141,15 @@ async def main() -> None:
         parser.error("--epsilon must be between 0 and 1")
     if args.epsilon is not None and args.method != "ours":
         parser.error("--epsilon is only configurable for ours")
+    if args.combination_adjudication and args.method != "ours":
+        parser.error("--combination-adjudication is only supported for ours")
     if args.method == "ours":
         config = config_for(
             args.ablation, max_rounds=args.max_rounds or 4, max_steps=max_steps,
             max_team_size=max_team_size, tool_optimization=args.tool_optimization,
             force_rounds=args.force_rounds, epsilon=args.epsilon if args.epsilon is not None else 0.075,
             v2=args.v2, scan_rules=args.scan_rules,
+            combination_adjudication=args.combination_adjudication,
         )
     elif args.method == "vanilla_mas":
         config = ExperimentConfig(

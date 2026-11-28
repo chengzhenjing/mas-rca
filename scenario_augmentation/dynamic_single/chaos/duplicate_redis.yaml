@@ -1,0 +1,26 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: single-duplicate-redis
+  namespace: test-social-network
+spec:
+  entry: single-fault
+  templates:
+  - name: single-fault
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - fault-duplicate-redis
+  - name: fault-duplicate-redis
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: duplicate
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: home-timeline-redis
+      duplicate:
+        duplicate: '30'

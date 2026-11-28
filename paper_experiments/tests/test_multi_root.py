@@ -113,7 +113,7 @@ def test_dual_adjudication_rejects_duplicate_component():
         asyncio.run(adjudicate_root_causes(workspace, [], [], AdjudicationLLM(response)))
 
 
-def test_dual_adjudication_rejects_evidence_from_another_candidate():
+def test_dual_adjudication_allows_evidence_from_another_candidate():
     workspace = workspace_with(
         candidate("a-service", observation="replicas: 0"),
         candidate("b-service", observation="targetPort: 9999"),
@@ -121,11 +121,13 @@ def test_dual_adjudication_rejects_evidence_from_another_candidate():
     first, second = workspace["candidates"]
     foreign_evidence = second["evidence"][0]["id"]
     response = {"root_causes": [
-        decision(first, evidence_ids=[foreign_evidence], reason="invalid"),
+        decision(first, evidence_ids=[foreign_evidence], reason="cross-candidate evidence"),
         decision(second, reason="valid"),
     ]}
-    with pytest.raises(ValueError, match="属于所选候选"):
-        asyncio.run(adjudicate_root_causes(workspace, [], [], AdjudicationLLM(response)))
+    roots, record = asyncio.run(adjudicate_root_causes(workspace, [], [], AdjudicationLLM(response)))
+    assert len(roots) == 2
+    assert roots[0]["evidence"] == []
+    assert record["root_causes"][0]["evidence_ids"] == [foreign_evidence]
 
 
 def test_dual_adjudication_corrects_labels_to_match_direct_mechanism_reason():
@@ -270,3 +272,292 @@ def test_dual_diagnosis_hides_count_and_uses_variable_root_fallback():
     assert outcome["adjudication"]["root_count_known_to_agent"] is False
     assert any("具体数量未知" in task for task in llm.tasks)
     assert not any("恰好包含两个" in task for task in llm.tasks)
+
+
+def test_expert_combinations_preserve_complete_sets_and_fresh_provenance():
+    from paper_experiments.core import aggregate_expert_combinations, build_expert_combinations
+
+    first = candidate("a-service")
+    second = candidate("b-service")
+    workspace = workspace_with(first, second)
+    outputs = {
+        "k8s": {"candidates": [first, second]},
+        "logs": {"candidates": [copy.deepcopy(first), copy.deepcopy(second)], "reused": True},
+    }
+    round_one = build_expert_combinations(outputs, workspace, 1)
+    assert [item["candidate_ids"] for item in round_one] == [["c1", "c2"], ["c1", "c2"]]
+    assert [item["fresh"] for item in round_one] == [True, False]
+    assert all(item["selectable"] for item in round_one)
+
+    round_two = build_expert_combinations({"k8s": {"candidates": [first]}}, workspace, 2)
+    aggregated = aggregate_expert_combinations([
+        {"expert_combinations": round_one},
+        {"expert_combinations": round_two},
+    ])
+    assert len(aggregated) == 2
+    assert aggregated[0]["candidate_ids"] == ["c1", "c2"]
+    assert aggregated[0]["fresh_support_count"] == 1
+    assert len(aggregated[0]["supporters"]) == 2
+    assert aggregated[0]["latest_round"] == 1
+    assert aggregated[1]["candidate_ids"] == ["c1"]
+    assert aggregated[1]["latest_round"] == 2
+
+
+def test_expert_combinations_mark_duplicate_component_set_unselectable():
+    from paper_experiments.core import build_expert_combinations
+
+    first = candidate("a-service", fault_type="Operation Error")
+    alternate = candidate("a-service", fault_type="Misconfiguration")
+    workspace = workspace_with(first, alternate)
+    combinations = build_expert_combinations(
+        {"k8s": {"candidates": [first, alternate]}}, workspace, 1,
+    )
+    assert set(combinations[0]["candidate_ids"]) == {"c1", "c2"}
+    assert len(combinations[0]["candidate_ids"]) == 2
+    assert combinations[0]["selectable"] is False
+
+
+def test_combination_adjudication_select_preserves_complete_root_set():
+    workspace = workspace_with(candidate("a-service"), candidate("b-service"))
+    combinations = [{
+        "id": "combo_1", "candidate_ids": ["c1", "c2"], "selectable": True,
+        "supporters": [{"expert": "k8s", "round": 1, "fresh": True}],
+        "fresh_support_count": 1, "latest_round": 1,
+    }]
+    response = {
+        "source_combination_id": "combo_1", "combo_action": "select",
+        "root_causes": [decision(item) for item in reversed(workspace["candidates"])],
+    }
+    llm = AdjudicationLLM(response)
+    roots, record = asyncio.run(adjudicate_root_causes(
+        workspace, [], [], llm, combinations=combinations,
+    ))
+    assert {root["component"]["name"] for root in roots} == {"a-service", "b-service"}
+    assert record["combo_action"] == "select"
+    assert record["source_combination_id"] == "combo_1"
+    assert record["expert_combination_count"] == 1
+    payload = json.loads(llm.calls[0]["messages"][1]["content"])
+    assert payload["expert_combinations"] == combinations
+    assert "不是票数" in llm.calls[0]["messages"][0]["content"]
+
+
+def test_combination_adjudication_rejects_incomplete_select():
+    workspace = workspace_with(candidate("a-service"), candidate("b-service"))
+    combinations = [{"id": "combo_1", "candidate_ids": ["c1", "c2"], "selectable": True}]
+    response = {
+        "source_combination_id": "combo_1", "combo_action": "select",
+        "root_causes": [decision(workspace["candidates"][0])],
+    }
+    with pytest.raises(ValueError, match="集合一致"):
+        asyncio.run(adjudicate_root_causes(
+            workspace, [], [], AdjudicationLLM(response), combinations=combinations,
+        ))
+
+
+def test_combination_adjudication_rejects_unselectable_select():
+    workspace = workspace_with(candidate("a-service"), candidate("b-service"))
+    combinations = [{"id": "combo_1", "candidate_ids": ["c1", "c2"], "selectable": False}]
+    response = {
+        "source_combination_id": "combo_1", "combo_action": "select",
+        "root_causes": [decision(item) for item in workspace["candidates"]],
+    }
+    with pytest.raises(ValueError, match="selectable=true"):
+        asyncio.run(adjudicate_root_causes(
+            workspace, [], [], AdjudicationLLM(response), combinations=combinations,
+        ))
+
+
+def test_combination_adjudication_repairs_existing_combination():
+    workspace = workspace_with(
+        candidate("a-service"),
+        candidate("b-service", fault_type="Misconfiguration"),
+    )
+    combinations = [{"id": "combo_1", "candidate_ids": ["c1"], "selectable": True}]
+    response = {
+        "source_combination_id": "combo_1", "combo_action": "repair",
+        "root_causes": [
+            decision(workspace["candidates"][0]),
+            decision(workspace["candidates"][1], fault_type="Operation Error", reason="label corrected"),
+        ],
+    }
+    roots, record = asyncio.run(adjudicate_root_causes(
+        workspace, [], [], AdjudicationLLM(response), combinations=combinations,
+    ))
+    assert len(roots) == 2
+    assert roots[1]["fault_type"] == "Operation Error"
+    assert roots[1]["label_changed_from_candidate"] is True
+    assert record["combo_action"] == "repair"
+
+
+def test_combination_adjudication_synthesizes_across_combinations():
+    workspace = workspace_with(candidate("a-service"), candidate("b-service"))
+    combinations = [
+        {"id": "combo_1", "candidate_ids": ["c1"], "selectable": True},
+        {"id": "combo_2", "candidate_ids": ["c2"], "selectable": True},
+    ]
+    response = {
+        "source_combination_id": None, "combo_action": "synthesize",
+        "root_causes": [decision(item) for item in workspace["candidates"]],
+    }
+    roots, record = asyncio.run(adjudicate_root_causes(
+        workspace, [], [], AdjudicationLLM(response), combinations=combinations,
+    ))
+    assert len(roots) == 2
+    assert record["combo_action"] == "synthesize"
+    assert record["source_combination_id"] is None
+
+
+@pytest.mark.parametrize("action,source", [
+    ("synthesize", "combo_1"),
+    ("select", None),
+    ("repair", "missing"),
+])
+def test_combination_adjudication_rejects_invalid_action_source(action, source):
+    workspace = workspace_with(candidate("a-service"))
+    combinations = [{"id": "combo_1", "candidate_ids": ["c1"], "selectable": True}]
+    response = {
+        "source_combination_id": source, "combo_action": action,
+        "root_causes": [decision(workspace["candidates"][0])],
+    }
+    with pytest.raises(ValueError):
+        asyncio.run(adjudicate_root_causes(
+            workspace, [], [], AdjudicationLLM(response), combinations=combinations,
+        ))
+
+
+def test_default_dual_adjudication_protocol_is_unchanged():
+    workspace = workspace_with(candidate("a-service"))
+    response = {"root_causes": [decision(workspace["candidates"][0])]}
+    llm = AdjudicationLLM(response)
+    _, record = asyncio.run(adjudicate_root_causes(workspace, [], [], llm))
+    payload = json.loads(llm.calls[0]["messages"][1]["content"])
+    assert set(payload) == {"workspace", "expert_scorecards", "history"}
+    assert "combo_action" not in record
+    assert "source_combination_id" not in record
+
+
+class CombinationDiagnosisLLM(DualDiagnosisLLM):
+    async def complete(self, stage, messages, **kwargs):
+        message = await super().complete(stage, messages, **kwargs)
+        if not message.tool_calls:
+            data = json.loads(message.content)
+            for item in data["candidates"]:
+                item["system_level_scores"] = {
+                    "Hardware": 0.0, "Operating System": 0.0,
+                    "Virtualization": 1.0, "Application": 0.0,
+                }
+                item["fault_type_scores"] = {
+                    "Misconfiguration": 0.0, "Code Defect": 0.0,
+                    "Authentication Issue": 0.0, "Network/Storage Issue": 0.0,
+                    "Operation Error": 1.0, "Dependency Problem": 0.0,
+                }
+                for key in ("system_level", "fault_type", "confidence"):
+                    item.pop(key)
+            return Message(content=json.dumps(data))
+        return message
+
+    async def json(self, stage, messages, **kwargs):
+        if stage == "parallel_root_cause_adjudication":
+            self.adjudication_messages = messages
+            return {
+                "source_combination_id": "combo_1", "combo_action": "select",
+                "root_causes": [
+                    {"candidate_id": "c1", "system_level": "Virtualization", "fault_type": "Operation Error", "evidence_ids": [], "reason": "first root"},
+                    {"candidate_id": "c2", "system_level": "Virtualization", "fault_type": "Operation Error", "evidence_ids": [], "reason": "second root"},
+                ],
+            }
+        return await super().json(stage, messages, **kwargs)
+
+
+def test_dual_diagnosis_integrates_combination_adjudication_without_extra_stage():
+    llm = CombinationDiagnosisLLM()
+    outcome = asyncio.run(diagnose(
+        "diagnose", "ns", Backend(), [Role("k8s", "Kubernetes")], llm,
+        ExperimentConfig(
+            max_rounds=1, max_steps=2, use_memory=False, calibration=False,
+            adjudication=True, combination_adjudication=True,
+        ),
+        root_cause_count=2,
+    ))
+    assert outcome["adjudication"]["combo_action"] == "select"
+    assert len(outcome["root_causes"]) == 2
+    assert len(outcome["rounds"][0]["expert_combinations"]) == 1
+    payload = json.loads(llm.adjudication_messages[1]["content"])
+    assert payload["expert_combinations"][0]["id"] == "combo_1"
+    assert llm.expert_calls == 2
+
+
+def test_combination_flag_does_not_change_single_fault_diagnosis():
+    def run(enabled):
+        return asyncio.run(diagnose(
+            "diagnose", "ns", Backend(), [Role("k8s", "Kubernetes")], DualDiagnosisLLM(),
+            ExperimentConfig(
+                max_rounds=1, max_steps=2, use_memory=False, calibration=False,
+                adjudication=False, combination_adjudication=enabled,
+            ),
+            root_cause_count=1,
+        ))
+
+    baseline = run(False)
+    enabled = run(True)
+    assert enabled["prediction"] == baseline["prediction"]
+    assert enabled["adjudication"] == baseline["adjudication"]
+    assert enabled["team_selection"] == baseline["team_selection"]
+    assert [item["decision"] for item in enabled["rounds"]] == [item["decision"] for item in baseline["rounds"]]
+    assert "root_causes" not in enabled
+    assert all("expert_combinations" not in item for item in enabled["rounds"])
+
+
+def test_dual_adjudication_rejects_more_than_two_roots_without_combinations():
+    workspace = workspace_with(
+        candidate("a-service"), candidate("b-service"), candidate("c-service"),
+    )
+    response = {"root_causes": [decision(item) for item in workspace["candidates"]]}
+    with pytest.raises(ValueError, match="最多两个"):
+        asyncio.run(adjudicate_root_causes(
+            workspace, [], [], AdjudicationLLM(response),
+        ))
+
+
+@pytest.mark.parametrize("action", ["select", "repair", "synthesize"])
+def test_combination_adjudication_rejects_more_than_two_roots_for_every_action(action):
+    workspace = workspace_with(
+        candidate("a-service"), candidate("b-service"), candidate("c-service"),
+    )
+    combinations = [{
+        "id": "combo_1", "candidate_ids": ["c1", "c2", "c3"], "selectable": True,
+    }]
+    response = {
+        "source_combination_id": None if action == "synthesize" else "combo_1",
+        "combo_action": action,
+        "root_causes": [decision(item) for item in workspace["candidates"]],
+    }
+    llm = AdjudicationLLM(response)
+    with pytest.raises(ValueError, match="最多两个"):
+        asyncio.run(adjudicate_root_causes(
+            workspace, [], [], llm, combinations=combinations,
+        ))
+    if action == "synthesize":
+        assert "synthesize同样不得超过两个" in llm.calls[0]["messages"][0]["content"]
+
+
+def test_dual_workspace_fallback_returns_at_most_two_roots():
+    from paper_experiments.multi_root import workspace_root_causes
+
+    workspace = workspace_with(
+        candidate("a-service"), candidate("b-service"), candidate("c-service"),
+    )
+    for item in workspace["candidates"]:
+        item["confidence"] = 0.9
+    roots = workspace_root_causes(workspace, min_confidence=0.8)
+    assert len(roots) == 2
+
+
+def test_expert_combinations_mark_more_than_two_roots_unselectable():
+    from paper_experiments.core import build_expert_combinations
+
+    raw = [candidate("a-service"), candidate("b-service"), candidate("c-service")]
+    workspace = workspace_with(*raw)
+    combinations = build_expert_combinations({"k8s": {"candidates": raw}}, workspace, 1)
+    assert len(combinations[0]["candidate_ids"]) == 3
+    assert combinations[0]["selectable"] is False

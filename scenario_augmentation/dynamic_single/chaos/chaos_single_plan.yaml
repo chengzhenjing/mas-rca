@@ -1,0 +1,596 @@
+schema_version: 1.0.0
+mode: chaos_workflow_single
+experiment:
+  name: chaos_system_level_transfer
+  seed: 20261127
+  description: 13 个 Chaos Mesh Workflow 单根因层级转移案例。
+execution:
+  command_template: venv/bin/python -m paper_experiments.run --method ours --plan scenario_augmentation/dynamic_single/chaos/chaos_single_plan.yaml
+    --episode-id {episode_id} --ablation no_memory --v2 --max-rounds 4
+  auto_execute: false
+episodes:
+- episode_id: chaos_single_netdelay_user--r001
+  case_id: netdelay_user
+  repeat: 1
+  seed: 20261228
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/netdelay_user.yaml
+  workflow_name: single-netdelay-user
+  templates:
+  - name: fault-netdelay-user
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: netdelay_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: networkchaos_delay_os_mechanism_disambiguation
+    decisive_evidence: user-service Pod 的 tc/netem 存在 100ms 延迟规则，Pod 与 Deployment 配置无异常
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-netdelay-user -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_netloss_hometimeline--r001
+  case_id: netloss_hometimeline
+  repeat: 1
+  seed: 20261229
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/netloss_hometimeline.yaml
+  workflow_name: single-netloss-hometimeline
+  templates:
+  - name: fault-netloss-hometimeline
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: netloss_hometimeline
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: networkchaos_loss_os_mechanism_disambiguation
+    decisive_evidence: home-timeline-service Pod 的 netem 丢包率为 40%，排除应用代码与编排配置
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-netloss-hometimeline -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_partition_compose_text--r001
+  case_id: partition_compose_text
+  repeat: 1
+  seed: 20261230
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/partition_compose_text.yaml
+  workflow_name: single-partition-compose-text
+  templates:
+  - name: fault-partition-compose-text
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: partition_compose_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: networkchaos_partition_os_mechanism_disambiguation
+    decisive_evidence: compose-post-service 到 text-service 的单向网络分区生效，双方 Kubernetes 对象配置正常
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-partition-compose-text -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_corrupt_text--r001
+  case_id: corrupt_text
+  repeat: 1
+  seed: 20261231
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/corrupt_text.yaml
+  workflow_name: single-corrupt-text
+  templates:
+  - name: fault-corrupt-text
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: corrupt_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: networkchaos_corrupt_os_mechanism_disambiguation
+    decisive_evidence: text-service Pod 的 netem 报文损坏率为 30%，错误来自网络机制而非业务二进制
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-corrupt-text -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_duplicate_redis--r001
+  case_id: duplicate_redis
+  repeat: 1
+  seed: 20261232
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/duplicate_redis.yaml
+  workflow_name: single-duplicate-redis
+  templates:
+  - name: fault-duplicate-redis
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: duplicate_redis
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-redis
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: networkchaos_duplicate_os_mechanism_disambiguation
+    decisive_evidence: home-timeline-redis Pod 的 netem 报文重复率为 30%，Redis 进程与编排对象保持运行
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-duplicate-redis -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_cpustress_user--r001
+  case_id: cpustress_user
+  repeat: 1
+  seed: 20261233
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/cpustress_user.yaml
+  workflow_name: single-cpustress-user
+  templates:
+  - name: fault-cpustress-user
+    kind: stresschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: cpustress_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Operation Error
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: stresschaos_cpu_os_mechanism_disambiguation
+    decisive_evidence: user-service 容器内 stress-ng CPU workers=2/load=90，资源压力来自 OS 层操作
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-cpustress-user -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_memstress_poststorage--r001
+  case_id: memstress_poststorage
+  repeat: 1
+  seed: 20261234
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/memstress_poststorage.yaml
+  workflow_name: single-memstress-poststorage
+  templates:
+  - name: fault-memstress-poststorage
+    kind: stresschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: memstress_poststorage
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: post-storage-service
+    system_level: Operating System
+    fault_type: Operation Error
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: stresschaos_memory_os_mechanism_disambiguation
+    decisive_evidence: post-storage-service 容器内 memory workers=1/size=128MB，区别于副本或端口配置
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-memstress-poststorage -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_cpustress_compose--r001
+  case_id: cpustress_compose
+  repeat: 1
+  seed: 20261235
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/cpustress_compose.yaml
+  workflow_name: single-cpustress-compose
+  templates:
+  - name: fault-cpustress-compose
+    kind: stresschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: cpustress_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Operation Error
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: stresschaos_cpu_os_mechanism_disambiguation
+    decisive_evidence: compose-post-service 容器内 stress-ng CPU workers=1/load=80，Pod 配置未改变
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-cpustress-compose -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_timeskew_user_plus--r001
+  case_id: timeskew_user_plus
+  repeat: 1
+  seed: 20261236
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/timeskew_user_plus.yaml
+  workflow_name: single-timeskew-user-plus
+  templates:
+  - name: fault-timeskew-user-plus
+    kind: timechaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: timeskew_user_plus
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Operation Error
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: timechaos_time_offset_os_mechanism_disambiguation
+    decisive_evidence: user-service 容器时钟偏移 +1h，应用日志时间异常但控制面对象不是根因
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-timeskew-user-plus -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_timeskew_uniqueid_minus--r001
+  case_id: timeskew_uniqueid_minus
+  repeat: 1
+  seed: 20261237
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/timeskew_uniqueid_minus.yaml
+  workflow_name: single-timeskew-uniqueid-minus
+  templates:
+  - name: fault-timeskew-uniqueid-minus
+    kind: timechaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: timeskew_uniqueid_minus
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: unique-id-service
+    system_level: Operating System
+    fault_type: Operation Error
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: timechaos_time_offset_os_mechanism_disambiguation
+    decisive_evidence: unique-id-service 容器时钟偏移 -30m，需与 Virtualization 层配置变更区分
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-timeskew-uniqueid-minus -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_dns_compose_text--r001
+  case_id: dns_compose_text
+  repeat: 1
+  seed: 20261238
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/dns_compose_text.yaml
+  workflow_name: single-dns-compose-text
+  templates:
+  - name: fault-dns-compose-text
+    kind: dnschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: dns_compose_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: dnschaos_error_os_mechanism_disambiguation
+    decisive_evidence: compose-post-service 对 text-service* 的 DNS 查询被注入 error，网络命名空间机制已生效
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-dns-compose-text -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_dns_user_mongo--r001
+  case_id: dns_user_mongo
+  repeat: 1
+  seed: 20261239
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/dns_user_mongo.yaml
+  workflow_name: single-dns-user-mongo
+  templates:
+  - name: fault-dns-user-mongo
+    kind: dnschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: dns_user_mongo
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: dnschaos_error_os_mechanism_disambiguation
+    decisive_evidence: user-service 对 user-mongodb* 的 DNS 查询失败，MongoDB 本身不是被注入组件
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-dns-user-mongo -n test-social-network，并等待应用 Pod 就绪
+- episode_id: chaos_single_dns_hometimeline_redis--r001
+  case_id: dns_hometimeline_redis
+  repeat: 1
+  seed: 20261240
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: system_level_transfer
+  workflow_yaml: scenario_augmentation/dynamic_single/chaos/dns_hometimeline_redis.yaml
+  workflow_name: single-dns-hometimeline-redis
+  templates:
+  - name: fault-dns-hometimeline-redis
+    kind: dnschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls: []
+  faults:
+  - fault_id: dns_hometimeline_redis
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  dynamic_design:
+    initial_experts:
+    - logs_channel
+    - traces_channel
+    required_activations:
+    - metrics_channel
+    - k8s_state_channel
+    trigger_gap: dnschaos_error_os_mechanism_disambiguation
+    decisive_evidence: home-timeline-service 对 home-timeline-redis* 的 DNS 查询失败，Redis 仅表现为下游症状
+    symptom_layer: Application
+    root_cause_layer: Operating System
+    layer_discriminator: Chaos CR 只是控制面入口；必须确认 Pod 网络命名空间或容器内的实际机制，不得把 NetworkChaos/StressChaos/TimeChaos/DNSChaos 名称直接当成
+      Virtualization 根因
+    recovery: kubectl delete workflow single-dns-hometimeline-redis -n test-social-network，并等待应用 Pod 就绪

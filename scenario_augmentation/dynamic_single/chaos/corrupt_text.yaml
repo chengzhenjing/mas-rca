@@ -1,0 +1,26 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: single-corrupt-text
+  namespace: test-social-network
+spec:
+  entry: single-fault
+  templates:
+  - name: single-fault
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - fault-corrupt-text
+  - name: fault-corrupt-text
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: corrupt
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: text-service
+      corrupt:
+        corrupt: '30'

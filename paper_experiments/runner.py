@@ -246,6 +246,11 @@ async def run_ours_problem(
             orch.session.set_solution(submission)
             orch.session.end()
             native = dict(problem.eval(submission, [], orch.session.get_duration()))
+            if episode:
+                # The host Problem only supplies deployment and workload. Its hard-coded
+                # labels belong to the original case, not to this transferred fault.
+                for key in ("success", "system_level_correct", "fault_type_correct"):
+                    native.pop(key, None)
             result = make_result(
                 method, problem_id, repeat, condition, native, prediction=top, config=config,
                 llm=llm, tool_calls=sum(item["tool_calls"] for item in outcome["rounds"]),

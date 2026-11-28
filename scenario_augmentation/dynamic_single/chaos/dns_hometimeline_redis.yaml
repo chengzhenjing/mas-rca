@@ -1,0 +1,26 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: single-dns-hometimeline-redis
+  namespace: test-social-network
+spec:
+  entry: single-fault
+  templates:
+  - name: single-fault
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - fault-dns-hometimeline-redis
+  - name: fault-dns-hometimeline-redis
+    templateType: DNSChaos
+    deadline: 900s
+    dnsChaos:
+      action: error
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: home-timeline-service
+      patterns:
+      - home-timeline-redis*

@@ -1,0 +1,21 @@
+schema_version: 1.0.0
+name: dynamic_single_fault_suites
+auto_execute: false
+datasets:
+  original_aiopslab:
+    path: scenario_augmentation/native_only_plan.yaml
+    base_cases: 13
+    episodes: 26
+    status: retained_unchanged
+  native_component_mechanism_transfer:
+    path: scenario_augmentation/dynamic_single/native/native_mechanism_plan.yaml
+    episodes: 13
+    status: new
+  chaos_system_level_transfer:
+    path: scenario_augmentation/dynamic_single/chaos/chaos_single_plan.yaml
+    episodes: 13
+    status: new
+excluded:
+  legacy_augmentation: scenario_augmentation/expanded_plan.yaml
+  legacy_dual_fault: scenario_augmentation/chaos_workflow/chaos_workflow_plan.yaml
+  policy: 旧结果仅保留为历史记录，不属于这三套单故障数据集。

@@ -1096,6 +1096,56 @@ def build_workspace(outputs: dict) -> dict:
     }
 
 
+def build_expert_combinations(outputs: dict, workspace: dict, round_num: int) -> list[dict]:
+    """Preserve each expert's complete root set as provenance, not as a vote."""
+    by_key = {candidate_key(candidate): candidate for candidate in workspace["candidates"]}
+    by_id = {candidate["id"]: candidate for candidate in workspace["candidates"]}
+    combinations = []
+    for agent, output in outputs.items():
+        candidate_ids = list(dict.fromkeys(
+            by_key[candidate_key(candidate)]["id"] for candidate in output["candidates"]
+        ))
+        components = [by_id[candidate_id]["component"] for candidate_id in candidate_ids]
+        unique_components = {
+            (item.get("namespace"), item["kind"], item["name"]) for item in components
+        }
+        combinations.append({
+            "id": f"r{round_num}_combo_{len(combinations) + 1}",
+            "round": round_num,
+            "expert": agent,
+            "fresh": not output.get("reused", False),
+            "candidate_ids": candidate_ids,
+            "selectable": 1 <= len(candidate_ids) <= 2 and len(unique_components) == len(candidate_ids),
+            "evidence_ids": sorted({
+                ref["id"] for candidate_id in candidate_ids for ref in by_id[candidate_id]["evidence"]
+            }),
+        })
+    return combinations
+
+
+def aggregate_expert_combinations(rounds: list[dict]) -> list[dict]:
+    """Deduplicate complete root sets across rounds while retaining fresh provenance."""
+    grouped: dict[tuple[str, ...], dict] = {}
+    for round_record in rounds:
+        for item in round_record.get("expert_combinations", []):
+            key = tuple(sorted(item["candidate_ids"]))
+            combo = grouped.setdefault(key, {
+                "id": f"combo_{len(grouped) + 1}",
+                "candidate_ids": list(key),
+                "selectable": item["selectable"],
+                "supporters": [],
+            })
+            combo["supporters"].append({
+                "expert": item["expert"], "round": item["round"],
+                "fresh": item["fresh"], "source_combination_id": item["id"],
+            })
+    combinations = list(grouped.values())
+    for combo in combinations:
+        combo["fresh_support_count"] = sum(item["fresh"] for item in combo["supporters"])
+        combo["latest_round"] = max(item["round"] for item in combo["supporters"])
+    return combinations
+
+
 def _merge_registry(result: dict, current: dict) -> None:
     registry = {item["id"]: item for item in result.get("evidence", [])}
     for incoming in current.get("evidence", []):
@@ -2174,8 +2224,8 @@ async def diagnose(
         from .multi_root import workspace_root_causes
 
         task += (
-            "\n\n本场景可能存在一个或多个相互独立的故障，具体数量未知。请根据实际证据决定最终根因数量；"
-            "可以只报告一个，也可以报告多个指向不同组件的根因。不得为凑数量输出证据不足的候选，"
+            "\n\n本场景可能存在一个或两个相互独立的故障，具体数量未知。请根据实际证据决定最终根因数量；"
+            "可以只报告一个，也可以报告两个指向不同组件的根因，最终最多两个。不得为凑数量输出证据不足的候选，"
             "不得把独立故障合并成一个，也不得用下游症状替代直接根因。"
         )
     memory = memory if config.use_memory else None
@@ -2345,6 +2395,10 @@ async def diagnose(
                 "seed_evidence_ids": sorted({**scan_seeds, **extra_seeds}),
             },
         }
+        if root_cause_count == 2 and config.combination_adjudication:
+            round_record["expert_combinations"] = build_expert_combinations(
+                outputs, workspace, round_num,
+            )
         try:
             decision, next_team, next_gap = await stop_or_adjust(
                 workspace, team, roles, round_num, llm, config, previous_top, low_gain_streak,
@@ -2475,6 +2529,10 @@ async def diagnose(
             try:
                 root_causes, adjudication = await adjudicate_root_causes(
                     final, rounds[-1]["category_scores"], history, llm, tau=config.tau,
+                    combinations=(
+                        aggregate_expert_combinations(rounds)
+                        if config.combination_adjudication else None
+                    ),
                 )
             except Exception as exc:
                 adjudication = {

@@ -36,9 +36,16 @@ class WorkflowFaultEpisode:
         self.problem_id = row["primary_problem_id"]
         self.base_id = self.problem_id
         self.pair_id = row["episode_id"]
-        self.root_cause_count = 2
-        self.ground_truth = {"root_causes": copy.deepcopy(row["faults"])}
-        for fault in self.ground_truth["root_causes"]:
+        self.root_cause_count = len(row["faults"])
+        if self.root_cause_count not in {1, 2}:
+            raise ValueError("Chaos Workflow episode 只支持一个或两个根因")
+        if self.root_cause_count == 1:
+            self.ground_truth = copy.deepcopy(row["faults"][0])
+            truth_faults = [self.ground_truth]
+        else:
+            self.ground_truth = {"root_causes": copy.deepcopy(row["faults"])}
+            truth_faults = self.ground_truth["root_causes"]
+        for fault in truth_faults:
             fault["component"].setdefault("namespace", fault["namespace"])
         self.workflow_yaml = ROOT / row["workflow_yaml"]
         self.workflow_name = row["workflow_name"]

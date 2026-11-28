@@ -1,0 +1,27 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: single-cpustress-user
+  namespace: test-social-network
+spec:
+  entry: single-fault
+  templates:
+  - name: single-fault
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - fault-cpustress-user
+  - name: fault-cpustress-user
+    templateType: StressChaos
+    deadline: 900s
+    stressChaos:
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-service
+      stressors:
+        cpu:
+          workers: 2
+          load: 90

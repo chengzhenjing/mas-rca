@@ -1,0 +1,27 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: single-netdelay-user
+  namespace: test-social-network
+spec:
+  entry: single-fault
+  templates:
+  - name: single-fault
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - fault-netdelay-user
+  - name: fault-netdelay-user
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: delay
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-service
+      delay:
+        latency: 100ms
+        jitter: 10ms
