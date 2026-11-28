@@ -795,10 +795,15 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
     trace_note = ""
     if {"get_traces", "read_traces"}.intersection(getattr(backend, "masked_actions", [])):
         trace_note = "\n本次实验未注册 Trace 导出与读取工具；不要请求或假设存在 Trace 证据，使用其余已注册工具取证。"
+    query_guidelines = KUBERNETES_QUERY_GUIDELINES
+    if getattr(getattr(backend, "backend", backend), "scoped_observations", False):
+        query_guidelines = "根据工具签名按组件取证。缺口可引用任务列出的其他观测工具及其参数。"
+        output_contract = output_contract.replace('"tool":"exec_shell","args":["只读命令"]',
+                                                  '"tool":"inspect_runtime","args":["候选服务名","pods"]')
     system = f"""你是故障诊断专家 {role.id}。职责：{role.description}。
 对命名空间 {namespace} 的事故独立取证。使用注册的原生只读工具，不得调用submit，不得修复系统。
 每轮最多进行 {config.max_steps} 次模型交互，包含最终 JSON 提交和校验修正。{shared}{focus}{seed_text}{channel_note}{cross_note}
-{KUBERNETES_QUERY_GUIDELINES}{trace_note}
+{query_guidelines}{trace_note}
 
 {output_contract}
 """
@@ -886,6 +891,8 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
             cache_hit, original_chars = False, 0
             record_id, structured_summary = None, None
             try:
+                if allowed_tools is not None and call.function.name not in allowed_tools:
+                    raise ValueError(f"{role.id} cannot execute {call.function.name}")
                 parameters = json.loads(call.function.arguments)
                 if hasattr(backend, "execute_record"):
                     execution = await backend.execute_record(call.function.name, parameters)
@@ -1817,7 +1824,7 @@ async def diagnose(
         team, selection = await select_team(roles, task, history, llm, config)
     allowed_tools_by_role = (
         {role.id: set(role.tools) for role in roles if role.tools}
-        if config.channel_experts else None
+        if config.channel_experts or getattr(backend, "scoped_observations", False) else None
     )
     rounds, previous_workspace, previous_top, focus_gap = [], None, None, None
     low_gain_streak = 0

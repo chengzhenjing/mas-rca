@@ -11,6 +11,11 @@ from typing import Any
 
 import yaml
 
+if __package__:
+    from .investigations import PROTOCOL, investigation
+else:
+    from investigations import PROTOCOL, investigation
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SUITE_ROOT = ROOT / "scenario_augmentation/dynamic_single"
@@ -30,6 +35,21 @@ WORKLOAD = {
     },
 }
 PRIMARY = "k8s_target_port-misconfig-analysis-2"
+OBSERVABILITY_ROLES = {
+    "metrics_resource_expert", "logs_expert", "traces_topology_expert",
+    "config_expert", "runtime_state_expert", "k8s_events_expert",
+}
+
+
+def investigation_fields(case_id: str, mechanism: str) -> tuple[dict, dict]:
+    public, design = investigation(case_id, mechanism)
+    initial = ["logs_expert", "traces_topology_expert"]
+    design.update(initial_experts=initial, required_activations=[
+        role for role in design["cross_check_roles"] if role not in initial
+    ])
+    return public, design
+
+
 MECHANISMS = {
     "misconfig_k8s": {
         "component_kind": "Service",
@@ -131,6 +151,7 @@ def native_episodes() -> list[dict[str, Any]]:
     rows = []
     for index, (case_id, transfer, mechanism, component) in enumerate(NATIVE_CASES, 1):
         meta = MECHANISMS[mechanism]
+        public, design = investigation_fields(case_id, mechanism)
         rows.append({
             "episode_id": f"native_{case_id}--r001",
             "case_id": case_id,
@@ -150,9 +171,9 @@ def native_episodes() -> list[dict[str, Any]]:
                 "system_level": meta["system_level"],
                 "fault_type": meta["fault_type"],
             }],
+            "incident_ticket": public,
             "dynamic_design": {
-                "initial_experts": ["logs_channel", "traces_channel"],
-                "required_activations": ["k8s_state_channel"],
+                **design,
                 "trigger_gap": meta["gap"],
                 "decisive_evidence": meta["evidence"],
                 "recovery": meta["recovery"],
@@ -204,6 +225,7 @@ def chaos_episodes() -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     documents = {}
     for index, case in enumerate(CHAOS_CASES, 1):
         case_id, kind, action, component, _, evidence, _ = case
+        public, design = investigation_fields(case_id, action)
         workflow_name, template_name, document = workflow_document(case)
         filename = f"{case_id}.yaml"
         documents[filename] = document
@@ -230,9 +252,9 @@ def chaos_episodes() -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
                     else "Operation Error"
                 ),
             }],
+            "incident_ticket": public,
             "dynamic_design": {
-                "initial_experts": ["logs_channel", "traces_channel"],
-                "required_activations": ["metrics_channel", "k8s_state_channel"],
+                **design,
                 "trigger_gap": f"{kind}_{action}_os_mechanism_disambiguation",
                 "decisive_evidence": evidence,
                 "symptom_layer": "Application",
@@ -268,7 +290,7 @@ def generate() -> None:
             "command_template": (
                 "venv/bin/python -m paper_experiments.run --method ours "
                 "--plan scenario_augmentation/dynamic_single/native/native_mechanism_plan.yaml "
-                "--episode-id {episode_id} --ablation no_memory --v2 --max-rounds 4"
+                "--episode-id {episode_id} --ablation no_memory --classification observability --max-team-size 3 --max-rounds 4"
             ),
             "auto_execute": False,
         },
@@ -287,7 +309,7 @@ def generate() -> None:
             "command_template": (
                 "venv/bin/python -m paper_experiments.run --method ours "
                 "--plan scenario_augmentation/dynamic_single/chaos/chaos_single_plan.yaml "
-                "--episode-id {episode_id} --ablation no_memory --v2 --max-rounds 4"
+                "--episode-id {episode_id} --ablation no_memory --classification observability --max-team-size 3 --max-rounds 4"
             ),
             "auto_execute": False,
         },
@@ -308,11 +330,11 @@ def generate() -> None:
             },
             "native_component_mechanism_transfer": {
                 "path": "scenario_augmentation/dynamic_single/native/native_mechanism_plan.yaml",
-                "episodes": 13, "status": "new",
+                "episodes": 13, "observation_protocol": PROTOCOL, "status": "new",
             },
             "chaos_system_level_transfer": {
                 "path": "scenario_augmentation/dynamic_single/chaos/chaos_single_plan.yaml",
-                "episodes": 13, "status": "new",
+                "episodes": 13, "observation_protocol": PROTOCOL, "status": "new",
             },
         },
         "excluded": {
@@ -348,7 +370,23 @@ def validate_common(rows: list[dict[str, Any]], expected_mode: str) -> None:
         }
         if required - design.keys():
             raise ValueError(f"{row['episode_id']} 缺少动态设计字段 {sorted(required - design.keys())}")
+        initial = set(design["initial_experts"])
+        activations = set(design["required_activations"])
+        if initial != {"logs_expert", "traces_topology_expert"}:
+            raise ValueError(f"{row['episode_id']} 必须以日志/追踪专家作为初始观测面")
+        if not activations or initial & activations:
+            raise ValueError(f"{row['episode_id']} 必须包含初始团队之外的补证专家")
+        if (initial | activations) - OBSERVABILITY_ROLES:
+            raise ValueError(f"{row['episode_id']} 包含未知 observability 专家")
+        ticket = row["incident_ticket"]
+        if (ticket["protocol"] != PROTOCOL or len(set(ticket["services"])) < 3
+                or ticket["reporting_service"] not in ticket["services"]):
+            raise ValueError(f"{row['case_id']} lacks a scoped investigation with alternatives")
+        if len(set(design["competing_hypotheses"])) != 2 or len(set(design["cross_check_roles"])) < 2:
+            raise ValueError(f"{row['case_id']} lacks a differential or independent evidence sources")
         fault = row["faults"][0]
+        if fault["component"]["name"] not in ticket["services"]:
+            raise ValueError(f"{row['case_id']} root cause is outside the investigation scope")
         if fault["namespace"] != NAMESPACE:
             raise ValueError(f"{row['episode_id']} 命名空间错误")
         if fault["component"].get("namespace", NAMESPACE) != fault["namespace"]:

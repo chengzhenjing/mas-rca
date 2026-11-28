@@ -46,6 +46,8 @@ class _RoleBackend:
         )
 
     async def execute(self, name: str, parameters: dict):
+        if getattr(self._backend, "scoped_observations", False) and name not in {t["function"]["name"] for t in self.tools}:
+            raise ValueError(f"Tool outside role scope: {name}")
         return await self._backend.execute(name, parameters)
 
 

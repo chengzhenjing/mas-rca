@@ -10,10 +10,12 @@ datasets:
   native_component_mechanism_transfer:
     path: scenario_augmentation/dynamic_single/native/native_mechanism_plan.yaml
     episodes: 13
+    observation_protocol: scoped_observability_v2
     status: new
   chaos_system_level_transfer:
     path: scenario_augmentation/dynamic_single/chaos/chaos_single_plan.yaml
     episodes: 13
+    observation_protocol: scoped_observability_v2
     status: new
 excluded:
   legacy_augmentation: scenario_augmentation/expanded_plan.yaml

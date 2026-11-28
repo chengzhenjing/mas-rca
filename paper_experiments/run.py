@@ -35,7 +35,8 @@ async def main() -> None:
         help="Optional provider reasoning effort; omitted by default for baseline compatibility",
     )
     parser.add_argument("--ablation", choices=list(ABLATIONS), default="full")
-    parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"], default="system_layer")
+    parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"],
+                        help="Default: observability for scoped incident tickets, otherwise system_layer")
     parser.add_argument(
         "--max-rounds", type=int,
         help="Diagnosis/vote rounds (default: ours 4; vanilla_mas 3)",
@@ -128,10 +129,11 @@ async def main() -> None:
         parser.error("Paper-style static baselines use exactly one coordination pass")
     default_team_size = 7 if args.method == "mabc_style" else 3
     max_team_size = args.max_team_size if args.max_team_size is not None else default_team_size
+    default_classification = "observability" if episode and episode.row.get("incident_ticket") else "system_layer"
     classification = (
         "trioxpert" if args.method == "trioxpert_style" else
         "mabc" if args.method == "mabc_style" else
-        "channels" if args.v2 else args.classification
+        "channels" if args.v2 else args.classification or default_classification
     )
     if args.max_rounds is not None and args.max_rounds < 1:
         parser.error("--max-rounds must be >= 1")

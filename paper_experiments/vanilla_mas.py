@@ -136,6 +136,10 @@ evidence只能引用本人本轮成功工具返回的source_id；observation应�
 "system_level":"...","fault_type":"...","confidence":0.0,
 "evidence":[{{"source_id":"{role.id}:r{round_num}:q1","observation":"工具原文"}}]}}]}}
 """
+    offered_tools = backend.tools
+    scoped = getattr(backend, "scoped_observations", False) and role.tools is not None
+    if scoped:
+        offered_tools = [t for t in offered_tools if t["function"]["name"] in role.tools]
     user_task = task
     if previous_vote is not None:
         user_task += (
@@ -150,7 +154,7 @@ evidence只能引用本人本轮成功工具返回的source_id；observation应�
         final = step == config.max_steps - 1
         message = await llm.complete(
             f"{stage_prefix}:{role.id}:round{round_num}:step{step + 1}", messages,
-            tools=None if final else backend.tools,
+            tools=None if final else offered_tools,
             json_mode=True, max_tokens=8192, temperature=0.0,
         )
         if message.tool_calls:
@@ -161,6 +165,8 @@ evidence只能引用本人本轮成功工具返回的source_id；observation应�
                 source_id = f"{role.id}:r{round_num}:q{len(records) + 1}"
                 try:
                     parameters = json.loads(call.function.arguments)
+                    if scoped and call.function.name not in role.tools:
+                        raise ValueError(f"{role.id} cannot execute {call.function.name}")
                     raw_output = await backend.execute(call.function.name, parameters)
                     ok = not raw_output.lstrip().lower().startswith(("[error]", "error:", "failed to"))
                 except Exception as exc:

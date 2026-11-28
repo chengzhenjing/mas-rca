@@ -6,7 +6,7 @@ experiment:
   description: 13 个新单故障：7 个组件转移、6 个机制转移；不复用原始 13 例的组件/机制组合。
 execution:
   command_template: venv/bin/python -m paper_experiments.run --method ours --plan scenario_augmentation/dynamic_single/native/native_mechanism_plan.yaml
-    --episode-id {episode_id} --ablation no_memory --v2 --max-rounds 4
+    --episode-id {episode_id} --ablation no_memory --classification observability --max-team-size 3 --max-rounds 4
   auto_execute: false
 episodes:
 - episode_id: native_port_compose--r001
@@ -38,12 +38,31 @@ episodes:
       name: compose-post-service
     system_level: Virtualization
     fault_type: Misconfiguration
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 入口到发帖 RPC 的服务映射错误
+    - 发帖进程未监听
+    cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    cross_check: 比较 Service.port/targetPort 与 Endpoints 端口，再对照业务 Pod 的实际监听端口。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - runtime_state_expert
     trigger_gap: service_endpoint_port_mismatch
     decisive_evidence: Service targetPort=9999、容器实际监听端口=9090、Endpoints 指向异常组件
     recovery: VirtualizationFaultInjector.recover_misconfig_k8s，将 targetPort 恢复为 9090
@@ -76,12 +95,30 @@ episodes:
       name: home-timeline-service
     system_level: Virtualization
     fault_type: Misconfiguration
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
   dynamic_design:
+    competing_hypotheses:
+    - 时间线 Service 转发端口错误
+    - 依赖 Redis 的处理阻塞
+    cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    cross_check: 比较 Service.port/targetPort 与 Endpoints 端口，再对照业务 Pod 的实际监听端口。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - runtime_state_expert
     trigger_gap: service_endpoint_port_mismatch
     decisive_evidence: Service targetPort=9999、容器实际监听端口=9090、Endpoints 指向异常组件
     recovery: VirtualizationFaultInjector.recover_misconfig_k8s，将 targetPort 恢复为 9090
@@ -114,12 +151,31 @@ episodes:
       name: unique-id-service
     system_level: Virtualization
     fault_type: Misconfiguration
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - ID 服务的端口映射不匹配
+    - ID 生成进程不可用
+    cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    cross_check: 比较 Service.port/targetPort 与 Endpoints 端口，再对照业务 Pod 的实际监听端口。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - runtime_state_expert
     trigger_gap: service_endpoint_port_mismatch
     decisive_evidence: Service targetPort=9999、容器实际监听端口=9090、Endpoints 指向异常组件
     recovery: VirtualizationFaultInjector.recover_misconfig_k8s，将 targetPort 恢复为 9090
@@ -152,12 +208,29 @@ episodes:
       name: url-shorten-service
     system_level: Virtualization
     fault_type: Misconfiguration
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
   dynamic_design:
+    competing_hypotheses:
+    - 缩链服务的目标端口错误
+    - 文本服务在处理链接时失败
+    cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    cross_check: 比较 Service.port/targetPort 与 Endpoints 端口，再对照业务 Pod 的实际监听端口。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - runtime_state_expert
     trigger_gap: service_endpoint_port_mismatch
     decisive_evidence: Service targetPort=9999、容器实际监听端口=9090、Endpoints 指向异常组件
     recovery: VirtualizationFaultInjector.recover_misconfig_k8s，将 targetPort 恢复为 9090
@@ -190,12 +263,31 @@ episodes:
       name: media-service
     system_level: Virtualization
     fault_type: Misconfiguration
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 媒体服务的端口映射错误
+    - 媒体处理进程异常
+    cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    cross_check: 比较 Service.port/targetPort 与 Endpoints 端口，再对照业务 Pod 的实际监听端口。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - runtime_state_expert
     trigger_gap: service_endpoint_port_mismatch
     decisive_evidence: Service targetPort=9999、容器实际监听端口=9090、Endpoints 指向异常组件
     recovery: VirtualizationFaultInjector.recover_misconfig_k8s，将 targetPort 恢复为 9090
@@ -228,12 +320,30 @@ episodes:
       name: social-graph-service
     system_level: Virtualization
     fault_type: Misconfiguration
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
   dynamic_design:
+    competing_hypotheses:
+    - 社交图服务映射与监听不符
+    - 时间线写入时的关注关系查询失败于业务层
+    cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    cross_check: 比较 Service.port/targetPort 与 Endpoints 端口，再对照业务 Pod 的实际监听端口。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - runtime_state_expert
     trigger_gap: service_endpoint_port_mismatch
     decisive_evidence: Service targetPort=9999、容器实际监听端口=9090、Endpoints 指向异常组件
     recovery: VirtualizationFaultInjector.recover_misconfig_k8s，将 targetPort 恢复为 9090
@@ -266,12 +376,29 @@ episodes:
       name: user-mention-service
     system_level: Virtualization
     fault_type: Misconfiguration
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
   dynamic_design:
+    competing_hypotheses:
+    - 提及服务的转发端口错误
+    - 文本服务解析提及时出错
+    cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    cross_check: 比较 Service.port/targetPort 与 Endpoints 端口，再对照业务 Pod 的实际监听端口。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - runtime_state_expert
     trigger_gap: service_endpoint_port_mismatch
     decisive_evidence: Service targetPort=9999、容器实际监听端口=9090、Endpoints 指向异常组件
     recovery: VirtualizationFaultInjector.recover_misconfig_k8s，将 targetPort 恢复为 9090
@@ -304,12 +431,31 @@ episodes:
       name: compose-post-service
     system_level: Virtualization
     fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 发帖服务期望副本被调为零
+    - 有期望副本但无法调度
+    cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    cross_check: 对照控制器期望副本、实际 Pod/Endpoints 与对应 Deployment 的缩放事件。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - k8s_events_expert
     trigger_gap: deployment_replica_zero
     decisive_evidence: Deployment desired replicas=0、current replicas=0，且无对应可用 Pod
     recovery: VirtualizationFaultInjector.recover_scale_pods_to_zero，将副本恢复为 1 并等待就绪
@@ -342,12 +488,30 @@ episodes:
       name: home-timeline-service
     system_level: Virtualization
     fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
   dynamic_design:
+    competing_hypotheses:
+    - 时间线服务的控制器缩容
+    - 运行中副本未通过就绪检查
+    cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    cross_check: 对照控制器期望副本、实际 Pod/Endpoints 与对应 Deployment 的缩放事件。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - k8s_events_expert
     trigger_gap: deployment_replica_zero
     decisive_evidence: Deployment desired replicas=0、current replicas=0，且无对应可用 Pod
     recovery: VirtualizationFaultInjector.recover_scale_pods_to_zero，将副本恢复为 1 并等待就绪
@@ -380,12 +544,31 @@ episodes:
       name: unique-id-service
     system_level: Virtualization
     fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - ID 服务缩容导致无后端
+    - Service 选择器没有匹配到现存副本
+    cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    cross_check: 对照控制器期望副本、实际 Pod/Endpoints 与对应 Deployment 的缩放事件。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - k8s_events_expert
     trigger_gap: deployment_replica_zero
     decisive_evidence: Deployment desired replicas=0、current replicas=0，且无对应可用 Pod
     recovery: VirtualizationFaultInjector.recover_scale_pods_to_zero，将副本恢复为 1 并等待就绪
@@ -418,12 +601,31 @@ episodes:
       name: compose-post-service
     system_level: Virtualization
     fault_type: Dependency Problem
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 发帖 Pod 的节点约束无法满足
+    - 控制器主动缩容
+    cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    cross_check: 用当前 Pod 的 FailedScheduling 原因核对 Deployment 的节点约束和副本意图。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - k8s_events_expert
     trigger_gap: pending_unschedulable_nodeselector
     decisive_evidence: Pod Pending/FailedScheduling，Deployment nodeSelector 指向不存在的 extra-node
     recovery: 移除 extra-node nodeSelector、重建 Deployment 并等待副本就绪
@@ -456,12 +658,30 @@ episodes:
       name: home-timeline-service
     system_level: Virtualization
     fault_type: Dependency Problem
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
   dynamic_design:
+    competing_hypotheses:
+    - 时间线 Pod 的节点约束无法满足
+    - 节点 CPU 或内存不足
+    cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    cross_check: 用当前 Pod 的 FailedScheduling 原因核对 Deployment 的节点约束和副本意图。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - k8s_events_expert
     trigger_gap: pending_unschedulable_nodeselector
     decisive_evidence: Pod Pending/FailedScheduling，Deployment nodeSelector 指向不存在的 extra-node
     recovery: 移除 extra-node nodeSelector、重建 Deployment 并等待副本就绪
@@ -494,12 +714,31 @@ episodes:
       name: unique-id-service
     system_level: Virtualization
     fault_type: Dependency Problem
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - ID 服务配置了无法匹配的节点
+    - 容器已分配节点但启动失败
+    cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    cross_check: 用当前 Pod 的 FailedScheduling 原因核对 Deployment 的节点约束和副本意图。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - k8s_state_channel
+    - config_expert
+    - k8s_events_expert
     trigger_gap: pending_unschedulable_nodeselector
     decisive_evidence: Pod Pending/FailedScheduling，Deployment nodeSelector 指向不存在的 extra-node
     recovery: 移除 extra-node nodeSelector、重建 Deployment 并等待副本就绪

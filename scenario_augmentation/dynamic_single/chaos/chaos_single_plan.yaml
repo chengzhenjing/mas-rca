@@ -6,7 +6,7 @@ experiment:
   description: 13 个 Chaos Mesh Workflow 单根因层级转移案例。
 execution:
   command_template: venv/bin/python -m paper_experiments.run --method ours --plan scenario_augmentation/dynamic_single/chaos/chaos_single_plan.yaml
-    --episode-id {episode_id} --ablation no_memory --v2 --max-rounds 4
+    --episode-id {episode_id} --ablation no_memory --classification observability --max-team-size 3 --max-rounds 4
   auto_execute: false
 episodes:
 - episode_id: chaos_single_netdelay_user--r001
@@ -40,13 +40,28 @@ episodes:
       name: user-service
     system_level: Operating System
     fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - user-memcached
+    - user-mongodb
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 用户服务网络路径增加延迟
+    - 用户进程受 CPU 压力影响
+    cross_check_roles:
+    - traces_topology_expert
+    - runtime_state_expert
+    cross_check: 比较慢调用边与对照服务的耗时，核对对应 Pod 上已协调的队列规则。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: networkchaos_delay_os_mechanism_disambiguation
     decisive_evidence: user-service Pod 的 tc/netem 存在 100ms 延迟规则，Pod 与 Deployment 配置无异常
     symptom_layer: Application
@@ -85,13 +100,29 @@ episodes:
       name: home-timeline-service
     system_level: Operating System
     fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
   dynamic_design:
+    competing_hypotheses:
+    - 时间线服务网络路径丢包
+    - Redis 处理慢导致超时
+    cross_check_roles:
+    - logs_expert
+    - runtime_state_expert
+    cross_check: 对照调用超时或重试与受影响端的丢包规则，比较相邻健康端。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: networkchaos_loss_os_mechanism_disambiguation
     decisive_evidence: home-timeline-service Pod 的 netem 丢包率为 40%，排除应用代码与编排配置
     symptom_layer: Application
@@ -130,13 +161,30 @@ episodes:
       name: compose-post-service
     system_level: Operating System
     fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 发帖端到文本端的单向路径不可达
+    - 文本服务在所有调用方看来都不可用
+    cross_check_roles:
+    - traces_topology_expert
+    - runtime_state_expert
+    cross_check: 定位有向调用边，从调用方和对照方分别探测同一目标，并检查两端 Pod 的过滤方向。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: networkchaos_partition_os_mechanism_disambiguation
     decisive_evidence: compose-post-service 到 text-service 的单向网络分区生效，双方 Kubernetes 对象配置正常
     symptom_layer: Application
@@ -175,13 +223,28 @@ episodes:
       name: text-service
     system_level: Operating System
     fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
   dynamic_design:
+    competing_hypotheses:
+    - 文本服务所在网络路径报文损坏
+    - 文本处理进程产生无效响应
+    cross_check_roles:
+    - logs_expert
+    - runtime_state_expert
+    cross_check: 区分应用错误与传输异常，将业务日志同目标和对照 Pod 的报文损坏规则核对。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: networkchaos_corrupt_os_mechanism_disambiguation
     decisive_evidence: text-service Pod 的 netem 报文损坏率为 30%，错误来自网络机制而非业务二进制
     symptom_layer: Application
@@ -220,13 +283,29 @@ episodes:
       name: home-timeline-redis
     system_level: Operating System
     fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
   dynamic_design:
+    competing_hypotheses:
+    - Redis 所在网络路径重复报文
+    - 时间线调用方在业务层重试
+    cross_check_roles:
+    - traces_topology_expert
+    - runtime_state_expert
+    cross_check: 比较调用重试、Redis 可达性与两端 Pod 上是否存在报文重复规则。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: networkchaos_duplicate_os_mechanism_disambiguation
     decisive_evidence: home-timeline-redis Pod 的 netem 报文重复率为 30%，Redis 进程与编排对象保持运行
     symptom_layer: Application
@@ -265,13 +344,29 @@ episodes:
       name: user-service
     system_level: Operating System
     fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - user-memcached
+    - user-mongodb
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 用户容器出现额外耗 CPU 的进程
+    - 查询存储等待时间增加
+    cross_check_roles:
+    - metrics_resource_expert
+    - runtime_state_expert
+    cross_check: 对照目标和同路径组件的 CPU 用量采样，再检查进程清单，区分业务进程与额外负载。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - metrics_resource_expert
+    - runtime_state_expert
     trigger_gap: stresschaos_cpu_os_mechanism_disambiguation
     decisive_evidence: user-service 容器内 stress-ng CPU workers=2/load=90，资源压力来自 OS 层操作
     symptom_layer: Application
@@ -310,13 +405,30 @@ episodes:
       name: post-storage-service
     system_level: Operating System
     fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
   dynamic_design:
+    competing_hypotheses:
+    - 帖子存储容器出现额外的内存占用进程
+    - 存储服务自身负载增长
+    cross_check_roles:
+    - metrics_resource_expert
+    - runtime_state_expert
+    cross_check: 比较目标与对照容器内存占用，再核对额外进程及其 RSS。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - metrics_resource_expert
+    - runtime_state_expert
     trigger_gap: stresschaos_memory_os_mechanism_disambiguation
     decisive_evidence: post-storage-service 容器内 memory workers=1/size=128MB，区别于副本或端口配置
     symptom_layer: Application
@@ -355,13 +467,29 @@ episodes:
       name: compose-post-service
     system_level: Operating System
     fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - user-memcached
+    - user-mongodb
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 发帖容器有额外耗 CPU 的进程
+    - 并行 RPC 的下游分支变慢
+    cross_check_roles:
+    - metrics_resource_expert
+    - runtime_state_expert
+    cross_check: 对照目标和同路径组件的 CPU 用量采样，再检查进程清单，区分业务进程与额外负载。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - metrics_resource_expert
+    - runtime_state_expert
     trigger_gap: stresschaos_cpu_os_mechanism_disambiguation
     decisive_evidence: compose-post-service 容器内 stress-ng CPU workers=1/load=80，Pod 配置未改变
     symptom_layer: Application
@@ -400,13 +528,28 @@ episodes:
       name: user-service
     system_level: Operating System
     fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - user-memcached
+    - user-mongodb
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 用户服务的应用时钟相对参考时钟偏移
+    - 跨服务真实调用延迟
+    cross_check_roles:
+    - logs_expert
+    - runtime_state_expert
+    cross_check: 比较应用日志内嵌时间与容器日志采集时间，再比较目标和参考容器的墙钟。新 exec 的时钟不能单独证明应用进程偏移。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: timechaos_time_offset_os_mechanism_disambiguation
     decisive_evidence: user-service 容器时钟偏移 +1h，应用日志时间异常但控制面对象不是根因
     symptom_layer: Application
@@ -445,13 +588,30 @@ episodes:
       name: unique-id-service
     system_level: Operating System
     fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - ID 服务的应用时钟相对参考时钟偏移
+    - 追踪导出乱序
+    cross_check_roles:
+    - logs_expert
+    - runtime_state_expert
+    cross_check: 比较应用日志内嵌时间与容器日志采集时间，再比较目标和参考容器的墙钟。新 exec 的时钟不能单独证明应用进程偏移。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: timechaos_time_offset_os_mechanism_disambiguation
     decisive_evidence: unique-id-service 容器时钟偏移 -30m，需与 Virtualization 层配置变更区分
     symptom_layer: Application
@@ -490,13 +650,30 @@ episodes:
       name: compose-post-service
     system_level: Operating System
     fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 发帖端对目标名称的解析异常
+    - 文本服务没有可用后端
+    cross_check_roles:
+    - traces_topology_expert
+    - runtime_state_expert
+    cross_check: 在调用方及对照 Pod 查询同一服务名，同时核对目标端的 Endpoints，区分解析位置与被查询服务。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: dnschaos_error_os_mechanism_disambiguation
     decisive_evidence: compose-post-service 对 text-service* 的 DNS 查询被注入 error，网络命名空间机制已生效
     symptom_layer: Application
@@ -535,13 +712,28 @@ episodes:
       name: user-service
     system_level: Operating System
     fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - user-memcached
+    - user-mongodb
+    - user-service
   dynamic_design:
+    competing_hypotheses:
+    - 用户服务侧解析 MongoDB 名称失败
+    - MongoDB 未就绪
+    cross_check_roles:
+    - traces_topology_expert
+    - runtime_state_expert
+    cross_check: 在调用方及对照 Pod 查询同一服务名，同时核对目标端的 Endpoints，区分解析位置与被查询服务。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: dnschaos_error_os_mechanism_disambiguation
     decisive_evidence: user-service 对 user-mongodb* 的 DNS 查询失败，MongoDB 本身不是被注入组件
     symptom_layer: Application
@@ -580,13 +772,29 @@ episodes:
       name: home-timeline-service
     system_level: Operating System
     fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
   dynamic_design:
+    competing_hypotheses:
+    - 时间线服务侧解析 Redis 名称失败
+    - Redis 服务端不可用
+    cross_check_roles:
+    - traces_topology_expert
+    - runtime_state_expert
+    cross_check: 在调用方及对照 Pod 查询同一服务名，同时核对目标端的 Endpoints，区分解析位置与被查询服务。
     initial_experts:
-    - logs_channel
-    - traces_channel
+    - logs_expert
+    - traces_topology_expert
     required_activations:
-    - metrics_channel
-    - k8s_state_channel
+    - runtime_state_expert
     trigger_gap: dnschaos_error_os_mechanism_disambiguation
     decisive_evidence: home-timeline-service 对 home-timeline-redis* 的 DNS 查询失败，Redis 仅表现为下游症状
     symptom_layer: Application

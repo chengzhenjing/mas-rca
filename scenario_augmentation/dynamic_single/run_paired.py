@@ -47,10 +47,14 @@ def latest_summary(output_root: Path) -> Path | None:
     return candidates[-1] if candidates else None
 
 
-def method_arguments(method: str) -> list[str]:
-    common = ["--ablation", "no_memory", "--max-rounds", "4"]
+def method_arguments(method: str, *, scoped: bool = False) -> list[str]:
+    common = [
+        "--ablation", "no_memory", "--max-rounds", "4",
+        "--classification", "observability",
+    ]
     if method == "ours":
-        return [*common, "--max-team-size", "3", "--v2", "--scan-rules"]
+        # --v2 would override the requested classification with "channels".
+        return [*common, "--max-team-size", "3", *([] if scoped else ["--scan-rules"])]
     return [*common, "--max-team-size", "4", "--vanilla-seed", "0"]
 
 
@@ -64,7 +68,7 @@ def run_one(
     command = [
         str(PYTHON), "-m", "paper_experiments.run",
         "--method", method, "--plan", str(PLANS[suite]),
-        "--episode-id", episode_id, *method_arguments(method),
+        "--episode-id", episode_id, *method_arguments(method, scoped="incident_ticket" in row),
         "--output-root", str(output_root),
     ]
     record = {

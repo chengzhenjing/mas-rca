@@ -299,7 +299,7 @@ class ExpertCatalogTests(unittest.IsolatedAsyncioTestCase):
         from .common import load_roles
         from .core import diagnose
 
-        expected_counts = {"system_layer": 6, "fault_type": 6, "observability": 8}
+        expected_counts = {"system_layer": 6, "fault_type": 6, "observability": 6}
         for classification, expected_count in expected_counts.items():
             with self.subTest(classification=classification):
                 roles = load_roles(classification)

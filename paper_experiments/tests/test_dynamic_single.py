@@ -217,8 +217,11 @@ def test_paired_runner_uses_requested_method_arguments():
     vanilla = method_arguments("vanilla_mas")
     assert ours[ours.index("--max-team-size") + 1] == "3"
     assert vanilla[vanilla.index("--max-team-size") + 1] == "4"
-    assert "--v2" in ours and "--scan-rules" in ours
-    assert "--v2" not in vanilla
+    for arguments in (ours, vanilla):
+        assert arguments[arguments.index("--classification") + 1] == "observability"
+        assert "--v2" not in arguments
+    assert "--scan-rules" in ours
+    assert "--scan-rules" not in vanilla
 
 
 def test_paired_runner_finds_nested_episode_summary(tmp_path):
@@ -228,3 +231,20 @@ def test_paired_runner_finds_nested_episode_summary(tmp_path):
     nested.parent.mkdir(parents=True)
     nested.write_text('{"runs": 1}', encoding="utf-8")
     assert latest_summary(tmp_path) == nested
+
+
+def test_constructed_cases_have_observability_expert_demand_transfers():
+    from paper_experiments.common import load_roles
+
+    roles = {role.id for role in load_roles("observability")}
+    rows = []
+    for path in (build_cases.NATIVE_PLAN, build_cases.CHAOS_PLAN):
+        rows.extend(yaml.safe_load(path.read_text(encoding="utf-8"))["episodes"])
+    assert len(rows) == 26
+    for row in rows:
+        design = row["dynamic_design"]
+        initial = set(design["initial_experts"])
+        required = set(design["required_activations"])
+        assert initial == {"logs_expert", "traces_topology_expert"}
+        assert required and not initial & required
+        assert initial | required <= roles

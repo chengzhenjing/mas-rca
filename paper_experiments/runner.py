@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import atexit
 import csv
+import json
 import re
 import shutil
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -173,11 +175,25 @@ async def run_ours_problem(
         task = f"{description}\n\n{instructions}"
         problem = orch.session.problem
         roles = load_roles(classification)
+        backend = orch.action_backend
+        ticket = episode.row.get("incident_ticket") if episode else None
+        if ticket:
+            from scenario_augmentation.dynamic_single.observations import ObservationBackend, scoped_roles
+
+            since = episode.report.get("events", {}).get("injection_started")
+            backend = ObservationBackend(backend, problem.namespace, ticket, since=since)
+            roles = scoped_roles(roles)
+            opening = await backend.opening_observation(ticket["reporting_service"])
+            task = (f"{description}\n\n{backend.brief(ticket['intake'])}\n"
+                    + "报障端日志采样：" + json.dumps(opening, ensure_ascii=False))
+            episode.report["opening_observation"] = opening
+            config = replace(config, broadcast_scan=False, scan_signature_rules=False)
+            episode.report.update(incident_ticket=ticket, dynamic_design=episode.row["dynamic_design"])
         orch.session.start()
         root_cause_count = getattr(episode, "root_cause_count", 1)
         if method == "vanilla_mas":
             outcome = await diagnose_vanilla(
-                task, problem.namespace, orch.action_backend, roles, llm, config,
+                task, problem.namespace, backend, roles, llm, config,
                 root_cause_count=root_cause_count,
                 seed=f"{vanilla_seed}:{problem_id}:{repeat}",
                 round_callback=save_round,
@@ -185,7 +201,7 @@ async def run_ours_problem(
         elif method in STATIC_STYLE_METHODS:
             diagnose_static = diagnose_trioxpert if method == "trioxpert_style" else diagnose_mabc
             outcome = await diagnose_static(
-                task, problem.namespace, orch.action_backend, roles, llm, config,
+                task, problem.namespace, backend, roles, llm, config,
                 root_cause_count=root_cause_count, round_callback=save_round,
             )
         else:
@@ -197,7 +213,7 @@ async def run_ours_problem(
             started_at = datetime.now(timezone.utc).isoformat()
             services = _collect_services(orch, problem.namespace, memory, context, started_at)
             outcome = await diagnose(
-                task, problem.namespace, orch.action_backend, roles, llm, config, memory,
+                task, problem.namespace, backend, roles, llm, config, memory,
                 context=context, services=services, root_cause_count=root_cause_count,
                 round_callback=save_round,
             )
@@ -267,6 +283,9 @@ async def run_ours_problem(
                 masked_actions=getattr(episode, "masked_actions", []),
                 base_problem_id=episode.base_id, augmentation=episode.report,
             )
+        if ticket:
+            result["observation_protocol"] = ticket["protocol"]
+            result["diagnostic_tools"] = sorted(backend.actions)
         result["native_observability"] = {
             "backend": orch.action_backend.name,
             "available_actions": sorted(orch.action_backend.actions),
@@ -292,6 +311,8 @@ async def run_ours_problem(
             "scan_followup_triggers": outcome.get("scan_followup_triggers", []),
             "llm_calls": llm.calls[call_offset:],
         }
+        if ticket:
+            trace["observation_protocol"] = ticket["protocol"]
         if root_cause_count == 2:
             trace["root_causes"] = outcome["root_causes"]
         if method == "vanilla_mas" or method in STATIC_STYLE_METHODS:
