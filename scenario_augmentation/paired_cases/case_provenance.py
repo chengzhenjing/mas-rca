@@ -1,4 +1,4 @@
-"""Provenance for the 20-root-cause single-version test pool.
+"""Provenance for the 37-root-cause single-version test pool.
 
 Original AIOpsLab cases are development data. The Chaos Mesh cohort is excluded.
 Selection favors mechanisms with prior ours successes and clearly checkable
@@ -112,6 +112,44 @@ PRIOR_EPISODES = {
         "previous": [("native", "native_node_compose--r001")],
     },
 }
+
+# New component transfers all point to a prior ours joint-success mechanism.
+# They are source references only, not evidence that the new episodes passed.
+for _root_id in (
+    "rc40_port_social_graph_mongodb",
+    "rc41_port_social_graph_redis",
+    "rc42_port_home_timeline_redis",
+    "rc43_port_post_storage_mongodb",
+    "rc44_port_user_timeline",
+    "rc45_port_user_timeline_redis",
+    "rc46_port_user_timeline_mongodb",
+    "rc47_port_url_shorten_mongodb",
+    "rc48_port_media_mongodb",
+):
+    PRIOR_EPISODES[_root_id] = {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_port_urlshorten--r001")],
+    }
+for _root_id in (
+    "rc49_scale_text",
+    "rc50_scale_post_storage",
+    "rc51_scale_social_graph",
+    "rc52_scale_user_timeline",
+    "rc53_scale_media_frontend",
+):
+    PRIOR_EPISODES[_root_id] = {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_scale_compose--r001")],
+    }
+for _root_id in (
+    "rc54_node_media",
+    "rc55_node_url_shorten",
+    "rc56_node_post_storage",
+):
+    PRIOR_EPISODES[_root_id] = {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_node_compose--r001")],
+    }
 
 MECHANISM_CASE_STUDIES = [
     ("original", "target_port_user--baseline--r001"),

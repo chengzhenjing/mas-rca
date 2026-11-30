@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate one episode for each of 20 selected test root causes."""
+"""Generate one episode for each of 37 selected test root causes."""
 
 from __future__ import annotations
 
@@ -71,6 +71,23 @@ SELECTED_GROUND_TRUTHS = {
     "rc37_scale_usermention": _gt("Deployment", "user-mention-service", fault_type="Operation Error"),
     "rc38_node_user": _gt("Deployment", "user-service", fault_type="Dependency Problem"),
     "rc39_node_text": _gt("Deployment", "text-service", fault_type="Dependency Problem"),
+    "rc40_port_social_graph_mongodb": _gt("Service", "social-graph-mongodb"),
+    "rc41_port_social_graph_redis": _gt("Service", "social-graph-redis"),
+    "rc42_port_home_timeline_redis": _gt("Service", "home-timeline-redis"),
+    "rc43_port_post_storage_mongodb": _gt("Service", "post-storage-mongodb"),
+    "rc44_port_user_timeline": _gt("Service", "user-timeline-service"),
+    "rc45_port_user_timeline_redis": _gt("Service", "user-timeline-redis"),
+    "rc46_port_user_timeline_mongodb": _gt("Service", "user-timeline-mongodb"),
+    "rc47_port_url_shorten_mongodb": _gt("Service", "url-shorten-mongodb"),
+    "rc48_port_media_mongodb": _gt("Service", "media-mongodb"),
+    "rc49_scale_text": _gt("Deployment", "text-service", fault_type="Operation Error"),
+    "rc50_scale_post_storage": _gt("Deployment", "post-storage-service", fault_type="Operation Error"),
+    "rc51_scale_social_graph": _gt("Deployment", "social-graph-service", fault_type="Operation Error"),
+    "rc52_scale_user_timeline": _gt("Deployment", "user-timeline-service", fault_type="Operation Error"),
+    "rc53_scale_media_frontend": _gt("Deployment", "media-frontend", fault_type="Operation Error"),
+    "rc54_node_media": _gt("Deployment", "media-service", fault_type="Dependency Problem"),
+    "rc55_node_url_shorten": _gt("Deployment", "url-shorten-service", fault_type="Dependency Problem"),
+    "rc56_node_post_storage": _gt("Deployment", "post-storage-service", fault_type="Dependency Problem"),
 }
 
 
@@ -108,16 +125,16 @@ def build_episode(root_cause_id: str, index: int) -> dict[str, Any]:
 def generate_plan() -> None:
     PAIRED_DIR.mkdir(parents=True, exist_ok=True)
     root_cause_ids = sorted(SELECTED_INVESTIGATIONS)
-    assert len(root_cause_ids) == 20
+    assert len(root_cause_ids) == 37
     assert set(root_cause_ids) == set(SELECTED_GROUND_TRUTHS)
     episodes = [build_episode(rc_id, index) for index, rc_id in enumerate(root_cause_ids, 1)]
     plan = {
         "schema_version": "2.0.0",
         "mode": "selected_single_fault_test",
         "experiment": {
-            "name": "selected_test_20_root_causes",
+            "name": "selected_test_37_root_causes",
             "seed": SEED_BASE,
-            "description": "20个根因各1个episode；原始13例为开发集，Chaos案例已排除",
+            "description": "37个根因各1个episode；原始13例为开发集，Chaos案例已排除",
         },
         "execution": {
             "command_template": (

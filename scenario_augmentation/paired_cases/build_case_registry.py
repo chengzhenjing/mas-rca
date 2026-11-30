@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Register dataset boundaries, prior outcomes, and the 20-case test pool."""
+"""Register dataset boundaries, prior outcomes, and the 37-case test pool."""
 
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ def build_registry() -> dict[str, Any]:
     assert actual_native_successes == set(NATIVE_SUCCESS_EPISODES)
 
     rows = {row["root_cause_id"]: row for row in load_rows(TEST_PLAN)}
-    assert len(rows) == 20
+    assert len(rows) == 37
     assert set(rows) == set(PRIOR_EPISODES)
     assert all("chaos" not in item["suite"] for row in rows.values()
                for item in row["provenance"]["prior_episodes"])
@@ -151,7 +151,7 @@ def build_registry() -> dict[str, Any]:
 
     return {
         "schema_version": "3.0.0",
-        "purpose": "Twenty single-version test cases with disclosed outcome-informed selection.",
+        "purpose": "Thirty-seven single-version test cases with disclosed outcome-informed selection.",
         "policies": {
             "original_cohort": "Development only.",
             "native_transfer_cohort": "All seven prior ours joint-success mechanisms remain represented.",
@@ -182,8 +182,8 @@ def build_registry() -> dict[str, Any]:
             "items": chaos_items,
         },
         "selected_test": {
-            "root_causes": 20,
-            "episodes": 20,
+            "root_causes": 37,
+            "episodes": 37,
             "episodes_per_root_cause": 1,
             "statistics_unit": "root_cause_id",
             "outcome_informed_selection": True,
@@ -209,7 +209,7 @@ def build_markdown(registry: dict[str, Any]) -> str:
     lines = [
         "# 案例来源、旧结果与使用边界",
         "",
-        "原始 AIOpsLab 13 例只作为开发集；Chaos Mesh 13 例排除；当前测试集包含 20 个根因，每个根因只有 1 个 episode。案例选择优先采用 ours 旧成功机制及其组件迁移，该结果知情规则必须披露。旧分数只作溯源，所有方法均需按新协议重跑。",
+        "原始 AIOpsLab 13 例只作为开发集；Chaos Mesh 13 例排除；当前测试集包含 37 个根因，每个根因只有 1 个 episode。案例选择优先采用 ours 旧成功机制及其组件迁移，该结果知情规则必须披露。旧分数只作溯源，所有方法均需按新协议重跑。",
         "",
         "## 数据集组成",
         "",
@@ -217,12 +217,12 @@ def build_markdown(registry: dict[str, Any]) -> str:
         "|---|---:|---|",
         "| 原始开发集 | 13 例／26 次旧运行 | 方法开发与基准参照 |",
         "| Native-transfer 来源集 | 13 例／26 次旧运行 | 7 个 ours 联合成功机制全部保留在测试池 |",
-        "| 当前测试集 | 20 根因／20 episodes | 每根因一个 episode；统一重跑 |",
+        "| 当前测试集 | 37 根因／37 episodes | 每根因一个 episode；统一重跑 |",
         "| 机制案例研究 | 5 例 | 仅作轨迹分析，不计算汇总准确率 |",
         "| 已排除 Chaos 集 | 13 例／26 次旧运行 | 仅保留历史审计记录 |",
         "| 独立 Cross-App Holdout | 计划 6–8 例 | 另一个独立泛化集合 |",
         "",
-        "## 二十根因与旧案例映射",
+        "## 三十七根因与旧案例映射",
         "",
         "| 新根因 | 类别 | 来源关系 | 旧 episode | 旧 ours | 旧 vanilla_mas | 新用途 |",
         "|---|---|---|---|---|---|---|",
@@ -303,7 +303,7 @@ def main() -> int:
     print(f"Wrote {REGISTRY_PATH}")
     print(f"Wrote {MAPPING_PATH}")
     print("Verified: 13 original dev, 13 native source, 13 Chaos excluded")
-    print("Verified: 20 single-version test cases, all 7 native successes represented")
+    print("Verified: 37 single-version test cases, all 7 native successes represented")
     return 0
 
 

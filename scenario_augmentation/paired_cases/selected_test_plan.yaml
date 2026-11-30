@@ -1,9 +1,9 @@
 schema_version: 2.0.0
 mode: selected_single_fault_test
 experiment:
-  name: selected_test_20_root_causes
+  name: selected_test_37_root_causes
   seed: 20261202
-  description: 20个根因各1个episode；原始13例为开发集，Chaos案例已排除
+  description: 37个根因各1个episode；原始13例为开发集，Chaos案例已排除
 execution:
   command_template: venv/bin/python -m paper_experiments.run --method {method} --plan
     scenario_augmentation/paired_cases/selected_test_plan.yaml --episode-id {episode_id}
@@ -1306,5 +1306,1111 @@ episodes:
     root_cause_id: rc39_node_text
   ground_truth:
     component: *id020
+    system_level: Virtualization
+    fault_type: Dependency Problem
+- episode_id: rc40_port_social_graph_mongodb--r001
+  root_cause_id: rc40_port_social_graph_mongodb
+  category: evidence_chain
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc40_port_social_graph_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261223
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc40_port_social_graph_mongodb
+    namespace: test-social-network
+    component: &id021
+      namespace: test-social-network
+      kind: Service
+      name: social-graph-mongodb
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+  dynamic_design:
+    hypothesis_a: 社交图数据库 Service 的目标端口错误
+    hypothesis_b: 社交图数据库认证或查询异常
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - runtime
+    chain_description: 连接失败 → 后端不可达 → Service 与实际监听端口对照
+    cross_check: 比较 Service.targetPort、Endpoints 端口与业务容器实际监听端口。
+    required_cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    root_cause_id: rc40_port_social_graph_mongodb
+  ground_truth:
+    component: *id021
+    system_level: Virtualization
+    fault_type: Misconfiguration
+- episode_id: rc41_port_social_graph_redis--r001
+  root_cause_id: rc41_port_social_graph_redis
+  category: evidence_chain
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc41_port_social_graph_redis
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261224
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc41_port_social_graph_redis
+    namespace: test-social-network
+    component: &id022
+      namespace: test-social-network
+      kind: Service
+      name: social-graph-redis
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+  dynamic_design:
+    hypothesis_a: 社交图缓存 Service 的端口映射错误
+    hypothesis_b: 社交图缓存数据不一致
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - runtime
+    chain_description: 连接失败 → 后端不可达 → Service 与实际监听端口对照
+    cross_check: 比较 Service.targetPort、Endpoints 端口与业务容器实际监听端口。
+    required_cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    root_cause_id: rc41_port_social_graph_redis
+  ground_truth:
+    component: *id022
+    system_level: Virtualization
+    fault_type: Misconfiguration
+- episode_id: rc42_port_home_timeline_redis--r001
+  root_cause_id: rc42_port_home_timeline_redis
+  category: evidence_chain
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc42_port_home_timeline_redis
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261225
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc42_port_home_timeline_redis
+    namespace: test-social-network
+    component: &id023
+      namespace: test-social-network
+      kind: Service
+      name: home-timeline-redis
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+  dynamic_design:
+    hypothesis_a: 首页时间线缓存 Service 的目标端口错误
+    hypothesis_b: 时间线缓存数据缺失
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - runtime
+    chain_description: 连接失败 → 后端不可达 → Service 与实际监听端口对照
+    cross_check: 比较 Service.targetPort、Endpoints 端口与业务容器实际监听端口。
+    required_cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    root_cause_id: rc42_port_home_timeline_redis
+  ground_truth:
+    component: *id023
+    system_level: Virtualization
+    fault_type: Misconfiguration
+- episode_id: rc43_port_post_storage_mongodb--r001
+  root_cause_id: rc43_port_post_storage_mongodb
+  category: evidence_chain
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc43_port_post_storage_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261226
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc43_port_post_storage_mongodb
+    namespace: test-social-network
+    component: &id024
+      namespace: test-social-network
+      kind: Service
+      name: post-storage-mongodb
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+  dynamic_design:
+    hypothesis_a: 帖子数据库 Service 的端口映射错误
+    hypothesis_b: 帖子数据库查询或认证异常
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - runtime
+    chain_description: 连接失败 → 后端不可达 → Service 与实际监听端口对照
+    cross_check: 比较 Service.targetPort、Endpoints 端口与业务容器实际监听端口。
+    required_cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    root_cause_id: rc43_port_post_storage_mongodb
+  ground_truth:
+    component: *id024
+    system_level: Virtualization
+    fault_type: Misconfiguration
+- episode_id: rc44_port_user_timeline--r001
+  root_cause_id: rc44_port_user_timeline
+  category: evidence_chain
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc44_port_user_timeline
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261227
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc44_port_user_timeline
+    namespace: test-social-network
+    component: &id025
+      namespace: test-social-network
+      kind: Service
+      name: user-timeline-service
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查用户时间线的读取链路及其缓存与存储依赖。
+    reporting_service: nginx-thrift
+    services:
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+    - user-timeline-mongodb
+    - user-timeline-redis
+    - user-timeline-service
+  dynamic_design:
+    hypothesis_a: 用户时间线 Service 的目标端口错误
+    hypothesis_b: 用户时间线进程未监听
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - runtime
+    chain_description: 连接失败 → 后端不可达 → Service 与实际监听端口对照
+    cross_check: 比较 Service.targetPort、Endpoints 端口与业务容器实际监听端口。
+    required_cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    root_cause_id: rc44_port_user_timeline
+  ground_truth:
+    component: *id025
+    system_level: Virtualization
+    fault_type: Misconfiguration
+- episode_id: rc45_port_user_timeline_redis--r001
+  root_cause_id: rc45_port_user_timeline_redis
+  category: evidence_chain
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc45_port_user_timeline_redis
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261228
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc45_port_user_timeline_redis
+    namespace: test-social-network
+    component: &id026
+      namespace: test-social-network
+      kind: Service
+      name: user-timeline-redis
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查用户时间线的读取链路及其缓存与存储依赖。
+    reporting_service: nginx-thrift
+    services:
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+    - user-timeline-mongodb
+    - user-timeline-redis
+    - user-timeline-service
+  dynamic_design:
+    hypothesis_a: 用户时间线缓存 Service 的端口映射错误
+    hypothesis_b: 用户时间线缓存数据缺失
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - runtime
+    chain_description: 连接失败 → 后端不可达 → Service 与实际监听端口对照
+    cross_check: 比较 Service.targetPort、Endpoints 端口与业务容器实际监听端口。
+    required_cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    root_cause_id: rc45_port_user_timeline_redis
+  ground_truth:
+    component: *id026
+    system_level: Virtualization
+    fault_type: Misconfiguration
+- episode_id: rc46_port_user_timeline_mongodb--r001
+  root_cause_id: rc46_port_user_timeline_mongodb
+  category: evidence_chain
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc46_port_user_timeline_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261229
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc46_port_user_timeline_mongodb
+    namespace: test-social-network
+    component: &id027
+      namespace: test-social-network
+      kind: Service
+      name: user-timeline-mongodb
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查用户时间线的读取链路及其缓存与存储依赖。
+    reporting_service: nginx-thrift
+    services:
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+    - user-timeline-mongodb
+    - user-timeline-redis
+    - user-timeline-service
+  dynamic_design:
+    hypothesis_a: 用户时间线数据库 Service 的端口错误
+    hypothesis_b: 用户时间线数据库查询异常
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - runtime
+    chain_description: 连接失败 → 后端不可达 → Service 与实际监听端口对照
+    cross_check: 比较 Service.targetPort、Endpoints 端口与业务容器实际监听端口。
+    required_cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    root_cause_id: rc46_port_user_timeline_mongodb
+  ground_truth:
+    component: *id027
+    system_level: Virtualization
+    fault_type: Misconfiguration
+- episode_id: rc47_port_url_shorten_mongodb--r001
+  root_cause_id: rc47_port_url_shorten_mongodb
+  category: evidence_chain
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc47_port_url_shorten_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261230
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc47_port_url_shorten_mongodb
+    namespace: test-social-network
+    component: &id028
+      namespace: test-social-network
+      kind: Service
+      name: url-shorten-mongodb
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  dynamic_design:
+    hypothesis_a: 缩链数据库 Service 的目标端口错误
+    hypothesis_b: 缩链数据库认证或权限异常
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - runtime
+    chain_description: 连接失败 → 后端不可达 → Service 与实际监听端口对照
+    cross_check: 比较 Service.targetPort、Endpoints 端口与业务容器实际监听端口。
+    required_cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    root_cause_id: rc47_port_url_shorten_mongodb
+  ground_truth:
+    component: *id028
+    system_level: Virtualization
+    fault_type: Misconfiguration
+- episode_id: rc48_port_media_mongodb--r001
+  root_cause_id: rc48_port_media_mongodb
+  category: evidence_chain
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc48_port_media_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261231
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc48_port_media_mongodb
+    namespace: test-social-network
+    component: &id029
+      namespace: test-social-network
+      kind: Service
+      name: media-mongodb
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查媒体上传、处理与存储的调用链路。
+    reporting_service: nginx-thrift
+    services:
+    - media-frontend
+    - media-memcached
+    - media-mongodb
+    - media-service
+    - nginx-thrift
+  dynamic_design:
+    hypothesis_a: 媒体数据库 Service 的端口映射错误
+    hypothesis_b: 媒体数据库读写异常
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - runtime
+    chain_description: 连接失败 → 后端不可达 → Service 与实际监听端口对照
+    cross_check: 比较 Service.targetPort、Endpoints 端口与业务容器实际监听端口。
+    required_cross_check_roles:
+    - config_expert
+    - runtime_state_expert
+    root_cause_id: rc48_port_media_mongodb
+  ground_truth:
+    component: *id029
+    system_level: Virtualization
+    fault_type: Misconfiguration
+- episode_id: rc49_scale_text--r001
+  root_cause_id: rc49_scale_text
+  category: cross_layer_symptom
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc49_scale_text
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_compose--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261232
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc49_scale_text
+    namespace: test-social-network
+    component: &id030
+      namespace: test-social-network
+      kind: Deployment
+      name: text-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  dynamic_design:
+    hypothesis: 文本服务被控制器缩容到零
+    alternative: 文本服务有副本但未就绪
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - k8s_events
+    chain_description: 服务无后端 → 期望副本为零 → 控制器缩容事件
+    cross_check: 对照 Deployment 期望副本、实际 Pod／Endpoints 和缩放事件。
+    required_cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    root_cause_id: rc49_scale_text
+  ground_truth:
+    component: *id030
+    system_level: Virtualization
+    fault_type: Operation Error
+- episode_id: rc50_scale_post_storage--r001
+  root_cause_id: rc50_scale_post_storage
+  category: cross_layer_symptom
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc50_scale_post_storage
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_compose--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261233
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc50_scale_post_storage
+    namespace: test-social-network
+    component: &id031
+      namespace: test-social-network
+      kind: Deployment
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+  dynamic_design:
+    hypothesis: 帖子存储服务期望副本被调为零
+    alternative: 帖子数据库连接异常
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - k8s_events
+    chain_description: 服务无后端 → 期望副本为零 → 控制器缩容事件
+    cross_check: 对照 Deployment 期望副本、实际 Pod／Endpoints 和缩放事件。
+    required_cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    root_cause_id: rc50_scale_post_storage
+  ground_truth:
+    component: *id031
+    system_level: Virtualization
+    fault_type: Operation Error
+- episode_id: rc51_scale_social_graph--r001
+  root_cause_id: rc51_scale_social_graph
+  category: cross_layer_symptom
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc51_scale_social_graph
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_compose--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261234
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc51_scale_social_graph
+    namespace: test-social-network
+    component: &id032
+      namespace: test-social-network
+      kind: Deployment
+      name: social-graph-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+  dynamic_design:
+    hypothesis: 社交图服务被控制器缩容到零
+    alternative: 社交图数据库查询异常
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - k8s_events
+    chain_description: 服务无后端 → 期望副本为零 → 控制器缩容事件
+    cross_check: 对照 Deployment 期望副本、实际 Pod／Endpoints 和缩放事件。
+    required_cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    root_cause_id: rc51_scale_social_graph
+  ground_truth:
+    component: *id032
+    system_level: Virtualization
+    fault_type: Operation Error
+- episode_id: rc52_scale_user_timeline--r001
+  root_cause_id: rc52_scale_user_timeline
+  category: cross_layer_symptom
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc52_scale_user_timeline
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_compose--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261235
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc52_scale_user_timeline
+    namespace: test-social-network
+    component: &id033
+      namespace: test-social-network
+      kind: Deployment
+      name: user-timeline-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查用户时间线的读取链路及其缓存与存储依赖。
+    reporting_service: nginx-thrift
+    services:
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+    - user-timeline-mongodb
+    - user-timeline-redis
+    - user-timeline-service
+  dynamic_design:
+    hypothesis: 用户时间线服务期望副本被调为零
+    alternative: 用户时间线缓存不可用
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - k8s_events
+    chain_description: 服务无后端 → 期望副本为零 → 控制器缩容事件
+    cross_check: 对照 Deployment 期望副本、实际 Pod／Endpoints 和缩放事件。
+    required_cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    root_cause_id: rc52_scale_user_timeline
+  ground_truth:
+    component: *id033
+    system_level: Virtualization
+    fault_type: Operation Error
+- episode_id: rc53_scale_media_frontend--r001
+  root_cause_id: rc53_scale_media_frontend
+  category: cross_layer_symptom
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc53_scale_media_frontend
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_compose--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261236
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc53_scale_media_frontend
+    namespace: test-social-network
+    component: &id034
+      namespace: test-social-network
+      kind: Deployment
+      name: media-frontend
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查媒体上传、处理与存储的调用链路。
+    reporting_service: nginx-thrift
+    services:
+    - media-frontend
+    - media-memcached
+    - media-mongodb
+    - media-service
+    - nginx-thrift
+  dynamic_design:
+    hypothesis: 媒体入口服务被控制器缩容到零
+    alternative: 媒体后端处理进程异常
+    evidence_chain:
+    - logs
+    - traces
+    - config
+    - k8s_events
+    chain_description: 服务无后端 → 期望副本为零 → 控制器缩容事件
+    cross_check: 对照 Deployment 期望副本、实际 Pod／Endpoints 和缩放事件。
+    required_cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    root_cause_id: rc53_scale_media_frontend
+  ground_truth:
+    component: *id034
+    system_level: Virtualization
+    fault_type: Operation Error
+- episode_id: rc54_node_media--r001
+  root_cause_id: rc54_node_media
+  category: competing_hypothesis
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc54_node_media
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_node_compose--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261237
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc54_node_media
+    namespace: test-social-network
+    component: &id035
+      namespace: test-social-network
+      kind: Deployment
+      name: media-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查媒体上传、处理与存储的调用链路。
+    reporting_service: nginx-thrift
+    services:
+    - media-frontend
+    - media-memcached
+    - media-mongodb
+    - media-service
+    - nginx-thrift
+  dynamic_design:
+    hypothesis_a: 媒体 Pod 的节点约束无法满足
+    hypothesis_b: 媒体 Service 端口映射错误
+    evidence_chain:
+    - logs
+    - traces
+    - k8s_events
+    - config
+    chain_description: 服务不可用 → Pod Pending → FailedScheduling 与节点约束对照
+    cross_check: 用当前 Pod 的 FailedScheduling 原因核对 Deployment 节点约束和副本意图。
+    required_cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    root_cause_id: rc54_node_media
+  ground_truth:
+    component: *id035
+    system_level: Virtualization
+    fault_type: Dependency Problem
+- episode_id: rc55_node_url_shorten--r001
+  root_cause_id: rc55_node_url_shorten
+  category: competing_hypothesis
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc55_node_url_shorten
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_node_compose--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261238
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc55_node_url_shorten
+    namespace: test-social-network
+    component: &id036
+      namespace: test-social-network
+      kind: Deployment
+      name: url-shorten-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  dynamic_design:
+    hypothesis_a: 缩链 Pod 的节点约束无法满足
+    hypothesis_b: 缩链数据库连接异常
+    evidence_chain:
+    - logs
+    - traces
+    - k8s_events
+    - config
+    chain_description: 服务不可用 → Pod Pending → FailedScheduling 与节点约束对照
+    cross_check: 用当前 Pod 的 FailedScheduling 原因核对 Deployment 节点约束和副本意图。
+    required_cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    root_cause_id: rc55_node_url_shorten
+  ground_truth:
+    component: *id036
+    system_level: Virtualization
+    fault_type: Dependency Problem
+- episode_id: rc56_node_post_storage--r001
+  root_cause_id: rc56_node_post_storage
+  category: competing_hypothesis
+  provenance:
+    benchmark_role: selected_test
+    statistics_group: rc56_node_post_storage
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
+    prior_result_usage: provenance_only_rerun_required
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_node_compose--r001
+    old_score_reuse_allowed: false
+    final_holdout: false
+  repeat: 1
+  seed: 20261239
+  application: Social Network
+  namespace: test-social-network
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  faults:
+  - fault_id: rc56_node_post_storage
+    namespace: test-social-network
+    component: &id037
+      namespace: test-social-network
+      kind: Deployment
+      name: post-storage-service
+    system_level: Virtualization
+    fault_type: Dependency Problem
+  incident_ticket:
+    protocol: selected_single_fault_test_v1
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+  dynamic_design:
+    hypothesis_a: 帖子存储 Pod 的节点约束无法满足
+    hypothesis_b: 帖子数据库连接异常
+    evidence_chain:
+    - logs
+    - traces
+    - k8s_events
+    - config
+    chain_description: 服务不可用 → Pod Pending → FailedScheduling 与节点约束对照
+    cross_check: 用当前 Pod 的 FailedScheduling 原因核对 Deployment 节点约束和副本意图。
+    required_cross_check_roles:
+    - config_expert
+    - k8s_events_expert
+    root_cause_id: rc56_node_post_storage
+  ground_truth:
+    component: *id037
     system_level: Virtualization
     fault_type: Dependency Problem

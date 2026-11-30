@@ -1,4 +1,4 @@
-"""Twenty single-version investigations with complementary expert evidence."""
+"""Thirty-seven single-version investigations with complementary expert evidence."""
 
 PROTOCOL = "selected_single_fault_test_v1"
 
@@ -128,6 +128,71 @@ SELECTED_INVESTIGATIONS = {
         "text", "文本 Pod 的节点约束无法满足", "文本 Service 端口映射错误",
     ),
 }
+
+TICKETS.update({
+    "user_timeline": ("调查用户时间线的读取链路及其缓存与存储依赖。", [
+        "nginx-thrift", "user-timeline-service", "user-timeline-redis",
+        "user-timeline-mongodb", "social-graph-service", "post-storage-service",
+    ]),
+    "media": ("调查媒体上传、处理与存储的调用链路。", [
+        "nginx-thrift", "media-frontend", "media-service", "media-mongodb", "media-memcached",
+    ]),
+})
+
+# Seventeen additional component transfers of mechanisms with clear cross-checks.
+SELECTED_INVESTIGATIONS.update({
+    "rc40_port_social_graph_mongodb": _port_case(
+        "timeline", "社交图数据库 Service 的目标端口错误", "社交图数据库认证或查询异常",
+    ),
+    "rc41_port_social_graph_redis": _port_case(
+        "timeline", "社交图缓存 Service 的端口映射错误", "社交图缓存数据不一致",
+    ),
+    "rc42_port_home_timeline_redis": _port_case(
+        "timeline", "首页时间线缓存 Service 的目标端口错误", "时间线缓存数据缺失",
+    ),
+    "rc43_port_post_storage_mongodb": _port_case(
+        "timeline", "帖子数据库 Service 的端口映射错误", "帖子数据库查询或认证异常",
+    ),
+    "rc44_port_user_timeline": _port_case(
+        "user_timeline", "用户时间线 Service 的目标端口错误", "用户时间线进程未监听",
+    ),
+    "rc45_port_user_timeline_redis": _port_case(
+        "user_timeline", "用户时间线缓存 Service 的端口映射错误", "用户时间线缓存数据缺失",
+    ),
+    "rc46_port_user_timeline_mongodb": _port_case(
+        "user_timeline", "用户时间线数据库 Service 的端口错误", "用户时间线数据库查询异常",
+    ),
+    "rc47_port_url_shorten_mongodb": _port_case(
+        "text", "缩链数据库 Service 的目标端口错误", "缩链数据库认证或权限异常",
+    ),
+    "rc48_port_media_mongodb": _port_case(
+        "media", "媒体数据库 Service 的端口映射错误", "媒体数据库读写异常",
+    ),
+    "rc49_scale_text": _scale_case(
+        "text", "文本服务被控制器缩容到零", "文本服务有副本但未就绪",
+    ),
+    "rc50_scale_post_storage": _scale_case(
+        "timeline", "帖子存储服务期望副本被调为零", "帖子数据库连接异常",
+    ),
+    "rc51_scale_social_graph": _scale_case(
+        "timeline", "社交图服务被控制器缩容到零", "社交图数据库查询异常",
+    ),
+    "rc52_scale_user_timeline": _scale_case(
+        "user_timeline", "用户时间线服务期望副本被调为零", "用户时间线缓存不可用",
+    ),
+    "rc53_scale_media_frontend": _scale_case(
+        "media", "媒体入口服务被控制器缩容到零", "媒体后端处理进程异常",
+    ),
+    "rc54_node_media": _node_case(
+        "media", "媒体 Pod 的节点约束无法满足", "媒体 Service 端口映射错误",
+    ),
+    "rc55_node_url_shorten": _node_case(
+        "text", "缩链 Pod 的节点约束无法满足", "缩链数据库连接异常",
+    ),
+    "rc56_node_post_storage": _node_case(
+        "timeline", "帖子存储 Pod 的节点约束无法满足", "帖子数据库连接异常",
+    ),
+})
 
 # This port case explicitly contrasts Service mapping with process listening.
 SELECTED_INVESTIGATIONS["rc09_port_vs_listen"]["category"] = "competing_hypothesis"

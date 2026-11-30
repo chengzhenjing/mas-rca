@@ -7,14 +7,14 @@ from scenario_augmentation.paired_cases.build_case_registry import (
 from scenario_augmentation.paired_cases.case_provenance import NATIVE_SUCCESS_EPISODES
 
 
-def test_selected_plan_has_twenty_single_version_episodes():
+def test_selected_plan_has_thirty_seven_single_version_episodes():
     rows = load_rows(TEST_PLAN)
     by_root = {row["root_cause_id"]: row for row in rows}
-    assert len(rows) == len(by_root) == 20
-    assert len({row["episode_id"] for row in rows}) == 20
-    assert sum(row["category"] == "cross_layer_symptom" for row in rows) == 6
-    assert sum(row["category"] == "competing_hypothesis" for row in rows) == 4
-    assert sum(row["category"] == "evidence_chain" for row in rows) == 10
+    assert len(rows) == len(by_root) == 37
+    assert len({row["episode_id"] for row in rows}) == 37
+    assert sum(row["category"] == "cross_layer_symptom" for row in rows) == 11
+    assert sum(row["category"] == "competing_hypothesis" for row in rows) == 7
+    assert sum(row["category"] == "evidence_chain" for row in rows) == 19
     for root_cause_id, row in by_root.items():
         provenance = row["provenance"]
         assert row["episode_id"] == f"{root_cause_id}--r001"
@@ -36,8 +36,8 @@ def test_registry_separates_development_test_exclusions_and_case_studies():
         assert len(registry[key]["items"]) == 13
 
     selected = registry["selected_test"]
-    assert selected["root_causes"] == selected["episodes"] == 20
-    assert len(selected["items"]) == 20
+    assert selected["root_causes"] == selected["episodes"] == 37
+    assert len(selected["items"]) == 37
     assert selected["episodes_per_root_cause"] == 1
     assert selected["outcome_informed_selection"] is True
     assert selected["old_scores_are_test_results"] is False
@@ -70,6 +70,6 @@ def test_registry_separates_development_test_exclusions_and_case_studies():
     assert len(all_prior_items) == 39
     markdown = build_markdown(registry)
     assert all(item["episode_id"] in markdown for item in all_prior_items)
-    assert "20 根因／20 episodes" in markdown
+    assert "37 根因／37 episodes" in markdown
     assert "Direct" not in markdown
     assert "Indirect" not in markdown
