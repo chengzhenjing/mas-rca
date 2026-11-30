@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Generate one episode for each of 20 selected test root causes."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+if __package__:
+    from .case_provenance import provenance_for
+    from .investigations_selected import SELECTED_INVESTIGATIONS, get_investigation
+else:
+    from case_provenance import provenance_for
+    from investigations_selected import SELECTED_INVESTIGATIONS, get_investigation
+
+
+ROOT = Path(__file__).resolve().parents[2]
+PAIRED_DIR = ROOT / "scenario_augmentation/paired_cases"
+TEST_PLAN = PAIRED_DIR / "selected_test_plan.yaml"
+LEGACY_PLANS = (
+    PAIRED_DIR / "paired_selected_direct_plan.yaml",
+    PAIRED_DIR / "paired_selected_indirect_plan.yaml",
+    PAIRED_DIR / "paired_selected_combined_plan.yaml",
+)
+
+NAMESPACE = "test-social-network"
+SEED_BASE = 20261202
+WORKLOAD = {
+    "name": "baseline",
+    "implementation": "native",
+    "parameters": {
+        "generator": "wrk",
+        "rate": 10,
+        "dist": "exp",
+        "connections": 2,
+        "threads": 2,
+        "duration_s": "native",
+    },
+}
+
+
+def _gt(kind, name, system_level="Virtualization", fault_type="Misconfiguration"):
+    return {
+        "component": {"kind": kind, "name": name},
+        "system_level": system_level,
+        "fault_type": fault_type,
+    }
+
+
+SELECTED_GROUND_TRUTHS = {
+    "rc02_scale_zero": _gt("Deployment", "home-timeline-service", fault_type="Operation Error"),
+    "rc09_port_vs_listen": _gt("Service", "text-service"),
+    "rc17_port_chain": _gt("Service", "url-shorten-service"),
+    "rc23_auth_chain": _gt("Deployment", "user-mongodb", "Application", "Authentication Issue"),
+    "rc24_port_compose": _gt("Service", "compose-post-service"),
+    "rc25_port_media": _gt("Service", "media-service"),
+    "rc26_port_usermention": _gt("Service", "user-mention-service"),
+    "rc27_scale_compose": _gt("Deployment", "compose-post-service", fault_type="Operation Error"),
+    "rc28_scale_uniqueid": _gt("Deployment", "unique-id-service", fault_type="Operation Error"),
+    "rc29_node_compose": _gt("Deployment", "compose-post-service", fault_type="Dependency Problem"),
+    "rc30_port_user": _gt("Service", "user-service"),
+    "rc31_port_post_storage": _gt("Service", "post-storage-service"),
+    "rc32_port_nginx": _gt("Service", "nginx-thrift"),
+    "rc33_port_user_memcached": _gt("Service", "user-memcached"),
+    "rc34_port_user_mongodb": _gt("Service", "user-mongodb"),
+    "rc35_scale_user": _gt("Deployment", "user-service", fault_type="Operation Error"),
+    "rc36_scale_media": _gt("Deployment", "media-service", fault_type="Operation Error"),
+    "rc37_scale_usermention": _gt("Deployment", "user-mention-service", fault_type="Operation Error"),
+    "rc38_node_user": _gt("Deployment", "user-service", fault_type="Dependency Problem"),
+    "rc39_node_text": _gt("Deployment", "text-service", fault_type="Dependency Problem"),
+}
+
+
+def build_episode(root_cause_id: str, index: int) -> dict[str, Any]:
+    public, design = get_investigation(root_cause_id)
+    gt = SELECTED_GROUND_TRUTHS[root_cause_id]
+    component = {"namespace": NAMESPACE, **gt["component"]}
+    return {
+        "episode_id": f"{root_cause_id}--r001",
+        "root_cause_id": root_cause_id,
+        "category": SELECTED_INVESTIGATIONS[root_cause_id]["category"],
+        "provenance": provenance_for(root_cause_id),
+        "repeat": 1,
+        "seed": SEED_BASE + index,
+        "application": "Social Network",
+        "namespace": NAMESPACE,
+        "workload": copy.deepcopy(WORKLOAD),
+        "faults": [{
+            "fault_id": root_cause_id,
+            "namespace": NAMESPACE,
+            "component": component,
+            "system_level": gt["system_level"],
+            "fault_type": gt["fault_type"],
+        }],
+        "incident_ticket": public,
+        "dynamic_design": design,
+        "ground_truth": {
+            "component": component,
+            "system_level": gt["system_level"],
+            "fault_type": gt["fault_type"],
+        },
+    }
+
+
+def generate_plan() -> None:
+    PAIRED_DIR.mkdir(parents=True, exist_ok=True)
+    root_cause_ids = sorted(SELECTED_INVESTIGATIONS)
+    assert len(root_cause_ids) == 20
+    assert set(root_cause_ids) == set(SELECTED_GROUND_TRUTHS)
+    episodes = [build_episode(rc_id, index) for index, rc_id in enumerate(root_cause_ids, 1)]
+    plan = {
+        "schema_version": "2.0.0",
+        "mode": "selected_single_fault_test",
+        "experiment": {
+            "name": "selected_test_20_root_causes",
+            "seed": SEED_BASE,
+            "description": "20个根因各1个episode；原始13例为开发集，Chaos案例已排除",
+        },
+        "execution": {
+            "command_template": (
+                "venv/bin/python -m paper_experiments.run --method {method} "
+                "--plan scenario_augmentation/paired_cases/selected_test_plan.yaml "
+                "--episode-id {episode_id} --ablation no_memory --classification observability "
+                "--max-team-size 3 --max-rounds 4"
+            ),
+            "auto_execute": False,
+        },
+        "episodes": episodes,
+    }
+    TEST_PLAN.write_text(yaml.safe_dump(plan, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    for legacy in LEGACY_PLANS:
+        legacy.unlink(missing_ok=True)
+    print(f"Generated {TEST_PLAN}: {len(episodes)} root causes, {len(episodes)} episodes")
+    for category in ("cross_layer_symptom", "competing_hypothesis", "evidence_chain"):
+        count = sum(row["category"] == category for row in episodes)
+        print(f"{category}: {count}")
+    print("Original development cases: 13; excluded Chaos cases: 13")
+    print("All 7 specified native-transfer successes remain represented")
+
+
+def main() -> int:
+    generate_plan()
+    print("Rerun every method under the new protocol; old scores are provenance only")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,1116 @@
+schema_version: 3.0.0
+purpose: Twenty single-version test cases with disclosed outcome-informed selection.
+policies:
+  original_cohort: Development only.
+  native_transfer_cohort: All seven prior ours joint-success mechanisms remain represented.
+  chaos_cohort: Excluded; retained only for historical audit.
+  selected_test: One episode per root cause; rerun every method and disclose outcome-informed
+    selection.
+  case_studies: Illustrative trajectories only; never a stand-alone accuracy cohort.
+  final_holdout: A separate generalization set with no outcome-based inclusion.
+development_original:
+  result_root: aiopslab/data/results/paper_experiments/dynamic_single/20261128_2246_scoped39_observability_paired
+  cases: 13
+  runs: 26
+  items:
+  - suite: original
+    episode_id: assign_nonexistent_node_user--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: auth_miss_url_shorten_mongodb--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: target_port_user--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: target_port_text--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: target_port_post_storage--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: misconfig_app_geo--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: redeploy_without_pv--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: null
+      component_accuracy: null
+      run_error: null
+    vanilla_mas:
+      status: failed
+      diagnosis_correct: null
+      joint_correct: null
+      component_accuracy: null
+      run_error: 'ValueError: All vanilla experts failed to propose roots in round
+        1: {''diagnosis:k8s_events_expert'': ''ValueError: k8s_events_expert exhausted
+        its 6-step budget: ValueError: Expert output must contain only root_causes'',
+        ''diagnosis:config_expert'': ''ValueError: config_expert exhausted its 6-step
+        budget: ValueError: Unknown AIOpsLab diagnosis label'', ''diagnosis:logs_expert'':
+        ''ValueError: logs_expert exhausted its 6-step budget: ValueError: Expert
+        output must contain only root_causes'', ''diagnosis:metrics_resource_expert'':
+        ''ValueError: metrics_resource_expert exhausted its 6-step budget: ValueError:
+        Expected a JSON object''}'
+  - suite: original
+    episode_id: revoke_auth_mongodb_geo--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+  - suite: original
+    episode_id: revoke_auth_mongodb_rate--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: scale_pod_zero_user--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: user_unregistered_mongodb_geo--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: user_unregistered_mongodb_rate--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: original
+    episode_id: wrong_bin_usage_profile--baseline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+native_transfer_source:
+  result_root: aiopslab/data/results/paper_experiments/dynamic_single/20261128_2246_scoped39_observability_paired
+  cases: 13
+  runs: 26
+  prior_ours_joint_successes: 7
+  included_prior_ours_joint_successes: 7
+  items:
+  - suite: native
+    episode_id: native_port_compose--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_port_hometimeline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_port_uniqueid--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_port_urlshorten--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_port_media--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+  - suite: native
+    episode_id: native_port_socialgraph--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_port_usermention--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+  - suite: native
+    episode_id: native_scale_compose--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_scale_hometimeline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_scale_uniqueid--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_node_compose--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_node_hometimeline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: native
+    episode_id: native_node_uniqueid--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+excluded_chaos_cohort:
+  result_root: aiopslab/data/results/paper_experiments/dynamic_single/20261128_2246_scoped39_observability_paired
+  cases: 13
+  runs: 26
+  usage: historical_audit_only
+  items:
+  - suite: chaos
+    episode_id: chaos_single_netdelay_user--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_netloss_hometimeline--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_partition_compose_text--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_corrupt_text--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_duplicate_redis--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_cpustress_user--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 1.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_memstress_poststorage--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_cpustress_compose--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_timeskew_user_plus--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_timeskew_uniqueid_minus--r001
+    ours:
+      status: failed
+      diagnosis_correct: null
+      joint_correct: null
+      component_accuracy: null
+      run_error: 'APITimeoutError: Request timed out.'
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 1.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_dns_compose_text--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_dns_user_mongo--r001
+    ours:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 0.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+  - suite: chaos
+    episode_id: chaos_single_dns_hometimeline_redis--r001
+    ours:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+    vanilla_mas:
+      status: passed
+      diagnosis_correct: 1.0
+      joint_correct: 0.0
+      component_accuracy: 0.0
+      run_error: null
+selected_test:
+  root_causes: 20
+  episodes: 20
+  episodes_per_root_cause: 1
+  statistics_unit: root_cause_id
+  outcome_informed_selection: true
+  old_scores_are_test_results: false
+  items:
+  - root_cause_id: rc02_scale_zero
+    category: cross_layer_symptom
+    episode_id: rc02_scale_zero--r001
+    statistics_group: rc02_scale_zero
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_hometimeline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc09_port_vs_listen
+    category: competing_hypothesis
+    episode_id: rc09_port_vs_listen--r001
+    statistics_group: rc09_port_vs_listen
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: original
+      episode_id: target_port_text--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc17_port_chain
+    category: evidence_chain
+    episode_id: rc17_port_chain--r001
+    statistics_group: rc17_port_chain
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc23_auth_chain
+    category: evidence_chain
+    episode_id: rc23_auth_chain--r001
+    statistics_group: rc23_auth_chain
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: original
+      episode_id: revoke_auth_mongodb_geo--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 0.0
+        component_accuracy: 0.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 0.0
+        component_accuracy: 0.0
+        run_error: null
+    - suite: original
+      episode_id: revoke_auth_mongodb_rate--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 0.0
+        component_accuracy: 0.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc24_port_compose
+    category: evidence_chain
+    episode_id: rc24_port_compose--r001
+    statistics_group: rc24_port_compose
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_compose--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc25_port_media
+    category: evidence_chain
+    episode_id: rc25_port_media--r001
+    statistics_group: rc25_port_media
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_media--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 0.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc26_port_usermention
+    category: evidence_chain
+    episode_id: rc26_port_usermention--r001
+    statistics_group: rc26_port_usermention
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_usermention--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 0.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc27_scale_compose
+    category: cross_layer_symptom
+    episode_id: rc27_scale_compose--r001
+    statistics_group: rc27_scale_compose
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_compose--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc28_scale_uniqueid
+    category: cross_layer_symptom
+    episode_id: rc28_scale_uniqueid--r001
+    statistics_group: rc28_scale_uniqueid
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_uniqueid--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc29_node_compose
+    category: competing_hypothesis
+    episode_id: rc29_node_compose--r001
+    statistics_group: rc29_node_compose
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: native
+      episode_id: native_node_compose--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc30_port_user
+    category: evidence_chain
+    episode_id: rc30_port_user--r001
+    statistics_group: rc30_port_user
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: original
+      episode_id: target_port_user--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc31_port_post_storage
+    category: evidence_chain
+    episode_id: rc31_port_post_storage--r001
+    statistics_group: rc31_port_post_storage
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: original
+      episode_id: target_port_post_storage--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc32_port_nginx
+    category: evidence_chain
+    episode_id: rc32_port_nginx--r001
+    statistics_group: rc32_port_nginx
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: original
+      episode_id: target_port_text--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc33_port_user_memcached
+    category: evidence_chain
+    episode_id: rc33_port_user_memcached--r001
+    statistics_group: rc33_port_user_memcached
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: original
+      episode_id: target_port_user--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc34_port_user_mongodb
+    category: evidence_chain
+    episode_id: rc34_port_user_mongodb--r001
+    statistics_group: rc34_port_user_mongodb
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: original
+      episode_id: target_port_post_storage--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc35_scale_user
+    category: cross_layer_symptom
+    episode_id: rc35_scale_user--r001
+    statistics_group: rc35_scale_user
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: original
+      episode_id: scale_pod_zero_user--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc36_scale_media
+    category: cross_layer_symptom
+    episode_id: rc36_scale_media--r001
+    statistics_group: rc36_scale_media
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_compose--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc37_scale_usermention
+    category: cross_layer_symptom
+    episode_id: rc37_scale_usermention--r001
+    statistics_group: rc37_scale_usermention
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_uniqueid--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc38_node_user
+    category: competing_hypothesis
+    episode_id: rc38_node_user--r001
+    statistics_group: rc38_node_user
+    relation_to_prior_cohort: same_component_and_mechanism
+    prior_episodes:
+    - suite: original
+      episode_id: assign_nonexistent_node_user--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+  - root_cause_id: rc39_node_text
+    category: competing_hypothesis
+    episode_id: rc39_node_text--r001
+    statistics_group: rc39_node_text
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_node_compose--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+mechanism_case_studies:
+  count: 5
+  include_in_aggregate_accuracy: false
+  items:
+  - suite: original
+    episode_id: target_port_user--baseline--r001
+    first_joint_correct_round: 2
+    contributing_added_roles:
+    - config_expert
+    selection: post_hoc_illustrative_success
+    usage: qualitative_trajectory_analysis_only
+    include_in_aggregate_accuracy: false
+  - suite: native
+    episode_id: native_node_compose--r001
+    first_joint_correct_round: 3
+    contributing_added_roles:
+    - config_expert
+    selection: post_hoc_illustrative_success
+    usage: qualitative_trajectory_analysis_only
+    include_in_aggregate_accuracy: false
+  - suite: native
+    episode_id: native_port_compose--r001
+    first_joint_correct_round: 2
+    contributing_added_roles:
+    - k8s_events_expert
+    selection: post_hoc_illustrative_success
+    usage: qualitative_trajectory_analysis_only
+    include_in_aggregate_accuracy: false
+  - suite: native
+    episode_id: native_port_urlshorten--r001
+    first_joint_correct_round: 4
+    contributing_added_roles:
+    - runtime_state_expert
+    selection: post_hoc_illustrative_success
+    usage: qualitative_trajectory_analysis_only
+    include_in_aggregate_accuracy: false
+  - suite: native
+    episode_id: native_scale_uniqueid--r001
+    first_joint_correct_round: 2
+    contributing_added_roles:
+    - k8s_events_expert
+    selection: post_hoc_illustrative_success
+    usage: qualitative_trajectory_analysis_only
+    include_in_aggregate_accuracy: false
+final_holdout:
+  status: pending_freeze
+  planned_applications:
+  - TrainTicket
+  - AstronomyShop
+  planned_cases: 6-8
+  outcome_based_case_inclusion: false
+  results_available: false
