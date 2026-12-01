@@ -1,0 +1,38 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-04
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - netloss-user
+    - podfailure-socialgraph
+  - name: netloss-user
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: loss
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-service
+      loss:
+        loss: '40'
+  - name: podfailure-socialgraph
+    templateType: PodChaos
+    deadline: 900s
+    podChaos:
+      action: pod-failure
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: social-graph-service

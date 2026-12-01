@@ -1,0 +1,21 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-containerkill-usermention
+  namespace: test-social-network
+spec:
+  entry: containerkill-usermention
+  templates:
+  - name: containerkill-usermention
+    templateType: PodChaos
+    deadline: 900s
+    podChaos:
+      action: container-kill
+      mode: all
+      containerNames:
+      - user-mention-service
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-mention-service

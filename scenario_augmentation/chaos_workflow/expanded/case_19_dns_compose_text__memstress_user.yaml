@@ -1,0 +1,41 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-19
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - dns-compose
+    - memstress-user
+  - name: dns-compose
+    templateType: DNSChaos
+    deadline: 900s
+    dnsChaos:
+      action: error
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: compose-post-service
+      patterns:
+      - text-service*
+  - name: memstress-user
+    templateType: StressChaos
+    deadline: 900s
+    stressChaos:
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-service
+      stressors:
+        memory:
+          workers: 1
+          size: 128MB

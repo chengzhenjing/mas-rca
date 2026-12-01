@@ -1,0 +1,22 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-cpustress-hometimeline
+  namespace: test-social-network
+spec:
+  entry: cpustress-hometimeline
+  templates:
+  - name: cpustress-hometimeline
+    templateType: StressChaos
+    deadline: 900s
+    stressChaos:
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: home-timeline-service
+      stressors:
+        cpu:
+          workers: 2
+          load: 90

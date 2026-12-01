@@ -1,0 +1,21 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-netloss-user
+  namespace: test-social-network
+spec:
+  entry: netloss-user
+  templates:
+  - name: netloss-user
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: loss
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-service
+      loss:
+        loss: '40'

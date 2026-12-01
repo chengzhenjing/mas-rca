@@ -1,0 +1,22 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-netdelay-compose
+  namespace: test-social-network
+spec:
+  entry: netdelay-compose
+  templates:
+  - name: netdelay-compose
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: delay
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: compose-post-service
+      delay:
+        latency: 100ms
+        jitter: 10ms

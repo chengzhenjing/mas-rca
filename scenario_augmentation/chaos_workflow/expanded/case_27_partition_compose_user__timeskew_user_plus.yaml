@@ -1,0 +1,44 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-27
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - partition-compose-user
+    - timeskew-user
+  - name: partition-compose-user
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: partition
+      mode: all
+      direction: to
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: compose-post-service
+      target:
+        mode: all
+        selector:
+          namespaces:
+          - test-social-network
+          labelSelectors:
+            app: user-service
+  - name: timeskew-user
+    templateType: TimeChaos
+    deadline: 900s
+    timeChaos:
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-service
+      timeOffset: 1h

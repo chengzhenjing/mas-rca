@@ -3,211 +3,2583 @@ mode: chaos_workflow_parallel
 experiment:
   name: chaos_workflow_parallel_faults
   seed: 20261125
-  description: >-
-    Chaos Mesh Workflow 并行双故障场景：网络延迟+Pod失效、CPU压力+网络丢包。
-    故障族超出原生 13 例（网络 tc/netem、资源耗尽），用于测试动态取证能力。
+  description: 36个Chaos Mesh Workflow并行双故障：跨层症状、竞争假设、证据链各12例；涉及36个根因并附去重单故障对照。
 execution:
-  command_template: >-
-    venv/bin/python -m paper_experiments.run --method ours
-    --plan scenario_augmentation/chaos_workflow/chaos_workflow_plan.yaml
-    --episode-id {episode_id} --ablation full --v2 --max-rounds 4
-    --output-root aiopslab/data/results/paper_experiments/chaos_wf
-  notes: >-
-    标签映射说明：NetworkChaos 的 tc/netem 作用于 pod 网络命名空间（OS 级网络机制），
-    归 Operating System / Network/Storage Issue；StressChaos 的 CPU 耗尽归
-    Operating System / Operation Error（注入的施压操作）；PodChaos pod-failure
-    直接操纵编排对象，归 Virtualization / Operation Error。
-
+  command_template: venv/bin/python -m paper_experiments.run --method ours --plan
+    scenario_augmentation/chaos_workflow/chaos_workflow_plan.yaml --episode-id {episode_id}
+    --ablation full --v2 --max-rounds 4 --output-root aiopslab/data/results/paper_experiments/chaos_wf
+  notes: 标签映射说明：NetworkChaos 的 tc/netem 作用于 pod 网络命名空间（OS 级网络机制）， 归 Operating System
+    / Network/Storage Issue；StressChaos 的 CPU 耗尽归 Operating System / Operation Error（注入的施压操作）；PodChaos
+    pod-failure 直接操纵编排对象，归 Virtualization / Operation Error。
 episodes:
-  - episode_id: chaos_wf_netdelay_user__podfailure_text--r001
-    repeat: 1
-    seed: 20261125
-    primary_problem_id: k8s_target_port-misconfig-analysis-2
-    workflow_yaml: scenario_augmentation/chaos_workflow/case_a_netdelay_user__podfailure_text.yaml
-    workflow_name: parallel-case-a
-    templates:
-      - {name: netdelay-user, kind: networkchaos}
-      - {name: podfailure-text, kind: podchaos}
-    workload:
-      name: baseline
-      implementation: native
-      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
-    single_fault_controls: []
-    faults:
-      - fault_id: netdelay_user
-        namespace: test-social-network
-        component: {kind: Deployment, name: user-service}
-        system_level: Operating System
-        fault_type: Network/Storage Issue
-      - fault_id: podfailure_text
-        namespace: test-social-network
-        component: {kind: Deployment, name: text-service}
-        system_level: Virtualization
-        fault_type: Operation Error
-
-  - episode_id: chaos_wf_stress_compose__netloss_hometimeline--r001
-    repeat: 1
-    seed: 20261125
-    primary_problem_id: k8s_target_port-misconfig-analysis-2
-    workflow_yaml: scenario_augmentation/chaos_workflow/case_b_stress_compose__netloss_hometimeline.yaml
-    workflow_name: parallel-case-b
-    templates:
-      - {name: stress-compose, kind: stresschaos}
-      - {name: netloss-hometimeline, kind: networkchaos}
-    workload:
-      name: baseline
-      implementation: native
-      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
-    single_fault_controls: []
-    faults:
-      - fault_id: stress_compose
-        namespace: test-social-network
-        component: {kind: Deployment, name: compose-post-service}
-        system_level: Operating System
-        fault_type: Operation Error
-      - fault_id: netloss_hometimeline
-        namespace: test-social-network
-        component: {kind: Deployment, name: home-timeline-service}
-        system_level: Operating System
-        fault_type: Network/Storage Issue
-
-  - episode_id: chaos_wf_partition_user__podkill_media--r001
-    repeat: 1
-    seed: 20261125
-    primary_problem_id: k8s_target_port-misconfig-analysis-2
-    workflow_yaml: scenario_augmentation/chaos_workflow/case_c_partition_user__podkill_media.yaml
-    workflow_name: parallel-case-c
-    templates:
-      - {name: partition-user-compose, kind: networkchaos}
-      - {name: podkill-media, kind: podchaos}
-    workload: &baseline_workload
-      name: baseline
-      implementation: native
-      parameters: {generator: wrk, rate: 10, dist: exp, connections: 2, threads: 2, duration_s: native}
-    single_fault_controls: []
-    faults:
-      - fault_id: partition_user
-        namespace: test-social-network
-        component: {kind: Deployment, name: user-service}
-        system_level: Operating System
-        fault_type: Network/Storage Issue
-      - fault_id: podkill_media
-        namespace: test-social-network
-        component: {kind: Deployment, name: media-frontend}
-        system_level: Virtualization
-        fault_type: Operation Error
-
-  - episode_id: chaos_wf_dns_compose__memstress_poststorage--r001
-    repeat: 1
-    seed: 20261125
-    primary_problem_id: k8s_target_port-misconfig-analysis-2
-    workflow_yaml: scenario_augmentation/chaos_workflow/case_d_dns_compose__memstress_poststorage.yaml
-    workflow_name: parallel-case-d
-    templates:
-      - {name: dns-compose, kind: dnschaos}
-      - {name: memstress-poststorage, kind: stresschaos}
-    workload: *baseline_workload
-    single_fault_controls: []
-    faults:
-      - fault_id: dns_compose
-        namespace: test-social-network
-        component: {kind: Deployment, name: compose-post-service}
-        system_level: Operating System
-        fault_type: Network/Storage Issue
-      - fault_id: memstress_poststorage
-        namespace: test-social-network
-        component: {kind: Deployment, name: post-storage-service}
-        system_level: Operating System
-        fault_type: Operation Error
-
-  - episode_id: chaos_wf_corrupt_text__containerkill_urlshorten--r001
-    repeat: 1
-    seed: 20261125
-    primary_problem_id: k8s_target_port-misconfig-analysis-2
-    workflow_yaml: scenario_augmentation/chaos_workflow/case_e_corrupt_text__containerkill_urlshorten.yaml
-    workflow_name: parallel-case-e
-    templates:
-      - {name: corrupt-text, kind: networkchaos}
-      - {name: containerkill-urlshorten, kind: podchaos}
-    workload: *baseline_workload
-    single_fault_controls: []
-    faults:
-      - fault_id: corrupt_text
-        namespace: test-social-network
-        component: {kind: Deployment, name: text-service}
-        system_level: Operating System
-        fault_type: Network/Storage Issue
-      - fault_id: containerkill_urlshorten
-        namespace: test-social-network
-        component: {kind: Deployment, name: url-shorten-service}
-        system_level: Virtualization
-        fault_type: Operation Error
-
-  - episode_id: chaos_wf_duplicate_redis__timeskew_user--r001
-    repeat: 1
-    seed: 20261125
-    primary_problem_id: k8s_target_port-misconfig-analysis-2
-    workflow_yaml: scenario_augmentation/chaos_workflow/case_f_duplicate_redis__timeskew_user.yaml
-    workflow_name: parallel-case-f
-    templates:
-      - {name: dup-redis, kind: networkchaos}
-      - {name: timeskew-user, kind: timechaos}
-    workload: *baseline_workload
-    single_fault_controls: []
-    faults:
-      - fault_id: duplicate_redis
-        namespace: test-social-network
-        component: {kind: Deployment, name: home-timeline-redis}
-        system_level: Operating System
-        fault_type: Network/Storage Issue
-      - fault_id: timeskew_user
-        namespace: test-social-network
-        component: {kind: Deployment, name: user-service}
-        system_level: Operating System
-        fault_type: Operation Error
-
-  - episode_id: chaos_wf_delay_nginx__cpustress_user--r001
-    repeat: 1
-    seed: 20261125
-    primary_problem_id: k8s_target_port-misconfig-analysis-2
-    workflow_yaml: scenario_augmentation/chaos_workflow/case_g_delay_nginx__cpustress_user.yaml
-    workflow_name: parallel-case-g
-    templates:
-      - {name: delay-nginx, kind: networkchaos}
-      - {name: cpustress-user, kind: stresschaos}
-    workload: *baseline_workload
-    single_fault_controls: []
-    faults:
-      - fault_id: delay_nginx
-        namespace: test-social-network
-        component: {kind: Deployment, name: nginx-thrift}
-        system_level: Operating System
-        fault_type: Network/Storage Issue
-      - fault_id: cpustress_user
-        namespace: test-social-network
-        component: {kind: Deployment, name: user-service}
-        system_level: Operating System
-        fault_type: Operation Error
-
-  - episode_id: chaos_wf_partition_hometimeline__podfailure_uniqueid--r001
-    repeat: 1
-    seed: 20261125
-    primary_problem_id: k8s_target_port-misconfig-analysis-2
-    workflow_yaml: scenario_augmentation/chaos_workflow/case_h_partition_hometimeline__podfailure_uniqueid.yaml
-    workflow_name: parallel-case-h
-    templates:
-      - {name: partition-hometimeline-redis, kind: networkchaos}
-      - {name: podfailure-uniqueid, kind: podchaos}
-    workload: *baseline_workload
-    single_fault_controls: []
-    faults:
-      - fault_id: partition_hometimeline
-        namespace: test-social-network
-        component: {kind: Deployment, name: home-timeline-service}
-        system_level: Operating System
-        fault_type: Network/Storage Issue
-      - fault_id: podfailure_uniqueid
-        namespace: test-social-network
-        component: {kind: Deployment, name: unique-id-service}
-        system_level: Virtualization
-        fault_type: Operation Error
+- episode_id: chaos_wf_netdelay_user__podfailure_text--r001
+  repeat: 1
+  seed: 20261125
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  workflow_yaml: scenario_augmentation/chaos_workflow/case_a_netdelay_user__podfailure_text.yaml
+  workflow_name: parallel-case-a
+  templates:
+  - name: netdelay-user
+    kind: networkchaos
+  - name: podfailure-text
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_single_netdelay_user--r001
+  - chaos_control_podfailure_text--r001
+  faults:
+  - fault_id: netdelay_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  category: cross_layer_symptom
+  category_rationale: 应用延迟与文本服务不可用分别指向 Pod 网络命名空间和编排层 Pod 失效。
+  interaction_relation: independent_cross_path
+  observability_checks:
+  - fault_id: netdelay_user
+    control_episode_id: chaos_single_netdelay_user--r001
+    observable_signature: 用户服务调用延迟上升，目标 Pod 仍为 Running。
+    decisive_evidence: user-service Pod 的 tc/netem 延迟规则生效，且 Deployment 配置无异常。
+    required_roles: &id002
+    - traces_topology_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  - fault_id: podfailure_text
+    control_episode_id: chaos_control_podfailure_text--r001
+    observable_signature: text-service 后端不可用，Pod 进入 Failed／Unavailable。
+    decisive_evidence: text-service 的 PodChaos pod-failure 已生效，并有对应 Pod 状态或事件。
+    required_roles: &id003
+    - k8s_events_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_stress_compose__netloss_hometimeline--r001
+  repeat: 1
+  seed: 20261125
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  workflow_yaml: scenario_augmentation/chaos_workflow/case_b_stress_compose__netloss_hometimeline.yaml
+  workflow_name: parallel-case-b
+  templates:
+  - name: stress-compose
+    kind: stresschaos
+  - name: netloss-hometimeline
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_single_cpustress_compose--r001
+  - chaos_single_netloss_hometimeline--r001
+  faults:
+  - fault_id: cpustress_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: netloss_hometimeline
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  category: competing_hypothesis
+  category_rationale: 延迟、超时和重试同时支持 CPU 饱和与网络丢包，需要分别取得进程和网络规则证据。
+  interaction_relation: independent_cross_path
+  observability_checks:
+  - fault_id: cpustress_compose
+    control_episode_id: chaos_single_cpustress_compose--r001
+    observable_signature: compose-post-service 延迟升高且 CPU 采样显著上升。
+    decisive_evidence: compose-post-service 容器存在额外 stress-ng 负载，区别于下游网络故障。
+    required_roles: &id010
+    - metrics_resource_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  - fault_id: netloss_hometimeline
+    control_episode_id: chaos_single_netloss_hometimeline--r001
+    observable_signature: home-timeline-service 调用出现超时或重试。
+    decisive_evidence: 目标 Pod 的 netem 丢包规则生效，并与相邻健康服务形成对照。
+    required_roles: &id004
+    - logs_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_dns_compose__memstress_poststorage--r001
+  repeat: 1
+  seed: 20261125
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  workflow_yaml: scenario_augmentation/chaos_workflow/case_d_dns_compose__memstress_poststorage.yaml
+  workflow_name: parallel-case-d
+  templates:
+  - name: dns-compose
+    kind: dnschaos
+  - name: memstress-poststorage
+    kind: stresschaos
+  workload: &id001
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_single_dns_compose_text--r001
+  - chaos_single_memstress_poststorage--r001
+  faults:
+  - fault_id: dns_compose_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: memstress_poststorage
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: post-storage-service
+    system_level: Operating System
+    fault_type: Operation Error
+  category: competing_hypothesis
+  category_rationale: 发帖失败可能来自名称解析或存储内存压力，必须区分错误签名与资源证据。
+  interaction_relation: shared_publish_path
+  observability_checks:
+  - fault_id: dns_compose_text
+    control_episode_id: chaos_single_dns_compose_text--r001
+    observable_signature: compose-post-service 日志出现 text-service 名称解析失败。
+    decisive_evidence: 调用方 Pod 内解析失败且 DNSChaos 规则生效，目标 Endpoints 可作正常性对照。
+    required_roles: &id011
+    - logs_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  - fault_id: memstress_poststorage
+    control_episode_id: chaos_single_memstress_poststorage--r001
+    observable_signature: post-storage-service 内存占用升高并伴随处理异常。
+    decisive_evidence: 目标容器存在额外内存施压进程及 RSS 增长，区别于数据库连接错误。
+    required_roles: &id012
+    - metrics_resource_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_corrupt_text__containerkill_urlshorten--r001
+  repeat: 1
+  seed: 20261125
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  workflow_yaml: scenario_augmentation/chaos_workflow/case_e_corrupt_text__containerkill_urlshorten.yaml
+  workflow_name: parallel-case-e
+  templates:
+  - name: corrupt-text
+    kind: networkchaos
+  - name: containerkill-urlshorten
+    kind: podchaos
+  workload: *id001
+  single_fault_controls:
+  - chaos_single_corrupt_text--r001
+  - chaos_control_containerkill_urlshorten--r001
+  faults:
+  - fault_id: corrupt_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: containerkill_urlshorten
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: url-shorten-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  category: evidence_chain
+  category_rationale: 同一文本处理链上需要分别核对报文损坏规则和缩链容器终止事件。
+  interaction_relation: shared_text_path
+  observability_checks:
+  - fault_id: corrupt_text
+    control_episode_id: chaos_single_corrupt_text--r001
+    observable_signature: 文本处理出现错误响应或传输异常。
+    decisive_evidence: text-service Pod 的 netem 报文损坏规则生效，业务进程仍存活。
+    required_roles: &id007
+    - logs_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  - fault_id: containerkill_urlshorten
+    control_episode_id: chaos_control_containerkill_urlshorten--r001
+    observable_signature: url-shorten-service 请求失败并伴随容器终止或重启。
+    decisive_evidence: 缩链容器终止事件与 PodChaos container-kill 对应，区别于文本报文损坏。
+    required_roles: &id008
+    - k8s_events_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_duplicate_redis__timeskew_user--r001
+  repeat: 1
+  seed: 20261125
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  workflow_yaml: scenario_augmentation/chaos_workflow/case_f_duplicate_redis__timeskew_user.yaml
+  workflow_name: parallel-case-f
+  templates:
+  - name: dup-redis
+    kind: networkchaos
+  - name: timeskew-user
+    kind: timechaos
+  workload: *id001
+  single_fault_controls:
+  - chaos_single_duplicate_redis--r001
+  - chaos_single_timeskew_user_plus--r001
+  faults:
+  - fault_id: duplicate_redis
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-redis
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: timeskew_user_plus
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Operation Error
+  category: evidence_chain
+  category_rationale: 需要分别沿 Redis 报文路径和用户进程时钟来源闭合两条独立证据链。
+  interaction_relation: independent_cross_path
+  observability_checks:
+  - fault_id: duplicate_redis
+    control_episode_id: chaos_single_duplicate_redis--r001
+    observable_signature: home-timeline-redis 路径出现重复响应、重试或重复报文。
+    decisive_evidence: Redis 目标 Pod 的报文重复规则生效，并排除应用层单纯重试。
+    required_roles: &id009
+    - traces_topology_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  - fault_id: timeskew_user_plus
+    control_episode_id: chaos_single_timeskew_user_plus--r001
+    observable_signature: 用户服务日志内嵌时间与采集时间或参考容器墙钟不一致。
+    decisive_evidence: user-service 应用进程时钟相对参考时钟偏移；新 exec 的时钟不能单独作为证据。
+    required_roles: &id013
+    - logs_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_partition_hometimeline__podfailure_uniqueid--r001
+  repeat: 1
+  seed: 20261125
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  workflow_yaml: scenario_augmentation/chaos_workflow/case_h_partition_hometimeline__podfailure_uniqueid.yaml
+  workflow_name: parallel-case-h
+  templates:
+  - name: partition-hometimeline-redis
+    kind: networkchaos
+  - name: podfailure-uniqueid
+    kind: podchaos
+  workload: *id001
+  single_fault_controls:
+  - chaos_control_partition_hometimeline--r001
+  - chaos_control_podfailure_uniqueid--r001
+  faults:
+  - fault_id: partition_hometimeline
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_uniqueid
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: unique-id-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  category: cross_layer_symptom
+  category_rationale: 时间线网络分区与 ID 服务 Pod 失效分别需要网络运行时和编排事件证据。
+  interaction_relation: independent_cross_path
+  observability_checks:
+  - fault_id: partition_hometimeline
+    control_episode_id: chaos_control_partition_hometimeline--r001
+    observable_signature: home-timeline-service 到 Redis 的有向路径不可达。
+    decisive_evidence: 调用方与对照方探测及两端过滤规则一致，排除 Redis 全局失效。
+    required_roles: &id006
+    - traces_topology_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  - fault_id: podfailure_uniqueid
+    control_episode_id: chaos_control_podfailure_uniqueid--r001
+    observable_signature: unique-id-service 无可用后端，Pod 进入 Failed／Unavailable。
+    decisive_evidence: unique-id-service 的 PodChaos pod-failure 已生效，并有对应状态或事件。
+    required_roles: &id005
+    - k8s_events_expert
+    - runtime_state_expert
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp01_netdelay_text__podfailure_media--r001
+  case_id: expanded_01
+  repeat: 1
+  seed: 20261401
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_01_netdelay_text__podfailure_media.yaml
+  workflow_name: expanded-case-01
+  templates:
+  - name: netdelay-text
+    kind: networkchaos
+  - name: podfailure-media
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_netdelay_text--r001
+  - chaos_control_podfailure_media--r001
+  faults:
+  - fault_id: netdelay_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_media
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: media-frontend
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - media-frontend
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: cross_layer_symptom
+  category_rationale: text-service 与 media-frontend 分别落在 Operating System 与 Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: netdelay_text
+    control_episode_id: chaos_control_netdelay_text--r001
+    observable_signature: text-service 调用延迟上升且 Pod 仍为 Running。
+    decisive_evidence: text-service 目标 Pod 的 NetworkChaos delay 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id002
+    verification_status: pending_live_validation
+  - fault_id: podfailure_media
+    control_episode_id: chaos_control_podfailure_media--r001
+    observable_signature: media-frontend 请求失败并伴随Pod 进入 Failed／Unavailable。
+    decisive_evidence: media-frontend 的 PodChaos pod-failure 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id003
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp02_netdelay_compose__podfailure_user--r001
+  case_id: expanded_02
+  repeat: 1
+  seed: 20261402
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_02_netdelay_compose__podfailure_user.yaml
+  workflow_name: expanded-case-02
+  templates:
+  - name: netdelay-compose
+    kind: networkchaos
+  - name: podfailure-user
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_netdelay_compose--r001
+  - chaos_control_podfailure_user--r001
+  faults:
+  - fault_id: netdelay_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
+  category: cross_layer_symptom
+  category_rationale: compose-post-service 与 user-service 分别落在 Operating System 与
+    Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: netdelay_compose
+    control_episode_id: chaos_control_netdelay_compose--r001
+    observable_signature: compose-post-service 调用延迟上升且 Pod 仍为 Running。
+    decisive_evidence: compose-post-service 目标 Pod 的 NetworkChaos delay 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id002
+    verification_status: pending_live_validation
+  - fault_id: podfailure_user
+    control_episode_id: chaos_control_podfailure_user--r001
+    observable_signature: user-service 请求失败并伴随Pod 进入 Failed／Unavailable。
+    decisive_evidence: user-service 的 PodChaos pod-failure 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id003
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp03_netloss_text__podfailure_urlshorten--r001
+  case_id: expanded_03
+  repeat: 1
+  seed: 20261403
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_03_netloss_text__podfailure_urlshorten.yaml
+  workflow_name: expanded-case-03
+  templates:
+  - name: netloss-text
+    kind: networkchaos
+  - name: podfailure-urlshorten
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_netloss_text--r001
+  - chaos_control_podfailure_urlshorten--r001
+  faults:
+  - fault_id: netloss_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_urlshorten
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: url-shorten-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: cross_layer_symptom
+  category_rationale: text-service 与 url-shorten-service 分别落在 Operating System 与 Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: netloss_text
+    control_episode_id: chaos_control_netloss_text--r001
+    observable_signature: text-service 调用出现超时、丢包或重试。
+    decisive_evidence: text-service 目标 Pod 的 NetworkChaos loss 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id004
+    verification_status: pending_live_validation
+  - fault_id: podfailure_urlshorten
+    control_episode_id: chaos_control_podfailure_urlshorten--r001
+    observable_signature: url-shorten-service 请求失败并伴随Pod 进入 Failed／Unavailable。
+    decisive_evidence: url-shorten-service 的 PodChaos pod-failure 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id005
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp04_netloss_user__podfailure_socialgraph--r001
+  case_id: expanded_04
+  repeat: 1
+  seed: 20261404
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_04_netloss_user__podfailure_socialgraph.yaml
+  workflow_name: expanded-case-04
+  templates:
+  - name: netloss-user
+    kind: networkchaos
+  - name: podfailure-socialgraph
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_netloss_user--r001
+  - chaos_control_podfailure_socialgraph--r001
+  faults:
+  - fault_id: netloss_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_socialgraph
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: social-graph-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - social-graph-service
+    - user-memcached
+    - user-mongodb
+    - user-service
+  category: cross_layer_symptom
+  category_rationale: user-service 与 social-graph-service 分别落在 Operating System 与
+    Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: netloss_user
+    control_episode_id: chaos_control_netloss_user--r001
+    observable_signature: user-service 调用出现超时、丢包或重试。
+    decisive_evidence: user-service 目标 Pod 的 NetworkChaos loss 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id004
+    verification_status: pending_live_validation
+  - fault_id: podfailure_socialgraph
+    control_episode_id: chaos_control_podfailure_socialgraph--r001
+    observable_signature: social-graph-service 请求失败并伴随Pod 进入 Failed／Unavailable。
+    decisive_evidence: social-graph-service 的 PodChaos pod-failure 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id005
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp05_partition_compose_user__podfailure_media--r001
+  case_id: expanded_05
+  repeat: 1
+  seed: 20261405
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_05_partition_compose_user__podfailure_media.yaml
+  workflow_name: expanded-case-05
+  templates:
+  - name: partition-compose-user
+    kind: networkchaos
+  - name: podfailure-media
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_partition_compose_user--r001
+  - chaos_control_podfailure_media--r001
+  faults:
+  - fault_id: partition_compose_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_media
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: media-frontend
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-frontend
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
+  category: cross_layer_symptom
+  category_rationale: compose-post-service 与 media-frontend 分别落在 Operating System
+    与 Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: partition_compose_user
+    control_episode_id: chaos_control_partition_compose_user--r001
+    observable_signature: compose-post-service 有向调用路径不可达而相邻路径可作对照。
+    decisive_evidence: compose-post-service 目标 Pod 的 NetworkChaos partition 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id006
+    verification_status: pending_live_validation
+  - fault_id: podfailure_media
+    control_episode_id: chaos_control_podfailure_media--r001
+    observable_signature: media-frontend 请求失败并伴随Pod 进入 Failed／Unavailable。
+    decisive_evidence: media-frontend 的 PodChaos pod-failure 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id003
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp06_partition_socialgraph_redis__podfailure_urlshorten--r001
+  case_id: expanded_06
+  repeat: 1
+  seed: 20261406
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_06_partition_socialgraph_redis__podfailure_urlshorten.yaml
+  workflow_name: expanded-case-06
+  templates:
+  - name: partition-socialgraph-redis
+    kind: networkchaos
+  - name: podfailure-urlshorten
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_partition_socialgraph_redis--r001
+  - chaos_control_podfailure_urlshorten--r001
+  faults:
+  - fault_id: partition_socialgraph_redis
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: social-graph-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_urlshorten
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: url-shorten-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - social-graph-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: cross_layer_symptom
+  category_rationale: social-graph-service 与 url-shorten-service 分别落在 Operating System
+    与 Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: partition_socialgraph_redis
+    control_episode_id: chaos_control_partition_socialgraph_redis--r001
+    observable_signature: social-graph-service 有向调用路径不可达而相邻路径可作对照。
+    decisive_evidence: social-graph-service 目标 Pod 的 NetworkChaos partition 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id006
+    verification_status: pending_live_validation
+  - fault_id: podfailure_urlshorten
+    control_episode_id: chaos_control_podfailure_urlshorten--r001
+    observable_signature: url-shorten-service 请求失败并伴随Pod 进入 Failed／Unavailable。
+    decisive_evidence: url-shorten-service 的 PodChaos pod-failure 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id005
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp07_corrupt_compose__containerkill_text--r001
+  case_id: expanded_07
+  repeat: 1
+  seed: 20261407
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_07_corrupt_compose__containerkill_text.yaml
+  workflow_name: expanded-case-07
+  templates:
+  - name: corrupt-compose
+    kind: networkchaos
+  - name: containerkill-text
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_corrupt_compose--r001
+  - chaos_control_containerkill_text--r001
+  faults:
+  - fault_id: corrupt_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: containerkill_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: cross_layer_symptom
+  category_rationale: compose-post-service 与 text-service 分别落在 Operating System 与
+    Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: corrupt_compose
+    control_episode_id: chaos_control_corrupt_compose--r001
+    observable_signature: compose-post-service 传输异常或错误响应且业务进程仍存活。
+    decisive_evidence: compose-post-service 目标 Pod 的 NetworkChaos corrupt 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id007
+    verification_status: pending_live_validation
+  - fault_id: containerkill_text
+    control_episode_id: chaos_control_containerkill_text--r001
+    observable_signature: text-service 请求失败并伴随容器终止或重启。
+    decisive_evidence: text-service 的 PodChaos container-kill 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id008
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp08_corrupt_urlshorten__containerkill_usermention--r001
+  case_id: expanded_08
+  repeat: 1
+  seed: 20261408
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_08_corrupt_urlshorten__containerkill_usermention.yaml
+  workflow_name: expanded-case-08
+  templates:
+  - name: corrupt-urlshorten
+    kind: networkchaos
+  - name: containerkill-usermention
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_corrupt_urlshorten--r001
+  - chaos_control_containerkill_usermention--r001
+  faults:
+  - fault_id: corrupt_urlshorten
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: url-shorten-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: containerkill_usermention
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-mention-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: cross_layer_symptom
+  category_rationale: url-shorten-service 与 user-mention-service 分别落在 Operating System
+    与 Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: corrupt_urlshorten
+    control_episode_id: chaos_control_corrupt_urlshorten--r001
+    observable_signature: url-shorten-service 传输异常或错误响应且业务进程仍存活。
+    decisive_evidence: url-shorten-service 目标 Pod 的 NetworkChaos corrupt 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id007
+    verification_status: pending_live_validation
+  - fault_id: containerkill_usermention
+    control_episode_id: chaos_control_containerkill_usermention--r001
+    observable_signature: user-mention-service 请求失败并伴随容器终止或重启。
+    decisive_evidence: user-mention-service 的 PodChaos container-kill 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id008
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp09_duplicate_usermemcached__podfailure_user--r001
+  case_id: expanded_09
+  repeat: 1
+  seed: 20261409
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_09_duplicate_usermemcached__podfailure_user.yaml
+  workflow_name: expanded-case-09
+  templates:
+  - name: duplicate-usermemcached
+    kind: networkchaos
+  - name: podfailure-user
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_duplicate_usermemcached--r001
+  - chaos_control_podfailure_user--r001
+  faults:
+  - fault_id: duplicate_usermemcached
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-memcached
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - user-memcached
+    - user-mongodb
+    - user-service
+  category: cross_layer_symptom
+  category_rationale: user-memcached 与 user-service 分别落在 Operating System 与 Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: duplicate_usermemcached
+    control_episode_id: chaos_control_duplicate_usermemcached--r001
+    observable_signature: user-memcached 路径出现重复报文、重复响应或重试。
+    decisive_evidence: user-memcached 目标 Pod 的 NetworkChaos duplicate 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id009
+    verification_status: pending_live_validation
+  - fault_id: podfailure_user
+    control_episode_id: chaos_control_podfailure_user--r001
+    observable_signature: user-service 请求失败并伴随Pod 进入 Failed／Unavailable。
+    decisive_evidence: user-service 的 PodChaos pod-failure 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id003
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp10_duplicate_poststorage__podfailure_socialgraph--r001
+  case_id: expanded_10
+  repeat: 1
+  seed: 20261410
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_10_duplicate_poststorage__podfailure_socialgraph.yaml
+  workflow_name: expanded-case-10
+  templates:
+  - name: duplicate-poststorage
+    kind: networkchaos
+  - name: podfailure-socialgraph
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_duplicate_poststorage--r001
+  - chaos_control_podfailure_socialgraph--r001
+  faults:
+  - fault_id: duplicate_poststorage
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: post-storage-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: podfailure_socialgraph
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: social-graph-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+  category: cross_layer_symptom
+  category_rationale: post-storage-service 与 social-graph-service 分别落在 Operating System
+    与 Virtualization，应用症状需要由运行时机制与编排事件分层解释。
+  interaction_relation: cross_layer_independent
+  observability_checks:
+  - fault_id: duplicate_poststorage
+    control_episode_id: chaos_control_duplicate_poststorage--r001
+    observable_signature: post-storage-service 路径出现重复报文、重复响应或重试。
+    decisive_evidence: post-storage-service 目标 Pod 的 NetworkChaos duplicate 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id009
+    verification_status: pending_live_validation
+  - fault_id: podfailure_socialgraph
+    control_episode_id: chaos_control_podfailure_socialgraph--r001
+    observable_signature: social-graph-service 请求失败并伴随Pod 进入 Failed／Unavailable。
+    decisive_evidence: social-graph-service 的 PodChaos pod-failure 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id005
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp11_cpustress_user__netloss_text--r001
+  case_id: expanded_11
+  repeat: 1
+  seed: 20261411
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_11_cpustress_user__netloss_text.yaml
+  workflow_name: expanded-case-11
+  templates:
+  - name: cpustress-user
+    kind: stresschaos
+  - name: netloss-text
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_single_cpustress_user--r001
+  - chaos_control_netloss_text--r001
+  faults:
+  - fault_id: cpustress_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: netloss_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+    - user-service
+  category: competing_hypothesis
+  category_rationale: user-service 与 text-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: cpustress_user
+    control_episode_id: chaos_single_cpustress_user--r001
+    observable_signature: user-service 处理延迟或异常并伴随CPU占用上升。
+    decisive_evidence: user-service 容器存在额外 stress-ng CPU负载，并与相邻健康容器形成对照。
+    required_roles: *id010
+    verification_status: pending_live_validation
+  - fault_id: netloss_text
+    control_episode_id: chaos_control_netloss_text--r001
+    observable_signature: text-service 调用出现超时、丢包或重试。
+    decisive_evidence: text-service 目标 Pod 的 NetworkChaos loss 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id004
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp12_cpustress_hometimeline__netdelay_user--r001
+  case_id: expanded_12
+  repeat: 1
+  seed: 20261412
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_12_cpustress_hometimeline__netdelay_user.yaml
+  workflow_name: expanded-case-12
+  templates:
+  - name: cpustress-hometimeline
+    kind: stresschaos
+  - name: netdelay-user
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_cpustress_hometimeline--r001
+  - chaos_single_netdelay_user--r001
+  faults:
+  - fault_id: cpustress_hometimeline
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: netdelay_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+    - user-service
+  category: competing_hypothesis
+  category_rationale: home-timeline-service 与 user-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: cpustress_hometimeline
+    control_episode_id: chaos_control_cpustress_hometimeline--r001
+    observable_signature: home-timeline-service 处理延迟或异常并伴随CPU占用上升。
+    decisive_evidence: home-timeline-service 容器存在额外 stress-ng CPU负载，并与相邻健康容器形成对照。
+    required_roles: *id010
+    verification_status: pending_live_validation
+  - fault_id: netdelay_user
+    control_episode_id: chaos_single_netdelay_user--r001
+    observable_signature: 用户服务调用延迟上升，目标 Pod 仍为 Running。
+    decisive_evidence: user-service Pod 的 tc/netem 延迟规则生效，且 Deployment 配置无异常。
+    required_roles: *id002
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp13_dns_user__memstress_text--r001
+  case_id: expanded_13
+  repeat: 1
+  seed: 20261413
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_13_dns_user__memstress_text.yaml
+  workflow_name: expanded-case-13
+  templates:
+  - name: dns-user
+    kind: dnschaos
+  - name: memstress-text
+    kind: stresschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_dns_user--r001
+  - chaos_control_memstress_text--r001
+  faults:
+  - fault_id: dns_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: memstress_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Operating System
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - user-memcached
+    - user-mongodb
+    - user-service
+  category: competing_hypothesis
+  category_rationale: user-service 与 text-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: dns_user
+    control_episode_id: chaos_control_dns_user--r001
+    observable_signature: user-service 的依赖调用出现名称解析失败。
+    decisive_evidence: user-service 调用方 Pod 内目标名称解析失败且 DNSChaos 规则生效，目标 Endpoints
+      可作对照。
+    required_roles: *id011
+    verification_status: pending_live_validation
+  - fault_id: memstress_text
+    control_episode_id: chaos_control_memstress_text--r001
+    observable_signature: text-service 处理延迟或异常并伴随内存占用上升。
+    decisive_evidence: text-service 容器存在额外 stress-ng 内存负载，并与相邻健康容器形成对照。
+    required_roles: *id012
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp14_dns_hometimeline__memstress_poststorage--r001
+  case_id: expanded_14
+  repeat: 1
+  seed: 20261414
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_14_dns_hometimeline__memstress_poststorage.yaml
+  workflow_name: expanded-case-14
+  templates:
+  - name: dns-hometimeline
+    kind: dnschaos
+  - name: memstress-poststorage
+    kind: stresschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_dns_hometimeline--r001
+  - chaos_single_memstress_poststorage--r001
+  faults:
+  - fault_id: dns_hometimeline
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: memstress_poststorage
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: post-storage-service
+    system_level: Operating System
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+  category: competing_hypothesis
+  category_rationale: home-timeline-service 与 post-storage-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: dns_hometimeline
+    control_episode_id: chaos_control_dns_hometimeline--r001
+    observable_signature: home-timeline-service 的依赖调用出现名称解析失败。
+    decisive_evidence: home-timeline-service 调用方 Pod 内目标名称解析失败且 DNSChaos 规则生效，目标 Endpoints
+      可作对照。
+    required_roles: *id011
+    verification_status: pending_live_validation
+  - fault_id: memstress_poststorage
+    control_episode_id: chaos_single_memstress_poststorage--r001
+    observable_signature: post-storage-service 内存占用升高并伴随处理异常。
+    decisive_evidence: 目标容器存在额外内存施压进程及 RSS 增长，区别于数据库连接错误。
+    required_roles: *id012
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp15_memstress_text__corrupt_urlshorten--r001
+  case_id: expanded_15
+  repeat: 1
+  seed: 20261415
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_15_memstress_text__corrupt_urlshorten.yaml
+  workflow_name: expanded-case-15
+  templates:
+  - name: memstress-text
+    kind: stresschaos
+  - name: corrupt-urlshorten
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_memstress_text--r001
+  - chaos_control_corrupt_urlshorten--r001
+  faults:
+  - fault_id: memstress_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: corrupt_urlshorten
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: url-shorten-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: competing_hypothesis
+  category_rationale: text-service 与 url-shorten-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: memstress_text
+    control_episode_id: chaos_control_memstress_text--r001
+    observable_signature: text-service 处理延迟或异常并伴随内存占用上升。
+    decisive_evidence: text-service 容器存在额外 stress-ng 内存负载，并与相邻健康容器形成对照。
+    required_roles: *id012
+    verification_status: pending_live_validation
+  - fault_id: corrupt_urlshorten
+    control_episode_id: chaos_control_corrupt_urlshorten--r001
+    observable_signature: url-shorten-service 传输异常或错误响应且业务进程仍存活。
+    decisive_evidence: url-shorten-service 目标 Pod 的 NetworkChaos corrupt 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id007
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp16_memstress_user__netdelay_compose--r001
+  case_id: expanded_16
+  repeat: 1
+  seed: 20261416
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_16_memstress_user__netdelay_compose.yaml
+  workflow_name: expanded-case-16
+  templates:
+  - name: memstress-user
+    kind: stresschaos
+  - name: netdelay-compose
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_memstress_user--r001
+  - chaos_control_netdelay_compose--r001
+  faults:
+  - fault_id: memstress_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: netdelay_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
+  category: competing_hypothesis
+  category_rationale: user-service 与 compose-post-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: memstress_user
+    control_episode_id: chaos_control_memstress_user--r001
+    observable_signature: user-service 处理延迟或异常并伴随内存占用上升。
+    decisive_evidence: user-service 容器存在额外 stress-ng 内存负载，并与相邻健康容器形成对照。
+    required_roles: *id012
+    verification_status: pending_live_validation
+  - fault_id: netdelay_compose
+    control_episode_id: chaos_control_netdelay_compose--r001
+    observable_signature: compose-post-service 调用延迟上升且 Pod 仍为 Running。
+    decisive_evidence: compose-post-service 目标 Pod 的 NetworkChaos delay 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id002
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp17_cpustress_compose__netloss_text--r001
+  case_id: expanded_17
+  repeat: 1
+  seed: 20261417
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_17_cpustress_compose__netloss_text.yaml
+  workflow_name: expanded-case-17
+  templates:
+  - name: stress-compose
+    kind: stresschaos
+  - name: netloss-text
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_single_cpustress_compose--r001
+  - chaos_control_netloss_text--r001
+  faults:
+  - fault_id: cpustress_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: netloss_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
+  category: competing_hypothesis
+  category_rationale: compose-post-service 与 text-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: cpustress_compose
+    control_episode_id: chaos_single_cpustress_compose--r001
+    observable_signature: compose-post-service 延迟升高且 CPU 采样显著上升。
+    decisive_evidence: compose-post-service 容器存在额外 stress-ng 负载，区别于下游网络故障。
+    required_roles: *id010
+    verification_status: pending_live_validation
+  - fault_id: netloss_text
+    control_episode_id: chaos_control_netloss_text--r001
+    observable_signature: text-service 调用出现超时、丢包或重试。
+    decisive_evidence: text-service 目标 Pod 的 NetworkChaos loss 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id004
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp18_cpustress_user__dns_hometimeline--r001
+  case_id: expanded_18
+  repeat: 1
+  seed: 20261418
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_18_cpustress_user__dns_hometimeline.yaml
+  workflow_name: expanded-case-18
+  templates:
+  - name: cpustress-user
+    kind: stresschaos
+  - name: dns-hometimeline
+    kind: dnschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_single_cpustress_user--r001
+  - chaos_control_dns_hometimeline--r001
+  faults:
+  - fault_id: cpustress_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: dns_hometimeline
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - home-timeline-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
+  category: competing_hypothesis
+  category_rationale: user-service 与 home-timeline-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: cpustress_user
+    control_episode_id: chaos_single_cpustress_user--r001
+    observable_signature: user-service 处理延迟或异常并伴随CPU占用上升。
+    decisive_evidence: user-service 容器存在额外 stress-ng CPU负载，并与相邻健康容器形成对照。
+    required_roles: *id010
+    verification_status: pending_live_validation
+  - fault_id: dns_hometimeline
+    control_episode_id: chaos_control_dns_hometimeline--r001
+    observable_signature: home-timeline-service 的依赖调用出现名称解析失败。
+    decisive_evidence: home-timeline-service 调用方 Pod 内目标名称解析失败且 DNSChaos 规则生效，目标 Endpoints
+      可作对照。
+    required_roles: *id011
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp19_dns_compose_text__memstress_user--r001
+  case_id: expanded_19
+  repeat: 1
+  seed: 20261419
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_19_dns_compose_text__memstress_user.yaml
+  workflow_name: expanded-case-19
+  templates:
+  - name: dns-compose
+    kind: dnschaos
+  - name: memstress-user
+    kind: stresschaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_single_dns_compose_text--r001
+  - chaos_control_memstress_user--r001
+  faults:
+  - fault_id: dns_compose_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: memstress_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
+  category: competing_hypothesis
+  category_rationale: compose-post-service 与 user-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: dns_compose_text
+    control_episode_id: chaos_single_dns_compose_text--r001
+    observable_signature: compose-post-service 日志出现 text-service 名称解析失败。
+    decisive_evidence: 调用方 Pod 内解析失败且 DNSChaos 规则生效，目标 Endpoints 可作正常性对照。
+    required_roles: *id011
+    verification_status: pending_live_validation
+  - fault_id: memstress_user
+    control_episode_id: chaos_control_memstress_user--r001
+    observable_signature: user-service 处理延迟或异常并伴随内存占用上升。
+    decisive_evidence: user-service 容器存在额外 stress-ng 内存负载，并与相邻健康容器形成对照。
+    required_roles: *id012
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp20_cpustress_hometimeline__netloss_user--r001
+  case_id: expanded_20
+  repeat: 1
+  seed: 20261420
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_20_cpustress_hometimeline__netloss_user.yaml
+  workflow_name: expanded-case-20
+  templates:
+  - name: cpustress-hometimeline
+    kind: stresschaos
+  - name: netloss-user
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_cpustress_hometimeline--r001
+  - chaos_control_netloss_user--r001
+  faults:
+  - fault_id: cpustress_hometimeline
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: netloss_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+    - user-service
+  category: competing_hypothesis
+  category_rationale: home-timeline-service 与 user-service 的故障均可造成延迟、超时或请求失败，必须分别取得资源、网络或解析机制证据，避免单一症状吞并另一根因。
+  interaction_relation: shared_symptom_space
+  observability_checks:
+  - fault_id: cpustress_hometimeline
+    control_episode_id: chaos_control_cpustress_hometimeline--r001
+    observable_signature: home-timeline-service 处理延迟或异常并伴随CPU占用上升。
+    decisive_evidence: home-timeline-service 容器存在额外 stress-ng CPU负载，并与相邻健康容器形成对照。
+    required_roles: *id010
+    verification_status: pending_live_validation
+  - fault_id: netloss_user
+    control_episode_id: chaos_control_netloss_user--r001
+    observable_signature: user-service 调用出现超时、丢包或重试。
+    decisive_evidence: user-service 目标 Pod 的 NetworkChaos loss 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id004
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp21_timeskew_compose__duplicate_redis--r001
+  case_id: expanded_21
+  repeat: 1
+  seed: 20261421
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_21_timeskew_compose__duplicate_redis.yaml
+  workflow_name: expanded-case-21
+  templates:
+  - name: timeskew-compose
+    kind: timechaos
+  - name: dup-redis
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_timeskew_compose--r001
+  - chaos_single_duplicate_redis--r001
+  faults:
+  - fault_id: timeskew_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: duplicate_redis
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-redis
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - home-timeline-redis
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 compose-post-service 与 home-timeline-redis
+    的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: timeskew_compose
+    control_episode_id: chaos_control_timeskew_compose--r001
+    observable_signature: compose-post-service 日志内嵌时间与采集时间或参考容器墙钟不一致。
+    decisive_evidence: compose-post-service 应用进程时钟相对参考时钟偏移；新 exec 的时钟不能单独作为证据。
+    required_roles: *id013
+    verification_status: pending_live_validation
+  - fault_id: duplicate_redis
+    control_episode_id: chaos_single_duplicate_redis--r001
+    observable_signature: home-timeline-redis 路径出现重复响应、重试或重复报文。
+    decisive_evidence: Redis 目标 Pod 的报文重复规则生效，并排除应用层单纯重试。
+    required_roles: *id009
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp22_timeskew_poststorage__duplicate_usermemcached--r001
+  case_id: expanded_22
+  repeat: 1
+  seed: 20261422
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_22_timeskew_poststorage__duplicate_usermemcached.yaml
+  workflow_name: expanded-case-22
+  templates:
+  - name: timeskew-poststorage
+    kind: timechaos
+  - name: duplicate-usermemcached
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_timeskew_poststorage--r001
+  - chaos_control_duplicate_usermemcached--r001
+  faults:
+  - fault_id: timeskew_poststorage
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: post-storage-service
+    system_level: Operating System
+    fault_type: Operation Error
+  - fault_id: duplicate_usermemcached
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-memcached
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查首页时间线的读写链路及其依赖。
+    reporting_service: nginx-thrift
+    services:
+    - home-timeline-redis
+    - home-timeline-service
+    - nginx-thrift
+    - post-storage-service
+    - social-graph-service
+    - user-memcached
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 post-storage-service 与 user-memcached 的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: timeskew_poststorage
+    control_episode_id: chaos_control_timeskew_poststorage--r001
+    observable_signature: post-storage-service 日志内嵌时间与采集时间或参考容器墙钟不一致。
+    decisive_evidence: post-storage-service 应用进程时钟相对参考时钟偏移；新 exec 的时钟不能单独作为证据。
+    required_roles: *id013
+    verification_status: pending_live_validation
+  - fault_id: duplicate_usermemcached
+    control_episode_id: chaos_control_duplicate_usermemcached--r001
+    observable_signature: user-memcached 路径出现重复报文、重复响应或重试。
+    decisive_evidence: user-memcached 目标 Pod 的 NetworkChaos duplicate 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id009
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp23_corrupt_compose__timeskew_user_plus--r001
+  case_id: expanded_23
+  repeat: 1
+  seed: 20261423
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_23_corrupt_compose__timeskew_user_plus.yaml
+  workflow_name: expanded-case-23
+  templates:
+  - name: corrupt-compose
+    kind: networkchaos
+  - name: timeskew-user
+    kind: timechaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_corrupt_compose--r001
+  - chaos_single_timeskew_user_plus--r001
+  faults:
+  - fault_id: corrupt_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: timeskew_user_plus
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 compose-post-service 与 user-service 的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: corrupt_compose
+    control_episode_id: chaos_control_corrupt_compose--r001
+    observable_signature: compose-post-service 传输异常或错误响应且业务进程仍存活。
+    decisive_evidence: compose-post-service 目标 Pod 的 NetworkChaos corrupt 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id007
+    verification_status: pending_live_validation
+  - fault_id: timeskew_user_plus
+    control_episode_id: chaos_single_timeskew_user_plus--r001
+    observable_signature: 用户服务日志内嵌时间与采集时间或参考容器墙钟不一致。
+    decisive_evidence: user-service 应用进程时钟相对参考时钟偏移；新 exec 的时钟不能单独作为证据。
+    required_roles: *id013
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp24_corrupt_urlshorten__timeskew_compose--r001
+  case_id: expanded_24
+  repeat: 1
+  seed: 20261424
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_24_corrupt_urlshorten__timeskew_compose.yaml
+  workflow_name: expanded-case-24
+  templates:
+  - name: corrupt-urlshorten
+    kind: networkchaos
+  - name: timeskew-compose
+    kind: timechaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_corrupt_urlshorten--r001
+  - chaos_control_timeskew_compose--r001
+  faults:
+  - fault_id: corrupt_urlshorten
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: url-shorten-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: timeskew_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 url-shorten-service 与 compose-post-service
+    的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: corrupt_urlshorten
+    control_episode_id: chaos_control_corrupt_urlshorten--r001
+    observable_signature: url-shorten-service 传输异常或错误响应且业务进程仍存活。
+    decisive_evidence: url-shorten-service 目标 Pod 的 NetworkChaos corrupt 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id007
+    verification_status: pending_live_validation
+  - fault_id: timeskew_compose
+    control_episode_id: chaos_control_timeskew_compose--r001
+    observable_signature: compose-post-service 日志内嵌时间与采集时间或参考容器墙钟不一致。
+    decisive_evidence: compose-post-service 应用进程时钟相对参考时钟偏移；新 exec 的时钟不能单独作为证据。
+    required_roles: *id013
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp25_duplicate_poststorage__containerkill_usermention--r001
+  case_id: expanded_25
+  repeat: 1
+  seed: 20261425
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_25_duplicate_poststorage__containerkill_usermention.yaml
+  workflow_name: expanded-case-25
+  templates:
+  - name: duplicate-poststorage
+    kind: networkchaos
+  - name: containerkill-usermention
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_duplicate_poststorage--r001
+  - chaos_control_containerkill_usermention--r001
+  faults:
+  - fault_id: duplicate_poststorage
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: post-storage-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: containerkill_usermention
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-mention-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - post-storage-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 post-storage-service 与 user-mention-service
+    的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: duplicate_poststorage
+    control_episode_id: chaos_control_duplicate_poststorage--r001
+    observable_signature: post-storage-service 路径出现重复报文、重复响应或重试。
+    decisive_evidence: post-storage-service 目标 Pod 的 NetworkChaos duplicate 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id009
+    verification_status: pending_live_validation
+  - fault_id: containerkill_usermention
+    control_episode_id: chaos_control_containerkill_usermention--r001
+    observable_signature: user-mention-service 请求失败并伴随容器终止或重启。
+    decisive_evidence: user-mention-service 的 PodChaos container-kill 与对应 Pod 状态、容器事件或重启记录一致。
+    required_roles: *id008
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp26_duplicate_usermemcached__timeskew_poststorage--r001
+  case_id: expanded_26
+  repeat: 1
+  seed: 20261426
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_26_duplicate_usermemcached__timeskew_poststorage.yaml
+  workflow_name: expanded-case-26
+  templates:
+  - name: duplicate-usermemcached
+    kind: networkchaos
+  - name: timeskew-poststorage
+    kind: timechaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_duplicate_usermemcached--r001
+  - chaos_control_timeskew_poststorage--r001
+  faults:
+  - fault_id: duplicate_usermemcached
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-memcached
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: timeskew_poststorage
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: post-storage-service
+    system_level: Operating System
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - post-storage-service
+    - user-memcached
+    - user-mongodb
+    - user-service
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 user-memcached 与 post-storage-service 的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: duplicate_usermemcached
+    control_episode_id: chaos_control_duplicate_usermemcached--r001
+    observable_signature: user-memcached 路径出现重复报文、重复响应或重试。
+    decisive_evidence: user-memcached 目标 Pod 的 NetworkChaos duplicate 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id009
+    verification_status: pending_live_validation
+  - fault_id: timeskew_poststorage
+    control_episode_id: chaos_control_timeskew_poststorage--r001
+    observable_signature: post-storage-service 日志内嵌时间与采集时间或参考容器墙钟不一致。
+    decisive_evidence: post-storage-service 应用进程时钟相对参考时钟偏移；新 exec 的时钟不能单独作为证据。
+    required_roles: *id013
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp27_partition_compose_user__timeskew_user_plus--r001
+  case_id: expanded_27
+  repeat: 1
+  seed: 20261427
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_27_partition_compose_user__timeskew_user_plus.yaml
+  workflow_name: expanded-case-27
+  templates:
+  - name: partition-compose-user
+    kind: networkchaos
+  - name: timeskew-user
+    kind: timechaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_partition_compose_user--r001
+  - chaos_single_timeskew_user_plus--r001
+  faults:
+  - fault_id: partition_compose_user
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: timeskew_user_plus
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: user-service
+    system_level: Operating System
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖时用户信息查询经过的调用方、服务与存储。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - user-memcached
+    - user-mongodb
+    - user-service
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 compose-post-service 与 user-service 的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: partition_compose_user
+    control_episode_id: chaos_control_partition_compose_user--r001
+    observable_signature: compose-post-service 有向调用路径不可达而相邻路径可作对照。
+    decisive_evidence: compose-post-service 目标 Pod 的 NetworkChaos partition 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id006
+    verification_status: pending_live_validation
+  - fault_id: timeskew_user_plus
+    control_episode_id: chaos_single_timeskew_user_plus--r001
+    observable_signature: 用户服务日志内嵌时间与采集时间或参考容器墙钟不一致。
+    decisive_evidence: user-service 应用进程时钟相对参考时钟偏移；新 exec 的时钟不能单独作为证据。
+    required_roles: *id013
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp28_partition_socialgraph_redis__containerkill_urlshorten--r001
+  case_id: expanded_28
+  repeat: 1
+  seed: 20261428
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_28_partition_socialgraph_redis__containerkill_urlshorten.yaml
+  workflow_name: expanded-case-28
+  templates:
+  - name: partition-socialgraph-redis
+    kind: networkchaos
+  - name: containerkill-urlshorten
+    kind: podchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_partition_socialgraph_redis--r001
+  - chaos_control_containerkill_urlshorten--r001
+  faults:
+  - fault_id: partition_socialgraph_redis
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: social-graph-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: containerkill_urlshorten
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: url-shorten-service
+    system_level: Virtualization
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - social-graph-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 social-graph-service 与 url-shorten-service
+    的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: partition_socialgraph_redis
+    control_episode_id: chaos_control_partition_socialgraph_redis--r001
+    observable_signature: social-graph-service 有向调用路径不可达而相邻路径可作对照。
+    decisive_evidence: social-graph-service 目标 Pod 的 NetworkChaos partition 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id006
+    verification_status: pending_live_validation
+  - fault_id: containerkill_urlshorten
+    control_episode_id: chaos_control_containerkill_urlshorten--r001
+    observable_signature: url-shorten-service 请求失败并伴随容器终止或重启。
+    decisive_evidence: 缩链容器终止事件与 PodChaos container-kill 对应，区别于文本报文损坏。
+    required_roles: *id008
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp29_netdelay_text__timeskew_poststorage--r001
+  case_id: expanded_29
+  repeat: 1
+  seed: 20261429
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_29_netdelay_text__timeskew_poststorage.yaml
+  workflow_name: expanded-case-29
+  templates:
+  - name: netdelay-text
+    kind: networkchaos
+  - name: timeskew-poststorage
+    kind: timechaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_netdelay_text--r001
+  - chaos_control_timeskew_poststorage--r001
+  faults:
+  - fault_id: netdelay_text
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: text-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: timeskew_poststorage
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: post-storage-service
+    system_level: Operating System
+    fault_type: Operation Error
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖文本、链接和提及信息的处理链路。
+    reporting_service: compose-post-service
+    services:
+    - compose-post-service
+    - post-storage-service
+    - text-service
+    - url-shorten-service
+    - user-mention-service
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 text-service 与 post-storage-service 的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: netdelay_text
+    control_episode_id: chaos_control_netdelay_text--r001
+    observable_signature: text-service 调用延迟上升且 Pod 仍为 Running。
+    decisive_evidence: text-service 目标 Pod 的 NetworkChaos delay 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id002
+    verification_status: pending_live_validation
+  - fault_id: timeskew_poststorage
+    control_episode_id: chaos_control_timeskew_poststorage--r001
+    observable_signature: post-storage-service 日志内嵌时间与采集时间或参考容器墙钟不一致。
+    decisive_evidence: post-storage-service 应用进程时钟相对参考时钟偏移；新 exec 的时钟不能单独作为证据。
+    required_roles: *id013
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false
+- episode_id: chaos_wf_exp30_netdelay_compose__duplicate_redis--r001
+  case_id: expanded_30
+  repeat: 1
+  seed: 20261430
+  primary_problem_id: k8s_target_port-misconfig-analysis-2
+  application: Social Network
+  transfer_type: chaos_workflow_expansion
+  workflow_yaml: scenario_augmentation/chaos_workflow/expanded/case_30_netdelay_compose__duplicate_redis.yaml
+  workflow_name: expanded-case-30
+  templates:
+  - name: netdelay-compose
+    kind: networkchaos
+  - name: dup-redis
+    kind: networkchaos
+  workload:
+    name: baseline
+    implementation: native
+    parameters:
+      generator: wrk
+      rate: 10
+      dist: exp
+      connections: 2
+      threads: 2
+      duration_s: native
+  single_fault_controls:
+  - chaos_control_netdelay_compose--r001
+  - chaos_single_duplicate_redis--r001
+  faults:
+  - fault_id: netdelay_compose
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: compose-post-service
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  - fault_id: duplicate_redis
+    namespace: test-social-network
+    component:
+      kind: Deployment
+      name: home-timeline-redis
+    system_level: Operating System
+    fault_type: Network/Storage Issue
+  incident_ticket:
+    protocol: scoped_observability_v2
+    intake: 调查发帖请求从入口到并行 RPC 的处理过程。
+    reporting_service: nginx-thrift
+    services:
+    - compose-post-service
+    - home-timeline-redis
+    - media-service
+    - nginx-thrift
+    - text-service
+    - unique-id-service
+    - user-service
+  category: evidence_chain
+  category_rationale: 仅有入口错误不足以闭合诊断，需要沿 compose-post-service 与 home-timeline-redis
+    的调用与状态路径分别取得独立证据。
+  interaction_relation: independent_evidence_chains
+  observability_checks:
+  - fault_id: netdelay_compose
+    control_episode_id: chaos_control_netdelay_compose--r001
+    observable_signature: compose-post-service 调用延迟上升且 Pod 仍为 Running。
+    decisive_evidence: compose-post-service 目标 Pod 的 NetworkChaos delay 运行时规则与症状一致，并有健康路径对照。
+    required_roles: *id002
+    verification_status: pending_live_validation
+  - fault_id: duplicate_redis
+    control_episode_id: chaos_single_duplicate_redis--r001
+    observable_signature: home-timeline-redis 路径出现重复响应、重试或重复报文。
+    decisive_evidence: Redis 目标 Pod 的报文重复规则生效，并排除应用层单纯重试。
+    required_roles: *id009
+    verification_status: pending_live_validation
+  observability_admission:
+    required: true
+    status: pending_live_validation
+    rule: 两个故障必须分别在组合运行和对应单故障对照中取得决定性证据；共享根因复用同一对照。
+    main_method_comparison: false

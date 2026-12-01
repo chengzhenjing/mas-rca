@@ -1,0 +1,21 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-duplicate-usermemcached
+  namespace: test-social-network
+spec:
+  entry: duplicate-usermemcached
+  templates:
+  - name: duplicate-usermemcached
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: duplicate
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-memcached
+      duplicate:
+        duplicate: '30'

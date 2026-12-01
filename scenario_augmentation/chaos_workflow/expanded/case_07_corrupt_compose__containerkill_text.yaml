@@ -1,0 +1,40 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-07
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - corrupt-compose
+    - containerkill-text
+  - name: corrupt-compose
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: corrupt
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: compose-post-service
+      corrupt:
+        corrupt: '30'
+  - name: containerkill-text
+    templateType: PodChaos
+    deadline: 900s
+    podChaos:
+      action: container-kill
+      mode: all
+      containerNames:
+      - text-service
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: text-service

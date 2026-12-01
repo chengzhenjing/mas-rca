@@ -1,0 +1,19 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-podfailure-media
+  namespace: test-social-network
+spec:
+  entry: podfailure-media
+  templates:
+  - name: podfailure-media
+    templateType: PodChaos
+    deadline: 900s
+    podChaos:
+      action: pod-failure
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: media-frontend

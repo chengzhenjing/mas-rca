@@ -1,0 +1,41 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-15
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - memstress-text
+    - corrupt-urlshorten
+  - name: memstress-text
+    templateType: StressChaos
+    deadline: 900s
+    stressChaos:
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: text-service
+      stressors:
+        memory:
+          workers: 1
+          size: 128MB
+  - name: corrupt-urlshorten
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: corrupt
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: url-shorten-service
+      corrupt:
+        corrupt: '30'

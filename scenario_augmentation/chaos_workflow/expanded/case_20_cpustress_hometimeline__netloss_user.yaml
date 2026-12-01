@@ -1,0 +1,41 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-20
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - cpustress-hometimeline
+    - netloss-user
+  - name: cpustress-hometimeline
+    templateType: StressChaos
+    deadline: 900s
+    stressChaos:
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: home-timeline-service
+      stressors:
+        cpu:
+          workers: 2
+          load: 90
+  - name: netloss-user
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: loss
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-service
+      loss:
+        loss: '40'

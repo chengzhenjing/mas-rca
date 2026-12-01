@@ -1,0 +1,39 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-01
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - netdelay-text
+    - podfailure-media
+  - name: netdelay-text
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: delay
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: text-service
+      delay:
+        latency: 100ms
+        jitter: 10ms
+  - name: podfailure-media
+    templateType: PodChaos
+    deadline: 900s
+    podChaos:
+      action: pod-failure
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: media-frontend

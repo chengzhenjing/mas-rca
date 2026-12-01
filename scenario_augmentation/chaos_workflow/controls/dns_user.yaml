@@ -1,0 +1,22 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-dns-user
+  namespace: test-social-network
+spec:
+  entry: dns-user
+  templates:
+  - name: dns-user
+    templateType: DNSChaos
+    deadline: 900s
+    dnsChaos:
+      action: error
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-service
+      patterns:
+      - user-mongodb*
+      - user-memcached*

@@ -1,0 +1,40 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-08
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - corrupt-urlshorten
+    - containerkill-usermention
+  - name: corrupt-urlshorten
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: corrupt
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: url-shorten-service
+      corrupt:
+        corrupt: '30'
+  - name: containerkill-usermention
+    templateType: PodChaos
+    deadline: 900s
+    podChaos:
+      action: container-kill
+      mode: all
+      containerNames:
+      - user-mention-service
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-mention-service

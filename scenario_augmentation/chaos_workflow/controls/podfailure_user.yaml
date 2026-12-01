@@ -1,0 +1,19 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-podfailure-user
+  namespace: test-social-network
+spec:
+  entry: podfailure-user
+  templates:
+  - name: podfailure-user
+    templateType: PodChaos
+    deadline: 900s
+    podChaos:
+      action: pod-failure
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: user-service

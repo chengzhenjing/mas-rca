@@ -59,6 +59,12 @@ class WorkflowFaultEpisode:
             "single_fault_controls": copy.deepcopy(row.get("single_fault_controls", [])),
             "events": {},
         }
+        for key in (
+            "category", "category_rationale", "interaction_relation",
+            "observability_checks", "observability_admission",
+        ):
+            if key in row:
+                self.report[key] = copy.deepcopy(row[key])
         self._finished = False
         self.exit_callback = self.abort
 

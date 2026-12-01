@@ -1,0 +1,21 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-corrupt-urlshorten
+  namespace: test-social-network
+spec:
+  entry: corrupt-urlshorten
+  templates:
+  - name: corrupt-urlshorten
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: corrupt
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: url-shorten-service
+      corrupt:
+        corrupt: '30'

@@ -1,0 +1,46 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-28
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - partition-socialgraph-redis
+    - containerkill-urlshorten
+  - name: partition-socialgraph-redis
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: partition
+      mode: all
+      direction: to
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: social-graph-service
+      target:
+        mode: all
+        selector:
+          namespaces:
+          - test-social-network
+          labelSelectors:
+            app: social-graph-redis
+  - name: containerkill-urlshorten
+    templateType: PodChaos
+    deadline: 900s
+    podChaos:
+      action: container-kill
+      mode: all
+      containerNames:
+      - url-shorten-service
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: url-shorten-service

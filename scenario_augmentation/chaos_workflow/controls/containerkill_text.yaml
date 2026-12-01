@@ -1,0 +1,21 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: control-containerkill-text
+  namespace: test-social-network
+spec:
+  entry: containerkill-text
+  templates:
+  - name: containerkill-text
+    templateType: PodChaos
+    deadline: 900s
+    podChaos:
+      action: container-kill
+      mode: all
+      containerNames:
+      - text-service
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: text-service

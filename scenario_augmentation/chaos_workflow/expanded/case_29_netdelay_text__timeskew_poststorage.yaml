@@ -1,0 +1,39 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Workflow
+metadata:
+  name: expanded-case-29
+  namespace: test-social-network
+spec:
+  entry: parallel-faults
+  templates:
+  - name: parallel-faults
+    templateType: Parallel
+    deadline: 900s
+    children:
+    - netdelay-text
+    - timeskew-poststorage
+  - name: netdelay-text
+    templateType: NetworkChaos
+    deadline: 900s
+    networkChaos:
+      action: delay
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: text-service
+      delay:
+        latency: 100ms
+        jitter: 10ms
+  - name: timeskew-poststorage
+    templateType: TimeChaos
+    deadline: 900s
+    timeChaos:
+      mode: all
+      selector:
+        namespaces:
+        - test-social-network
+        labelSelectors:
+          app: post-storage-service
+      timeOffset: 1h
