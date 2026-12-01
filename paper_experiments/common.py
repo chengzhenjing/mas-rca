@@ -59,6 +59,9 @@ class ExperimentConfig:
     # Preserve complete per-expert root sets for dual-fault final adjudication.
     # Single-fault diagnosis never enters this path.
     combination_adjudication: bool = False
+    # static_initial keeps LLM/provided opening selection but disables later changes.
+    freeze_team: bool = False
+    initial_team: tuple[str, ...] | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -69,6 +72,7 @@ ABLATIONS = {
     "no_memory": {"use_memory": False},
     "no_calibration": {"calibration": False},
     "static_team": {"dynamic_team": False},
+    "static_initial": {"freeze_team": True},
     "no_adjust": {"max_rounds": 1},
     "no_share_evidence": {"share_evidence": False},
     "no_adjudication": {"adjudication": False},
@@ -80,7 +84,7 @@ def config_for(
     ablation: str = "full", *, max_rounds: int = 4, max_steps: int = 6,
     max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
     epsilon: float = 0.075, v2: bool = False, scan_rules: bool = False,
-    combination_adjudication: bool = False,
+    combination_adjudication: bool = False, initial_team: tuple[str, ...] | None = None,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
@@ -90,7 +94,7 @@ def config_for(
             tool_optimization=tool_optimization, force_rounds=force_rounds, epsilon=epsilon,
             channel_experts=v2, broadcast_scan=v2 or scan_rules,
             observable_stop=v2, scan_signature_rules=scan_rules,
-            combination_adjudication=combination_adjudication,
+            combination_adjudication=combination_adjudication, initial_team=initial_team,
         ),
         **ABLATIONS[ablation],
     )

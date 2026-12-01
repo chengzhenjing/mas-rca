@@ -1576,7 +1576,8 @@ async def stop_or_adjust(
     if any(role_id not in by_id for role_id in add + remove):
         raise ValueError("Stop/Adjust selected an unknown role")
     added, skipped, truncated = [], [], []
-    if config.dynamic_team and not config.channel_experts:
+    team_adjustable = config.dynamic_team and not config.freeze_team
+    if team_adjustable and not config.channel_experts:
         remaining_ids = [role.id for role in team if role.id not in remove]
         next_ids = remaining_ids[:config.max_team_size]
         truncated = remaining_ids[len(next_ids):]
@@ -1593,12 +1594,13 @@ async def stop_or_adjust(
         next_ids = [role.id for role in team]
         next_team = team
     decision.update(
-        requested_add_roles=add if config.dynamic_team else [],
-        add_roles=added if config.dynamic_team else [],
-        remove_roles=remove if config.dynamic_team else [],
-        skipped_add_roles=skipped if config.dynamic_team else [],
-        truncated_roles=truncated if config.dynamic_team else [],
+        requested_add_roles=add if team_adjustable else [],
+        add_roles=added if team_adjustable else [],
+        remove_roles=remove if team_adjustable else [],
+        skipped_add_roles=skipped if team_adjustable else [],
+        truncated_roles=truncated if team_adjustable else [],
         max_team_size=config.max_team_size,
+        team_frozen=config.freeze_team,
     )
     focus_id = estimate.get("focus_gap_id")
     if focus_id is not None and focus_id not in {gap["id"] for gap in gaps}:
@@ -1606,9 +1608,9 @@ async def stop_or_adjust(
     focus = next((gap for gap in gaps if gap["id"] == focus_id), gaps[0] if gaps else None)
     if focus is not None:
         owner = estimate.get("focus_owner")
-        if owner not in next_ids and config.dynamic_team:
+        if owner not in next_ids and team_adjustable:
             owner = None
-        if owner is None and config.dynamic_team and added:
+        if owner is None and team_adjustable and added:
             owner = added[0]
         if owner is None:
             owner = next((role for role in focus.get("agents", []) if role in next_ids), next_team[0].id)
@@ -1819,7 +1821,21 @@ async def diagnose(
                 scan_seeds.update(await execute_seed_queries(
                     cached_backend, followup_queries, prefix="scanfx",
                 ))
-    if config.channel_experts:
+    if config.initial_team is not None:
+        by_id = {role.id: role for role in roles}
+        initial_ids = list(config.initial_team)
+        if (not initial_ids or len(initial_ids) > config.max_team_size
+                or len(set(initial_ids)) != len(initial_ids)
+                or any(role_id not in by_id for role_id in initial_ids)):
+            raise ValueError("initial_team must contain unique known roles within max_team_size")
+        team = [by_id[role_id] for role_id in initial_ids]
+        selection = {
+            "method": "paired_full_initial",
+            "roles": initial_ids,
+            "max_team_size": config.max_team_size,
+            "freeze_after_selection": config.freeze_team,
+        }
+    elif config.channel_experts:
         available = set(getattr(backend, "actions", {}) or {}) or None
         team = [
             role for role in roles

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Ours and two online ablations on the nine replacement validation cases."""
+"""Run five paired methods on the nine replacement validation cases."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from scripts.run_original_stop_replay import (
     write_json,
 )
 
-ARMS = ("full", "threshold_stop", "no_calibration")
+ARMS = ("full", "threshold_stop", "no_calibration", "static_initial", "vanilla_mas")
 MAX_ROUNDS = 4
 EPSILON = 0.15
 TAU = 0.8
@@ -64,16 +64,37 @@ def build_jobs(tasks: list[dict], arms: tuple[str, ...] = ARMS) -> list[dict]:
 
 
 def shard_jobs(jobs: list[dict], count: int, index: int) -> list[dict]:
+    """Keep every arm of an episode on one worker so static_initial can pair with full."""
     if count < 1 or not 0 <= index < count:
         raise ValueError("Require shard-count >= 1 and 0 <= shard-index < shard-count")
-    selected = jobs[index::count]
+    episode_ids = list(dict.fromkeys(job["episode_id"] for job in jobs))
+    selected_ids = set(episode_ids[index::count])
+    selected = [job for job in jobs if job["episode_id"] in selected_ids]
     if not selected:
         raise ValueError("This shard contains no runs")
     return selected
 
 
+def initial_team_for(job: dict, args) -> list[str]:
+    paths = artifact_paths(job, "full", args.output_root)
+    trace = load_json(paths["trace"])
+    roles = (trace.get("team_selection") or {}).get("roles")
+    if not roles:
+        raise ValueError(f"Ours full has no opening team for {job['episode_id']}")
+    return roles
+
+
 def command_for(job: dict, args) -> list[str]:
-    return [
+    if job["arm"] == "vanilla_mas":
+        return [
+            str(args.python), "-m", "paper_experiments.run", "--method", "vanilla_mas",
+            "--provider", "qwen", "--model", MODEL, "--ablation", "full",
+            "--classification", "observability", "--episode-id", job["episode_id"],
+            "--plan", str(job["plan"]), "--max-team-size", "4",
+            "--max-rounds", str(MAX_ROUNDS), "--max-steps", "6", "--repeats", "1",
+            "--output-root", str(args.output_root / job["episode_id"] / job["arm"]),
+        ]
+    command = [
         str(args.python), "-m", "paper_experiments.run", "--method", "ours",
         "--provider", "qwen", "--model", MODEL, "--ablation", job["arm"],
         "--classification", "observability", "--episode-id", job["episode_id"],
@@ -83,13 +104,17 @@ def command_for(job: dict, args) -> list[str]:
         "--memory-snapshot", str(args.snapshot),
         "--output-root", str(args.output_root / job["episode_id"] / job["arm"]),
     ]
+    if job["arm"] == "static_initial":
+        command.extend(["--initial-team", *(job.get("initial_team") or initial_team_for(job, args))])
+    return command
 
 
 def collect(job: dict, args, source_hash: str) -> dict:
     if sha256(args.snapshot / "memory.json") != source_hash:
         raise ValueError("Frozen source memory changed during the experiment")
     paths = artifact_paths(job, job["arm"], args.output_root)
-    for key in ("result", "trace", "memory"):
+    vanilla = job["arm"] == "vanilla_mas"
+    for key in ("result", "trace") + (() if vanilla else ("memory",)):
         if not paths[key].is_file():
             raise ValueError(f"Missing {key}: {paths[key]}")
     result, trace = load_json(paths["result"]), load_json(paths["trace"])
@@ -100,27 +125,46 @@ def collect(job: dict, args, source_hash: str) -> dict:
     if trace.get("model") != MODEL or trace.get("round_count") != result.get("rounds"):
         raise ValueError("Trace identity or round count mismatch")
     config = result.get("config") or {}
-    expected = {
-        "max_rounds": MAX_ROUNDS,
-        "max_steps": 6,
-        "max_team_size": 3,
-        "epsilon": EPSILON,
-        "force_rounds": False,
-        "use_memory": True,
-        "calibration": job["arm"] != "no_calibration",
-        "stop_rule": "threshold" if job["arm"] == "threshold_stop" else "delta",
-        "tau": TAU,
-    }
+    if vanilla:
+        expected = {
+            "max_rounds": MAX_ROUNDS, "max_steps": 6, "max_team_size": 4,
+            "force_rounds": False, "dynamic_team": False,
+            "use_memory": False, "calibration": False,
+        }
+    else:
+        expected = {
+            "max_rounds": MAX_ROUNDS, "max_steps": 6, "max_team_size": 3,
+            "epsilon": EPSILON, "force_rounds": False, "use_memory": True,
+            "calibration": job["arm"] != "no_calibration",
+            "stop_rule": "threshold" if job["arm"] == "threshold_stop" else "delta",
+            "tau": TAU, "freeze_team": job["arm"] == "static_initial",
+        }
     if any(config.get(key) != value for key, value in expected.items()):
         raise ValueError(f"Run configuration mismatch: {config}")
-    if result.get("condition") != job["arm"]:
+    expected_condition = "full" if vanilla else job["arm"]
+    if result.get("condition") != expected_condition:
         raise ValueError("Run ablation mismatch")
-    memory = load_json(paths["memory"])
-    source_records = load_json(args.snapshot / "memory.json")
-    if len(memory) != len(source_records) + 1:
-        raise ValueError("Per-case memory must contain 13 frozen records and one new record")
-    if not {row["id"] for row in source_records}.issubset({row["id"] for row in memory}):
-        raise ValueError("Per-case memory does not preserve every frozen source record")
+    pairing = {}
+    if job["arm"] == "static_initial":
+        initial_team = initial_team_for(job, args)
+        full_paths = artifact_paths(job, "full", args.output_root)
+        if config.get("initial_team") != initial_team:
+            raise ValueError("static_initial did not receive the paired Ours full opening team")
+        if (trace.get("team_selection") or {}).get("roles") != initial_team:
+            raise ValueError("static_initial trace has a different opening team")
+        if any(row.get("team") != initial_team for row in trace.get("rounds") or []):
+            raise ValueError("static_initial changed its team after the opening round")
+        pairing = {
+            "initial_team": initial_team,
+            "paired_full_trace_sha256": sha256(full_paths["trace"]),
+        }
+    if not vanilla:
+        memory = load_json(paths["memory"])
+        source_records = load_json(args.snapshot / "memory.json")
+        if len(memory) != len(source_records) + 1:
+            raise ValueError("Per-case memory must contain 13 frozen records and one new record")
+        if not {row["id"] for row in source_records}.issubset({row["id"] for row in memory}):
+            raise ValueError("Per-case memory does not preserve every frozen source record")
     return {
         "episode_id": job["episode_id"],
         "root_cause_id": job["root_cause_id"],
@@ -132,10 +176,10 @@ def collect(job: dict, args, source_hash: str) -> dict:
         "error": None,
         "result_path": str(paths["result"].resolve()),
         "trace_path": str(paths["trace"].resolve()),
-        "memory_path": str(paths["memory"].resolve()),
+        "memory_path": None if vanilla else str(paths["memory"].resolve()),
         "result_sha256": sha256(paths["result"]),
         "trace_sha256": sha256(paths["trace"]),
-        "source_memory_sha256": source_hash,
+        "source_memory_sha256": None if vanilla else source_hash,
         "joint_correct": single_correct(result.get("prediction") or {}, result["ground_truth"]),
         "system_level_correct": result.get("system_level_correct") is True,
         "fault_type_correct": result.get("fault_type_correct") is True,
@@ -147,6 +191,7 @@ def collect(job: dict, args, source_hash: str) -> dict:
         "out_tokens": result.get("out_tokens") or 0,
         "llm_seconds": result.get("llm_seconds") or 0.0,
         "updated_at": utc_now(),
+        **pairing,
     }
 
 
@@ -228,15 +273,18 @@ def main() -> int:
             "shard_index": args.shard_index,
             "snapshot": snapshot,
             "jobs": [{"episode_id": job["episode_id"], "arm": job["arm"],
-                      "command": command_for(job, args)} for job in jobs],
+                      "command": command_for(
+                          {**job, "initial_team": ["<paired-full-opening-team>"]}, args,
+                      ) if job["arm"] == "static_initial" else command_for(job, args)}
+                     for job in jobs],
         }, ensure_ascii=False, indent=2))
         return 0
 
     status_path = args.output_root / "status.json"
     source_hash = snapshot["memory_sha256"]
     status = load_json(status_path) if status_path.exists() else {
-        "schema_version": 1,
-        "mode": "selected9_online_replacement_ablations",
+        "schema_version": 2,
+        "mode": "selected9_evidencefix_paired_methods",
         "model": MODEL,
         "plan": str(args.plan),
         "plan_sha256": sha256(args.plan),
@@ -250,7 +298,7 @@ def main() -> int:
         "runs": {},
     }
     if (
-        status.get("mode") != "selected9_online_replacement_ablations"
+        status.get("mode") != "selected9_evidencefix_paired_methods"
         or status.get("plan_sha256") != sha256(args.plan)
         or status.get("snapshot_path") != str(args.snapshot)
         or (status.get("snapshot") or {}).get("memory_sha256") != source_hash
@@ -268,6 +316,19 @@ def main() -> int:
         if existing.get("status") == "failed" and not args.overwrite_failed:
             print(f"SKIP failed {key}; use --overwrite-failed to retry", flush=True)
             continue
+        if job["arm"] == "static_initial":
+            try:
+                job = {**job, "initial_team": initial_team_for(job, args)}
+            except (ValueError, OSError, json.JSONDecodeError) as exc:
+                status["runs"][key] = {
+                    "episode_id": job["episode_id"], "arm": job["arm"],
+                    "category": job["category"], "status": "failed",
+                    "error": f"Cannot pair with Ours full: {exc}", "joint_correct": False,
+                    "updated_at": utc_now(),
+                }
+                save_status(status_path, status, len(jobs), source_hash)
+                print(f"FAILED {key}: missing paired Ours full", flush=True)
+                continue
         try:
             entry = collect(job, args, source_hash)
             entry["command"] = command_for(job, args)

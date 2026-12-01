@@ -29,11 +29,61 @@ def test_ablations_change_only_the_named_component():
     assert config_for("no_adjust", max_rounds=4, max_steps=5).max_rounds == 1
     assert not config_for("no_share_evidence", max_rounds=4, max_steps=5).share_evidence
     assert config_for("threshold_stop", max_rounds=4, max_steps=5).stop_rule == "threshold"
+    static_initial = config_for(
+        "static_initial", max_rounds=4, max_steps=5, initial_team=("k8s",),
+    )
+    assert static_initial.dynamic_team and static_initial.freeze_team
+    assert static_initial.initial_team == ("k8s",)
     assert full.max_rounds == 4 and full.max_steps == 5
     assert full.max_team_size == 3
     assert config_for("full", max_team_size=5).max_team_size == 5
     with pytest.raises(ValueError, match="max_team_size"):
         config_for("full", max_team_size=0)
+
+
+def test_static_initial_uses_paired_opening_team_without_reselection():
+    llm = FakeLLM()
+    outcome = asyncio.run(diagnose(
+        "diagnose", "ns", Backend(), [Role("k8s", "Kubernetes"), Role("other", "Other")], llm,
+        config_for(
+            "static_initial", max_rounds=1, max_steps=2, initial_team=("k8s",),
+        ),
+    ))
+
+    assert outcome["team_selection"] == {
+        "method": "paired_full_initial", "roles": ["k8s"], "max_team_size": 3,
+        "freeze_after_selection": True,
+    }
+    assert outcome["rounds"][0]["team"] == ["k8s"]
+    assert "team_selection" not in llm.stages
+
+
+def test_static_initial_ignores_later_team_adjustment_requests():
+    item = candidate()
+    item.update(id="c1", confidence=0.7, gaps=[{
+        "id": "c1:g1", "missing_observation": "more", "tool": "exec_shell",
+        "args": ["kubectl get pods"], "decision_impact": "discriminate", "agents": ["k8s"],
+    }])
+
+    class AdjustLLM:
+        async def json(self, stage, messages, **kwargs):
+            assert stage == "stop_adjust"
+            return {
+                "p_close": 0.9, "delta_p": 0.9, "add_roles": ["other"],
+                "remove_roles": ["k8s"], "focus_gap_id": None, "focus_owner": None,
+                "reason": "request a change",
+            }
+
+    team = [Role("k8s", "Kubernetes")]
+    decision, next_team, _ = asyncio.run(stop_or_adjust(
+        {"candidates": [item]}, team,
+        [team[0], Role("other", "Other")], 1, AdjustLLM(),
+        config_for("static_initial", max_rounds=3, initial_team=("k8s",)), None, 0,
+    ))
+    assert next_team == team
+    assert decision["team_frozen"] is True
+    assert decision["requested_add_roles"] == []
+    assert decision["add_roles"] == [] and decision["remove_roles"] == []
 
 
 def test_workspace_merges_same_root_cause_without_vote_scoring():

@@ -64,6 +64,10 @@ async def main() -> None:
         help="Expert count: dynamic-team cap for ours; random team size for vanilla_mas (default: 3)",
     )
     parser.add_argument(
+        "--initial-team", nargs="+",
+        help="Ours static_initial: exact opening roles inherited from a paired Ours full trace",
+    )
+    parser.add_argument(
         "--vanilla-seed", type=int, default=0,
         help="Base seed for reproducible random vanilla_mas expert selection (default: 0)",
     )
@@ -152,6 +156,8 @@ async def main() -> None:
         parser.error("--epsilon is only configurable for ours")
     if args.combination_adjudication and args.method != "ours":
         parser.error("--combination-adjudication is only supported for ours")
+    if args.initial_team and (args.method != "ours" or args.ablation != "static_initial"):
+        parser.error("--initial-team requires --method ours --ablation static_initial")
     if args.method == "ours":
         config = config_for(
             args.ablation, max_rounds=args.max_rounds or 4, max_steps=max_steps,
@@ -159,6 +165,7 @@ async def main() -> None:
             force_rounds=args.force_rounds, epsilon=args.epsilon if args.epsilon is not None else 0.075,
             v2=args.v2, scan_rules=args.scan_rules,
             combination_adjudication=args.combination_adjudication,
+            initial_team=tuple(args.initial_team) if args.initial_team else None,
         )
     elif args.method == "vanilla_mas":
         config = ExperimentConfig(
