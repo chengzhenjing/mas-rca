@@ -3,6 +3,7 @@
 
 import os
 import json
+import time
 import yaml
 import logging
 from kubernetes import client
@@ -89,8 +90,8 @@ class Prometheus:
 
         if self.pvc_config_file:
             pvc_name = self._get_pvc_name_from_file(self.pvc_config_file)
-            if not self._pvc_exists(pvc_name):
-                self._apply_pvc()
+            self._wait_for_pvc_deleted(pvc_name)
+            self._apply_pvc()
 
         Helm.install(**{**self.helm_configs, "extra_args": extra_args})
         Helm.assert_if_deployed(self.namespace)
@@ -101,6 +102,16 @@ class Prometheus:
 
         if self.pvc_config_file:
             self._delete_pvc()
+
+    def _wait_for_pvc_deleted(self, pvc_name: str, timeout: int = 120):
+        """Keep teardown non-blocking, but never reuse a terminating claim."""
+        deadline = time.monotonic() + timeout
+        while self._pvc_exists(pvc_name):
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"PersistentVolumeClaim {pvc_name} still exists after {timeout} seconds"
+                )
+            time.sleep(2)
 
     def _apply_pvc(self):
         """Apply the PersistentVolumeClaim configuration."""

@@ -66,6 +66,14 @@ class PrometheusTest(unittest.TestCase):
         self.assertIn('--wait=false', delete_command)
         self.assertNotIn('--timeout=', delete_command)
 
+    @patch('aiopslab.service.telemetry.prometheus.time.sleep')
+    def test_deploy_waits_for_terminating_claim_to_disappear(self, sleep):
+        prom = Prometheus()
+        with patch.object(prom, '_pvc_exists', side_effect=[True, False]) as exists:
+            prom._wait_for_pvc_deleted('prometheus-pvc')
+        self.assertEqual(exists.call_count, 2)
+        sleep.assert_called_once_with(2)
+
 
 class KubectlCommandTest(unittest.TestCase):
     @patch('aiopslab.service.kubectl.subprocess.run')
