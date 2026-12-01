@@ -122,7 +122,12 @@ def _cleanup(orch: Orchestrator, *, native_recovery: bool = True) -> None:
                 pass
             problem.app.cleanup()
     if hasattr(orch, "prometheus"):
-        orch.prometheus.teardown()
+        try:
+            orch.prometheus.teardown()
+        except Exception as exc:
+            # Cleanup is best-effort: never replace a completed diagnosis with a
+            # telemetry teardown error. The next deploy still validates readiness.
+            print(f"[cleanup warning] Prometheus teardown failed: {type(exc).__name__}: {exc}", flush=True)
 
 
 def _collect_services(orch, namespace: str, memory: MemoryStore | None, context: dict, before: str) -> dict:

@@ -56,6 +56,16 @@ class PrometheusTest(unittest.TestCase):
         self.assertEqual(claim['metadata']['namespace'], 'observe')
         self.assertEqual(claim['spec']['storageClassName'], 'standard')
 
+    @patch('aiopslab.service.telemetry.prometheus.KubeCtl')
+    def test_claim_deletion_does_not_block_on_pod_termination(self, kubectl):
+        kubectl.return_value.exec_command.side_effect = ['prometheus-pvc', None]
+
+        Prometheus()._delete_pvc()
+
+        delete_command = kubectl.return_value.exec_command.call_args_list[1].args[0]
+        self.assertIn('--wait=false', delete_command)
+        self.assertNotIn('--timeout=', delete_command)
+
 
 class KubectlCommandTest(unittest.TestCase):
     @patch('aiopslab.service.kubectl.subprocess.run')

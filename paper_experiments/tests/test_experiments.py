@@ -9,7 +9,7 @@ from paper_experiments.common import ExperimentConfig, Role, config_for
 from paper_experiments.core import (
     MemoryStore, build_workspace, candidate_key, diagnose, ranked, stop_or_adjust,
 )
-from paper_experiments.runner import make_result, run_external_problem, write_summary
+from paper_experiments.runner import _cleanup, make_result, run_external_problem, write_summary
 
 
 def candidate(name="user-service", confidence=0.6):
@@ -86,6 +86,18 @@ def test_static_initial_ignores_later_team_adjustment_requests():
     assert decision["team_frozen"] is True
     assert decision["requested_add_roles"] == []
     assert decision["add_roles"] == [] and decision["remove_roles"] == []
+
+
+def test_prometheus_cleanup_warning_does_not_invalidate_diagnosis(capsys):
+    class BrokenPrometheus:
+        def teardown(self):
+            raise RuntimeError("PVC deletion timed out")
+
+    _cleanup(SimpleNamespace(session=None, prometheus=BrokenPrometheus()))
+
+    output = capsys.readouterr().out
+    assert "cleanup warning" in output
+    assert "PVC deletion timed out" in output
 
 
 def test_workspace_merges_same_root_cause_without_vote_scoring():
