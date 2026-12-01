@@ -50,18 +50,16 @@ def test_build_tasks_selects_cases_and_methods():
     assert tasks[0]["row"]["episode_id"] == "target_port_user--baseline--r001"
 
 
-def test_local_worker_config_has_four_isolated_workers():
+def test_local_worker_config_has_eight_isolated_workers():
     workers = parallel.load_workers(parallel.ROOT / ".parallel/local_workers.yaml")
 
-    assert [item.worker_id for item in workers] == [
-        "worker-a", "worker-b", "worker-c", "worker-d",
-    ]
-    assert [item.cluster for item in workers] == ["kind", "aiops-b", "aiops-c", "aiops-d"]
-    assert [item.prometheus_port for item in workers] == [32000, 32001, 32002, 32003]
-    assert [item.jaeger_port for item in workers] == [16686, 16687, 16688, 16689]
+    assert [item.worker_id for item in workers] == [f"worker-{c}" for c in "abcdefgh"]
+    assert [item.cluster for item in workers] == ["kind"] + [f"aiops-{c}" for c in "bcdefgh"]
+    assert [item.prometheus_port for item in workers] == list(range(32000, 32008))
+    assert [item.jaeger_port for item in workers] == list(range(16686, 16694))
 
 
-def test_parallel_pool_uses_four_workers(monkeypatch, tmp_path):
+def test_parallel_pool_uses_eight_workers(monkeypatch, tmp_path):
     active = 0
     max_active = 0
     assigned = []
@@ -81,25 +79,26 @@ def test_parallel_pool_uses_four_workers(monkeypatch, tmp_path):
 
     monkeypatch.setattr(parallel, "run_task", fake_run_task)
     workers = [
-        parallel.WorkerSpec("a", "kind", tmp_path / "a", 32000, 16686),
-        parallel.WorkerSpec("b", "aiops-b", tmp_path / "b", 32001, 16687),
-        parallel.WorkerSpec("c", "aiops-c", tmp_path / "c", 32002, 16688),
-        parallel.WorkerSpec("d", "aiops-d", tmp_path / "d", 32003, 16689),
+        parallel.WorkerSpec(
+            c, "kind" if c == "a" else f"aiops-{c}", tmp_path / c,
+            32000 + index, 16686 + index,
+        )
+        for index, c in enumerate("abcdefgh")
     ]
     tasks = [
         {"suite": "original", "method": "ours", "row": {"episode_id": f"case-{index}"}}
-        for index in range(8)
+        for index in range(16)
     ]
 
     state = asyncio.run(parallel.run_pool(tasks, workers, tmp_path))
 
-    assert max_active == 4
-    assert set(assigned) == {"a", "b", "c", "d"}
+    assert max_active == 8
+    assert set(assigned) == set("abcdefgh")
     assert state["status"] == "finished"
-    assert state["passed_runs"] == 8
+    assert state["passed_runs"] == 16
     assert state["current"] == {}
     saved = json.loads((tmp_path / "run_state.json").read_text(encoding="utf-8"))
-    assert saved["completed_runs"] == 8
+    assert saved["completed_runs"] == 16
 
 
 def test_jaeger_uses_worker_specific_port(monkeypatch):

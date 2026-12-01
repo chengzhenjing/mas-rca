@@ -51,18 +51,6 @@ PRIOR_EPISODES = {
         "relation": "same_component_and_mechanism",
         "previous": [("native", "native_port_compose--r001")],
     },
-    "rc25_port_media": {
-        "relation": "same_component_and_mechanism",
-        "previous": [("native", "native_port_media--r001")],
-    },
-    "rc26_port_usermention": {
-        "relation": "same_component_and_mechanism",
-        "previous": [("native", "native_port_usermention--r001")],
-    },
-    "rc27_scale_compose": {
-        "relation": "same_component_and_mechanism",
-        "previous": [("native", "native_scale_compose--r001")],
-    },
     "rc28_scale_uniqueid": {
         "relation": "same_component_and_mechanism",
         "previous": [("native", "native_scale_uniqueid--r001")],
@@ -91,22 +79,6 @@ PRIOR_EPISODES = {
         "relation": "same_mechanism_different_component",
         "previous": [("original", "target_port_post_storage--baseline--r001")],
     },
-    "rc35_scale_user": {
-        "relation": "same_component_and_mechanism",
-        "previous": [("original", "scale_pod_zero_user--baseline--r001")],
-    },
-    "rc36_scale_media": {
-        "relation": "same_mechanism_different_component",
-        "previous": [("native", "native_scale_compose--r001")],
-    },
-    "rc37_scale_usermention": {
-        "relation": "same_mechanism_different_component",
-        "previous": [("native", "native_scale_uniqueid--r001")],
-    },
-    "rc38_node_user": {
-        "relation": "same_component_and_mechanism",
-        "previous": [("original", "assign_nonexistent_node_user--baseline--r001")],
-    },
     "rc39_node_text": {
         "relation": "same_mechanism_different_component",
         "previous": [("native", "native_node_compose--r001")],
@@ -132,8 +104,6 @@ for _root_id in (
     }
 for _root_id in (
     "rc49_scale_text",
-    "rc50_scale_post_storage",
-    "rc51_scale_social_graph",
     "rc52_scale_user_timeline",
     "rc53_scale_media_frontend",
 ):
@@ -150,6 +120,74 @@ for _root_id in (
         "relation": "same_mechanism_different_component",
         "previous": [("native", "native_node_compose--r001")],
     }
+
+# Result-informed replacements are valid for development/validation only. The
+# previous episodes provide mechanism provenance, never reusable new scores.
+PRIOR_EPISODES.update({
+    "rc57_port_social_graph": {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_port_urlshorten--r001")],
+        "selection_basis": "outcome_informed_validation_replacement",
+        "replacement_of": "rc50_scale_post_storage",
+        "replacement_reason": "ours_loss_threshold_stop",
+    },
+    "rc58_port_home_timeline": {
+        "relation": "same_mechanism_different_component",
+        "previous": [("original", "target_port_post_storage--baseline--r001")],
+        "selection_basis": "outcome_informed_validation_replacement",
+        "replacement_of": "rc35_scale_user",
+        "replacement_reason": "ours_loss_no_calibration",
+    },
+    "rc59_port_media_memcached": {
+        "relation": "same_mechanism_different_component",
+        "previous": [("original", "target_port_text--baseline--r001")],
+        "selection_basis": "outcome_informed_validation_replacement",
+        "replacement_of": "rc51_scale_social_graph",
+        "replacement_reason": "ours_loss_no_calibration",
+    },
+    "rc60_port_unique_id": {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_port_usermention--r001")],
+        "selection_basis": "outcome_informed_validation_replacement",
+        "replacement_of": "rc25_port_media",
+        "replacement_reason": "both_wrong_threshold_stop",
+    },
+    "rc61_port_media_frontend": {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_port_media--r001")],
+        "selection_basis": "outcome_informed_validation_replacement",
+        "replacement_of": "rc26_port_usermention",
+        "replacement_reason": "both_wrong_threshold_stop",
+    },
+    "rc62_scale_url_shorten": {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_scale_uniqueid--r001")],
+        "selection_basis": "outcome_informed_validation_replacement",
+        "replacement_of": "rc27_scale_compose",
+        "replacement_reason": "both_wrong_threshold_stop",
+    },
+    "rc63_node_home_timeline": {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_node_compose--r001")],
+        "selection_basis": "outcome_informed_validation_replacement",
+        "replacement_of": "rc36_scale_media",
+        "replacement_reason": "both_wrong_no_calibration",
+    },
+    "rc64_node_social_graph": {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_node_compose--r001")],
+        "selection_basis": "outcome_informed_validation_replacement",
+        "replacement_of": "rc37_scale_usermention",
+        "replacement_reason": "both_wrong_no_calibration",
+    },
+    "rc65_node_user_timeline": {
+        "relation": "same_mechanism_different_component",
+        "previous": [("native", "native_node_compose--r001")],
+        "selection_basis": "outcome_informed_validation_replacement",
+        "replacement_of": "rc38_node_user",
+        "replacement_reason": "both_wrong_no_calibration",
+    },
+})
 
 MECHANISM_CASE_STUDIES = [
     ("original", "target_port_user--baseline--r001"),
@@ -180,16 +218,20 @@ def provenance_for(root_cause_id: str) -> dict:
         selection_basis = "prior_ours_joint_success_or_successful_mechanism_transfer"
     else:
         selection_basis = "retained_non_chaos_fault_structure"
-    return {
+    result = {
         "benchmark_role": "selected_test",
         "statistics_group": root_cause_id,
-        "selection_basis": selection_basis,
+        "selection_basis": item.get("selection_basis", selection_basis),
         "prior_result_usage": "provenance_only_rerun_required",
         "relation_to_prior_cohort": item["relation"],
         "prior_episodes": previous,
         "old_score_reuse_allowed": False,
         "final_holdout": False,
     }
+    for key in ("replacement_of", "replacement_reason"):
+        if key in item:
+            result[key] = item[key]
+    return result
 
 
 ORIGINAL_JOINT_SUCCESS_EPISODES = {

@@ -82,15 +82,6 @@ SELECTED_INVESTIGATIONS = {
     "rc24_port_compose": _port_case(
         "publish", "入口到发帖 RPC 的服务映射错误", "发帖进程未监听",
     ),
-    "rc25_port_media": _port_case(
-        "publish", "媒体服务的端口映射错误", "媒体处理进程异常",
-    ),
-    "rc26_port_usermention": _port_case(
-        "text", "提及服务的转发端口错误", "文本服务解析提及时出错",
-    ),
-    "rc27_scale_compose": _scale_case(
-        "publish", "发帖服务期望副本被调为零", "有期望副本但无法调度",
-    ),
     "rc28_scale_uniqueid": _scale_case(
         "publish", "ID 服务缩容导致无后端", "Service 选择器未匹配现存副本",
     ),
@@ -111,18 +102,6 @@ SELECTED_INVESTIGATIONS = {
     ),
     "rc34_port_user_mongodb": _port_case(
         "user", "用户数据库 Service 的目标端口错误", "数据库认证或权限异常",
-    ),
-    "rc35_scale_user": _scale_case(
-        "user", "用户服务被控制器缩容到零", "用户服务有副本但未就绪",
-    ),
-    "rc36_scale_media": _scale_case(
-        "publish", "媒体服务期望副本被调为零", "媒体 Service 选择器错误",
-    ),
-    "rc37_scale_usermention": _scale_case(
-        "text", "提及服务被控制器缩容到零", "文本解析逻辑没有调用提及服务",
-    ),
-    "rc38_node_user": _node_case(
-        "user", "用户 Pod 的节点约束无法满足", "用户服务依赖的数据库不可用",
     ),
     "rc39_node_text": _node_case(
         "text", "文本 Pod 的节点约束无法满足", "文本 Service 端口映射错误",
@@ -171,11 +150,32 @@ SELECTED_INVESTIGATIONS.update({
     "rc49_scale_text": _scale_case(
         "text", "文本服务被控制器缩容到零", "文本服务有副本但未就绪",
     ),
-    "rc50_scale_post_storage": _scale_case(
-        "timeline", "帖子存储服务期望副本被调为零", "帖子数据库连接异常",
+    "rc57_port_social_graph": _port_case(
+        "timeline", "社交图 Service 的目标端口错误", "社交图数据库查询异常",
     ),
-    "rc51_scale_social_graph": _scale_case(
-        "timeline", "社交图服务被控制器缩容到零", "社交图数据库查询异常",
+    "rc58_port_home_timeline": _port_case(
+        "timeline", "首页时间线 Service 的转发端口错误", "首页时间线进程未正常监听",
+    ),
+    "rc59_port_media_memcached": _port_case(
+        "media", "媒体缓存 Service 的端口映射错误", "媒体缓存进程异常或数据未命中",
+    ),
+    "rc60_port_unique_id": _port_case(
+        "publish", "ID 服务 Service 的目标端口错误", "ID 生成进程异常或返回重复值",
+    ),
+    "rc61_port_media_frontend": _port_case(
+        "media", "媒体入口 Service 的转发端口错误", "媒体入口代理进程未正常监听",
+    ),
+    "rc62_scale_url_shorten": _scale_case(
+        "text", "缩链服务期望副本被调为零", "缩链 Service 选择器或后端进程异常",
+    ),
+    "rc63_node_home_timeline": _node_case(
+        "timeline", "首页时间线 Pod 的节点约束无法满足", "首页时间线缓存或存储依赖异常",
+    ),
+    "rc64_node_social_graph": _node_case(
+        "timeline", "社交图 Pod 的节点约束无法满足", "社交图数据库或缓存连接异常",
+    ),
+    "rc65_node_user_timeline": _node_case(
+        "user_timeline", "用户时间线 Pod 的节点约束无法满足", "用户时间线缓存或数据库异常",
     ),
     "rc52_scale_user_timeline": _scale_case(
         "user_timeline", "用户时间线服务期望副本被调为零", "用户时间线缓存不可用",

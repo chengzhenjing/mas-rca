@@ -25,6 +25,15 @@ def test_selected_plan_loads_explicit_native_mechanisms():
         "rc09_port_vs_listen--r001": "misconfig_k8s",
         "rc23_auth_chain--r001": "revoke_auth",
         "rc29_node_compose--r001": "assign_to_non_existent_node",
+        "rc57_port_social_graph--r001": "misconfig_k8s",
+        "rc58_port_home_timeline--r001": "misconfig_k8s",
+        "rc59_port_media_memcached--r001": "misconfig_k8s",
+        "rc60_port_unique_id--r001": "misconfig_k8s",
+        "rc61_port_media_frontend--r001": "misconfig_k8s",
+        "rc62_scale_url_shorten--r001": "scale_pods_to_zero",
+        "rc63_node_home_timeline--r001": "assign_to_non_existent_node",
+        "rc64_node_social_graph--r001": "assign_to_non_existent_node",
+        "rc65_node_user_timeline--r001": "assign_to_non_existent_node",
     }
     for episode_id, mechanism in expected.items():
         row = load_episode(PLAN, episode_id)

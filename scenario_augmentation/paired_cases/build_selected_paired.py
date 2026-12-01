@@ -56,9 +56,6 @@ SELECTED_GROUND_TRUTHS = {
     "rc17_port_chain": _gt("Service", "url-shorten-service"),
     "rc23_auth_chain": _gt("Deployment", "user-mongodb", "Application", "Authentication Issue"),
     "rc24_port_compose": _gt("Service", "compose-post-service"),
-    "rc25_port_media": _gt("Service", "media-service"),
-    "rc26_port_usermention": _gt("Service", "user-mention-service"),
-    "rc27_scale_compose": _gt("Deployment", "compose-post-service", fault_type="Operation Error"),
     "rc28_scale_uniqueid": _gt("Deployment", "unique-id-service", fault_type="Operation Error"),
     "rc29_node_compose": _gt("Deployment", "compose-post-service", fault_type="Dependency Problem"),
     "rc30_port_user": _gt("Service", "user-service"),
@@ -66,10 +63,6 @@ SELECTED_GROUND_TRUTHS = {
     "rc32_port_nginx": _gt("Service", "nginx-thrift"),
     "rc33_port_user_memcached": _gt("Service", "user-memcached"),
     "rc34_port_user_mongodb": _gt("Service", "user-mongodb"),
-    "rc35_scale_user": _gt("Deployment", "user-service", fault_type="Operation Error"),
-    "rc36_scale_media": _gt("Deployment", "media-service", fault_type="Operation Error"),
-    "rc37_scale_usermention": _gt("Deployment", "user-mention-service", fault_type="Operation Error"),
-    "rc38_node_user": _gt("Deployment", "user-service", fault_type="Dependency Problem"),
     "rc39_node_text": _gt("Deployment", "text-service", fault_type="Dependency Problem"),
     "rc40_port_social_graph_mongodb": _gt("Service", "social-graph-mongodb"),
     "rc41_port_social_graph_redis": _gt("Service", "social-graph-redis"),
@@ -81,13 +74,20 @@ SELECTED_GROUND_TRUTHS = {
     "rc47_port_url_shorten_mongodb": _gt("Service", "url-shorten-mongodb"),
     "rc48_port_media_mongodb": _gt("Service", "media-mongodb"),
     "rc49_scale_text": _gt("Deployment", "text-service", fault_type="Operation Error"),
-    "rc50_scale_post_storage": _gt("Deployment", "post-storage-service", fault_type="Operation Error"),
-    "rc51_scale_social_graph": _gt("Deployment", "social-graph-service", fault_type="Operation Error"),
     "rc52_scale_user_timeline": _gt("Deployment", "user-timeline-service", fault_type="Operation Error"),
     "rc53_scale_media_frontend": _gt("Deployment", "media-frontend", fault_type="Operation Error"),
     "rc54_node_media": _gt("Deployment", "media-service", fault_type="Dependency Problem"),
     "rc55_node_url_shorten": _gt("Deployment", "url-shorten-service", fault_type="Dependency Problem"),
     "rc56_node_post_storage": _gt("Deployment", "post-storage-service", fault_type="Dependency Problem"),
+    "rc57_port_social_graph": _gt("Service", "social-graph-service"),
+    "rc58_port_home_timeline": _gt("Service", "home-timeline-service"),
+    "rc59_port_media_memcached": _gt("Service", "media-memcached"),
+    "rc60_port_unique_id": _gt("Service", "unique-id-service"),
+    "rc61_port_media_frontend": _gt("Service", "media-frontend"),
+    "rc62_scale_url_shorten": _gt("Deployment", "url-shorten-service", fault_type="Operation Error"),
+    "rc63_node_home_timeline": _gt("Deployment", "home-timeline-service", fault_type="Dependency Problem"),
+    "rc64_node_social_graph": _gt("Deployment", "social-graph-service", fault_type="Dependency Problem"),
+    "rc65_node_user_timeline": _gt("Deployment", "user-timeline-service", fault_type="Dependency Problem"),
 }
 
 
@@ -134,7 +134,10 @@ def generate_plan() -> None:
         "experiment": {
             "name": "selected_test_37_root_causes",
             "seed": SEED_BASE,
-            "description": "37个根因各1个episode；原始13例为开发集，Chaos案例已排除",
+            "description": (
+                "37个根因各1个episode；原始13例为开发集，Chaos案例已排除；"
+                "其中9例为结果知情的验证集替换，不作独立holdout"
+            ),
         },
         "execution": {
             "command_template": (

@@ -681,13 +681,22 @@ def _extracted_evidence_ids(messages: list[dict], records: dict[str, dict]) -> d
 
 
 def _expert_prompt_messages(messages: list[dict], records: dict[str, dict]) -> list[dict]:
-    """Keep native tool messages, but replace every old raw output with a reference."""
+    """Compress completed tool batches, retaining the latest parallel batch verbatim."""
     prompt_messages = copy.deepcopy(messages)
     tool_indexes = [index for index, message in enumerate(prompt_messages) if message.get("role") == "tool"]
     if len(tool_indexes) < 2:
         return prompt_messages
+    latest_call_index = max((
+        index for index, message in enumerate(prompt_messages)
+        if message.get("role") == "assistant" and message.get("tool_calls")
+    ), default=-1)
+    latest_batch = {
+        index for index in tool_indexes if index > latest_call_index
+    } if latest_call_index >= 0 else {tool_indexes[-1]}
     extracted = _extracted_evidence_ids(prompt_messages, records)
-    for index in tool_indexes[:-1]:
+    for index in tool_indexes:
+        if index in latest_batch:
+            continue
         message = prompt_messages[index]
         try:
             content = json.loads(message.get("content", ""))
@@ -1034,6 +1043,10 @@ def build_workspace(outputs: dict) -> dict:
             node["agents"].append(agent)
             node["raw_scores"].append({"agent": agent, "confidence": candidate["confidence"]})
             for evidence in candidate["evidence"]:
+                # Keep non-verbatim quotes in the expert output for auditing, but never
+                # let them contribute to workspace ranking, calibration, or memory.
+                if evidence.get("quote_verified") is False:
+                    continue
                 evidence_id = _evidence_id(evidence["observation"])
                 record = registry.setdefault(evidence_id, {
                     "id": evidence_id, "observation": evidence["observation"],

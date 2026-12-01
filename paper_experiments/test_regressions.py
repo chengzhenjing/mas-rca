@@ -827,6 +827,74 @@ class ContextOptimizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["tool_results"]["app_service:q1"]["output"], "FIRST_RAW_SECRET")
         self.assertEqual(result["candidates"][0]["evidence"][0]["observation"], "FIRST_RAW_SECRET")
 
+    async def test_latest_parallel_tool_batch_remains_verbatim_until_next_batch(self):
+        class RawBackend(ToolBackend):
+            async def execute(self, tool, parameters):
+                self.calls.append((tool, parameters))
+                return {
+                    "first": "FIRST_PARALLEL_RAW",
+                    "second": "SECOND_PARALLEL_RAW",
+                    "third": "THIRD_LATEST_RAW",
+                }[parameters["command"]]
+
+        calls = [
+            SimpleNamespace(id=f"call_{command}", function=SimpleNamespace(
+                name="exec_shell", arguments=json.dumps({"command": command}),
+            ))
+            for command in ("first", "second")
+        ]
+        final = candidate(evidence=[{
+            "source_id": "app_service:q1", "observation": "FIRST_PARALLEL_RAW",
+            "relation": "SUPPORTS",
+        }])
+        llm = FakeLLM([
+            Message("", calls), native_tool_call("third"), json.dumps({"candidates": [final]}),
+        ])
+        result = await run_expert(
+            APP, "task", NAMESPACE, RawBackend(), llm, ExperimentConfig(max_steps=4),
+        )
+
+        first_batch_prompt = llm.calls[1][1]
+        first_batch = [json.loads(item["content"]) for item in first_batch_prompt if item["role"] == "tool"]
+        self.assertEqual(
+            [item["output"] for item in first_batch],
+            ["FIRST_PARALLEL_RAW", "SECOND_PARALLEL_RAW"],
+        )
+
+        next_batch_prompt = llm.calls[2][1]
+        tool_messages = [json.loads(item["content"]) for item in next_batch_prompt if item["role"] == "tool"]
+        self.assertEqual(len(tool_messages), 3)
+        self.assertTrue(all("output" not in item for item in tool_messages[:2]))
+        self.assertEqual([item["source_id"] for item in tool_messages[:2]], [
+            "app_service:q1", "app_service:q2",
+        ])
+        self.assertEqual(tool_messages[2]["output"], "THIRD_LATEST_RAW")
+        self.assertEqual(result["candidates"][0]["evidence"][0]["observation"], "FIRST_PARALLEL_RAW")
+
+    def test_unverified_evidence_is_excluded_from_workspace_scoring(self):
+        verified = self.evidence("VERIFIED_QUOTE")
+        verified["quote_verified"] = True
+        unverified = self.evidence("INVENTED_QUOTE")
+        unverified.update({
+            "source_id": "app_service:q2", "quote_verified": False,
+            "quote_warning": "Evidence observation is not a verbatim substring of the cited tool output",
+        })
+        mixed = candidate(evidence=[verified, unverified])
+        unsupported = candidate("Code Defect", evidence=[unverified])
+        unsupported["component"]["name"] = "frontend"
+        outputs = {"app_service": {"candidates": [mixed, unsupported]}}
+
+        workspace = build_workspace(outputs)
+
+        self.assertEqual(len(workspace["candidates"]), 2)
+        by_name = {item["component"]["name"]: item for item in workspace["candidates"]}
+        self.assertEqual(len(by_name["geo"]["evidence"]), 1)
+        self.assertEqual(by_name["frontend"]["evidence"], [])
+        self.assertEqual([item["observation"] for item in workspace["evidence"]], ["VERIFIED_QUOTE"])
+        self.assertEqual(workspace["evidence_stats"], {"unique": 1, "duplicates": 0})
+        self.assertEqual(outputs["app_service"]["candidates"][0]["evidence"][1]["quote_verified"], False)
+        self.assertIn("quote_warning", outputs["app_service"]["candidates"][0]["evidence"][1])
+
     async def test_incident_cache_reuses_raw_record_and_reports_round_deltas(self):
         from .core import CachedToolBackend, collect_evidence
 

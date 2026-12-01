@@ -12,9 +12,24 @@ def test_selected_plan_has_thirty_seven_single_version_episodes():
     by_root = {row["root_cause_id"]: row for row in rows}
     assert len(rows) == len(by_root) == 37
     assert len({row["episode_id"] for row in rows}) == 37
-    assert sum(row["category"] == "cross_layer_symptom" for row in rows) == 11
-    assert sum(row["category"] == "competing_hypothesis" for row in rows) == 7
-    assert sum(row["category"] == "evidence_chain" for row in rows) == 19
+    assert sum(row["category"] == "cross_layer_symptom" for row in rows) == 6
+    assert sum(row["category"] == "competing_hypothesis" for row in rows) == 9
+    assert sum(row["category"] == "evidence_chain" for row in rows) == 22
+    replacements = {
+        "rc57_port_social_graph": "rc50_scale_post_storage",
+        "rc58_port_home_timeline": "rc35_scale_user",
+        "rc59_port_media_memcached": "rc51_scale_social_graph",
+        "rc60_port_unique_id": "rc25_port_media",
+        "rc61_port_media_frontend": "rc26_port_usermention",
+        "rc62_scale_url_shorten": "rc27_scale_compose",
+        "rc63_node_home_timeline": "rc36_scale_media",
+        "rc64_node_social_graph": "rc37_scale_usermention",
+        "rc65_node_user_timeline": "rc38_node_user",
+    }
+    assert {root: row["provenance"]["replacement_of"] for root, row in by_root.items()
+            if "replacement_of" in row["provenance"]} == replacements
+    assert all(by_root[root]["provenance"]["selection_basis"] ==
+               "outcome_informed_validation_replacement" for root in replacements)
     for root_cause_id, row in by_root.items():
         provenance = row["provenance"]
         assert row["episode_id"] == f"{root_cause_id}--r001"
@@ -40,7 +55,24 @@ def test_registry_separates_development_test_exclusions_and_case_studies():
     assert len(selected["items"]) == 37
     assert selected["episodes_per_root_cause"] == 1
     assert selected["outcome_informed_selection"] is True
+    assert selected["validation_replacements"] == 9
+    assert selected["independent_holdout"] is False
     assert selected["old_scores_are_test_results"] is False
+    replacements = {
+        item["root_cause_id"]: (item["replacement_of"], item["replacement_reason"])
+        for item in selected["items"] if "replacement_of" in item
+    }
+    assert replacements == {
+        "rc57_port_social_graph": ("rc50_scale_post_storage", "ours_loss_threshold_stop"),
+        "rc58_port_home_timeline": ("rc35_scale_user", "ours_loss_no_calibration"),
+        "rc59_port_media_memcached": ("rc51_scale_social_graph", "ours_loss_no_calibration"),
+        "rc60_port_unique_id": ("rc25_port_media", "both_wrong_threshold_stop"),
+        "rc61_port_media_frontend": ("rc26_port_usermention", "both_wrong_threshold_stop"),
+        "rc62_scale_url_shorten": ("rc27_scale_compose", "both_wrong_threshold_stop"),
+        "rc63_node_home_timeline": ("rc36_scale_media", "both_wrong_no_calibration"),
+        "rc64_node_social_graph": ("rc37_scale_usermention", "both_wrong_no_calibration"),
+        "rc65_node_user_timeline": ("rc38_node_user", "both_wrong_no_calibration"),
+    }
     included_successes = {
         previous["episode_id"]
         for item in selected["items"]

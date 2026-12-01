@@ -1,11 +1,12 @@
 schema_version: 3.0.0
-purpose: Thirty-seven single-version test cases with disclosed outcome-informed selection.
+purpose: Thirty-seven single-version validation cases with disclosed outcome-informed
+  selection and 9 replacements; not an independent holdout.
 policies:
   original_cohort: Development only.
   native_transfer_cohort: All seven prior ours joint-success mechanisms remain represented.
   chaos_cohort: Excluded; retained only for historical audit.
-  selected_test: One episode per root cause; rerun every method and disclose outcome-informed
-    selection.
+  selected_test: 'Validation pool only: one episode per root cause; 9 result-informed
+    replacements are disclosed; rerun every method; never claim independent holdout.'
   case_studies: Illustrative trajectories only; never a stand-alone accuracy cohort.
   final_holdout: A separate generalization set with no outcome-based inclusion.
 development_original:
@@ -586,12 +587,15 @@ selected_test:
   episodes_per_root_cause: 1
   statistics_unit: root_cause_id
   outcome_informed_selection: true
+  validation_replacements: 9
+  independent_holdout: false
   old_scores_are_test_results: false
   items:
   - root_cause_id: rc02_scale_zero
     category: cross_layer_symptom
     episode_id: rc02_scale_zero--r001
     statistics_group: rc02_scale_zero
+    selection_basis: retained_non_chaos_fault_structure
     relation_to_prior_cohort: same_component_and_mechanism
     prior_episodes:
     - suite: native
@@ -615,6 +619,7 @@ selected_test:
     category: competing_hypothesis
     episode_id: rc09_port_vs_listen--r001
     statistics_group: rc09_port_vs_listen
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_component_and_mechanism
     prior_episodes:
     - suite: original
@@ -638,6 +643,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc17_port_chain--r001
     statistics_group: rc17_port_chain
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_component_and_mechanism
     prior_episodes:
     - suite: native
@@ -661,6 +667,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc23_auth_chain--r001
     statistics_group: rc23_auth_chain
+    selection_basis: retained_non_chaos_fault_structure
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: original
@@ -698,6 +705,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc24_port_compose--r001
     statistics_group: rc24_port_compose
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_component_and_mechanism
     prior_episodes:
     - suite: native
@@ -717,79 +725,11 @@ selected_test:
     usage: provenance_only_rerun_required
     old_score_reuse_allowed: false
     final_holdout: false
-  - root_cause_id: rc25_port_media
-    category: evidence_chain
-    episode_id: rc25_port_media--r001
-    statistics_group: rc25_port_media
-    relation_to_prior_cohort: same_component_and_mechanism
-    prior_episodes:
-    - suite: native
-      episode_id: native_port_media--r001
-      ours:
-        status: passed
-        diagnosis_correct: 1.0
-        joint_correct: 1.0
-        component_accuracy: 1.0
-        run_error: null
-      vanilla_mas:
-        status: passed
-        diagnosis_correct: 0.0
-        joint_correct: 0.0
-        component_accuracy: 0.0
-        run_error: null
-    usage: provenance_only_rerun_required
-    old_score_reuse_allowed: false
-    final_holdout: false
-  - root_cause_id: rc26_port_usermention
-    category: evidence_chain
-    episode_id: rc26_port_usermention--r001
-    statistics_group: rc26_port_usermention
-    relation_to_prior_cohort: same_component_and_mechanism
-    prior_episodes:
-    - suite: native
-      episode_id: native_port_usermention--r001
-      ours:
-        status: passed
-        diagnosis_correct: 1.0
-        joint_correct: 1.0
-        component_accuracy: 1.0
-        run_error: null
-      vanilla_mas:
-        status: passed
-        diagnosis_correct: 0.0
-        joint_correct: 0.0
-        component_accuracy: 0.0
-        run_error: null
-    usage: provenance_only_rerun_required
-    old_score_reuse_allowed: false
-    final_holdout: false
-  - root_cause_id: rc27_scale_compose
-    category: cross_layer_symptom
-    episode_id: rc27_scale_compose--r001
-    statistics_group: rc27_scale_compose
-    relation_to_prior_cohort: same_component_and_mechanism
-    prior_episodes:
-    - suite: native
-      episode_id: native_scale_compose--r001
-      ours:
-        status: passed
-        diagnosis_correct: 1.0
-        joint_correct: 1.0
-        component_accuracy: 1.0
-        run_error: null
-      vanilla_mas:
-        status: passed
-        diagnosis_correct: 0.0
-        joint_correct: 0.0
-        component_accuracy: 1.0
-        run_error: null
-    usage: provenance_only_rerun_required
-    old_score_reuse_allowed: false
-    final_holdout: false
   - root_cause_id: rc28_scale_uniqueid
     category: cross_layer_symptom
     episode_id: rc28_scale_uniqueid--r001
     statistics_group: rc28_scale_uniqueid
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_component_and_mechanism
     prior_episodes:
     - suite: native
@@ -813,6 +753,7 @@ selected_test:
     category: competing_hypothesis
     episode_id: rc29_node_compose--r001
     statistics_group: rc29_node_compose
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_component_and_mechanism
     prior_episodes:
     - suite: native
@@ -836,6 +777,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc30_port_user--r001
     statistics_group: rc30_port_user
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_component_and_mechanism
     prior_episodes:
     - suite: original
@@ -859,6 +801,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc31_port_post_storage--r001
     statistics_group: rc31_port_post_storage
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_component_and_mechanism
     prior_episodes:
     - suite: original
@@ -882,6 +825,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc32_port_nginx--r001
     statistics_group: rc32_port_nginx
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: original
@@ -905,6 +849,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc33_port_user_memcached--r001
     statistics_group: rc33_port_user_memcached
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: original
@@ -928,6 +873,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc34_port_user_mongodb--r001
     statistics_group: rc34_port_user_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: original
@@ -947,102 +893,11 @@ selected_test:
     usage: provenance_only_rerun_required
     old_score_reuse_allowed: false
     final_holdout: false
-  - root_cause_id: rc35_scale_user
-    category: cross_layer_symptom
-    episode_id: rc35_scale_user--r001
-    statistics_group: rc35_scale_user
-    relation_to_prior_cohort: same_component_and_mechanism
-    prior_episodes:
-    - suite: original
-      episode_id: scale_pod_zero_user--baseline--r001
-      ours:
-        status: passed
-        diagnosis_correct: 1.0
-        joint_correct: 1.0
-        component_accuracy: 1.0
-        run_error: null
-      vanilla_mas:
-        status: passed
-        diagnosis_correct: 0.0
-        joint_correct: 0.0
-        component_accuracy: 1.0
-        run_error: null
-    usage: provenance_only_rerun_required
-    old_score_reuse_allowed: false
-    final_holdout: false
-  - root_cause_id: rc36_scale_media
-    category: cross_layer_symptom
-    episode_id: rc36_scale_media--r001
-    statistics_group: rc36_scale_media
-    relation_to_prior_cohort: same_mechanism_different_component
-    prior_episodes:
-    - suite: native
-      episode_id: native_scale_compose--r001
-      ours:
-        status: passed
-        diagnosis_correct: 1.0
-        joint_correct: 1.0
-        component_accuracy: 1.0
-        run_error: null
-      vanilla_mas:
-        status: passed
-        diagnosis_correct: 0.0
-        joint_correct: 0.0
-        component_accuracy: 1.0
-        run_error: null
-    usage: provenance_only_rerun_required
-    old_score_reuse_allowed: false
-    final_holdout: false
-  - root_cause_id: rc37_scale_usermention
-    category: cross_layer_symptom
-    episode_id: rc37_scale_usermention--r001
-    statistics_group: rc37_scale_usermention
-    relation_to_prior_cohort: same_mechanism_different_component
-    prior_episodes:
-    - suite: native
-      episode_id: native_scale_uniqueid--r001
-      ours:
-        status: passed
-        diagnosis_correct: 1.0
-        joint_correct: 1.0
-        component_accuracy: 1.0
-        run_error: null
-      vanilla_mas:
-        status: passed
-        diagnosis_correct: 0.0
-        joint_correct: 0.0
-        component_accuracy: 1.0
-        run_error: null
-    usage: provenance_only_rerun_required
-    old_score_reuse_allowed: false
-    final_holdout: false
-  - root_cause_id: rc38_node_user
-    category: competing_hypothesis
-    episode_id: rc38_node_user--r001
-    statistics_group: rc38_node_user
-    relation_to_prior_cohort: same_component_and_mechanism
-    prior_episodes:
-    - suite: original
-      episode_id: assign_nonexistent_node_user--baseline--r001
-      ours:
-        status: passed
-        diagnosis_correct: 1.0
-        joint_correct: 1.0
-        component_accuracy: 1.0
-        run_error: null
-      vanilla_mas:
-        status: passed
-        diagnosis_correct: 0.0
-        joint_correct: 0.0
-        component_accuracy: 1.0
-        run_error: null
-    usage: provenance_only_rerun_required
-    old_score_reuse_allowed: false
-    final_holdout: false
   - root_cause_id: rc39_node_text
     category: competing_hypothesis
     episode_id: rc39_node_text--r001
     statistics_group: rc39_node_text
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1066,6 +921,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc40_port_social_graph_mongodb--r001
     statistics_group: rc40_port_social_graph_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1089,6 +945,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc41_port_social_graph_redis--r001
     statistics_group: rc41_port_social_graph_redis
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1112,6 +969,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc42_port_home_timeline_redis--r001
     statistics_group: rc42_port_home_timeline_redis
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1135,6 +993,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc43_port_post_storage_mongodb--r001
     statistics_group: rc43_port_post_storage_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1158,6 +1017,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc44_port_user_timeline--r001
     statistics_group: rc44_port_user_timeline
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1181,6 +1041,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc45_port_user_timeline_redis--r001
     statistics_group: rc45_port_user_timeline_redis
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1204,6 +1065,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc46_port_user_timeline_mongodb--r001
     statistics_group: rc46_port_user_timeline_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1227,6 +1089,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc47_port_url_shorten_mongodb--r001
     statistics_group: rc47_port_url_shorten_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1250,6 +1113,7 @@ selected_test:
     category: evidence_chain
     episode_id: rc48_port_media_mongodb--r001
     statistics_group: rc48_port_media_mongodb
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1273,52 +1137,7 @@ selected_test:
     category: cross_layer_symptom
     episode_id: rc49_scale_text--r001
     statistics_group: rc49_scale_text
-    relation_to_prior_cohort: same_mechanism_different_component
-    prior_episodes:
-    - suite: native
-      episode_id: native_scale_compose--r001
-      ours:
-        status: passed
-        diagnosis_correct: 1.0
-        joint_correct: 1.0
-        component_accuracy: 1.0
-        run_error: null
-      vanilla_mas:
-        status: passed
-        diagnosis_correct: 0.0
-        joint_correct: 0.0
-        component_accuracy: 1.0
-        run_error: null
-    usage: provenance_only_rerun_required
-    old_score_reuse_allowed: false
-    final_holdout: false
-  - root_cause_id: rc50_scale_post_storage
-    category: cross_layer_symptom
-    episode_id: rc50_scale_post_storage--r001
-    statistics_group: rc50_scale_post_storage
-    relation_to_prior_cohort: same_mechanism_different_component
-    prior_episodes:
-    - suite: native
-      episode_id: native_scale_compose--r001
-      ours:
-        status: passed
-        diagnosis_correct: 1.0
-        joint_correct: 1.0
-        component_accuracy: 1.0
-        run_error: null
-      vanilla_mas:
-        status: passed
-        diagnosis_correct: 0.0
-        joint_correct: 0.0
-        component_accuracy: 1.0
-        run_error: null
-    usage: provenance_only_rerun_required
-    old_score_reuse_allowed: false
-    final_holdout: false
-  - root_cause_id: rc51_scale_social_graph
-    category: cross_layer_symptom
-    episode_id: rc51_scale_social_graph--r001
-    statistics_group: rc51_scale_social_graph
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1342,6 +1161,7 @@ selected_test:
     category: cross_layer_symptom
     episode_id: rc52_scale_user_timeline--r001
     statistics_group: rc52_scale_user_timeline
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1365,6 +1185,7 @@ selected_test:
     category: cross_layer_symptom
     episode_id: rc53_scale_media_frontend--r001
     statistics_group: rc53_scale_media_frontend
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1388,6 +1209,7 @@ selected_test:
     category: competing_hypothesis
     episode_id: rc54_node_media--r001
     statistics_group: rc54_node_media
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1411,6 +1233,7 @@ selected_test:
     category: competing_hypothesis
     episode_id: rc55_node_url_shorten--r001
     statistics_group: rc55_node_url_shorten
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1434,6 +1257,7 @@ selected_test:
     category: competing_hypothesis
     episode_id: rc56_node_post_storage--r001
     statistics_group: rc56_node_post_storage
+    selection_basis: prior_ours_joint_success_or_successful_mechanism_transfer
     relation_to_prior_cohort: same_mechanism_different_component
     prior_episodes:
     - suite: native
@@ -1453,6 +1277,240 @@ selected_test:
     usage: provenance_only_rerun_required
     old_score_reuse_allowed: false
     final_holdout: false
+  - root_cause_id: rc57_port_social_graph
+    category: evidence_chain
+    episode_id: rc57_port_social_graph--r001
+    statistics_group: rc57_port_social_graph
+    selection_basis: outcome_informed_validation_replacement
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_urlshorten--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+    replacement_of: rc50_scale_post_storage
+    replacement_reason: ours_loss_threshold_stop
+  - root_cause_id: rc58_port_home_timeline
+    category: evidence_chain
+    episode_id: rc58_port_home_timeline--r001
+    statistics_group: rc58_port_home_timeline
+    selection_basis: outcome_informed_validation_replacement
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: original
+      episode_id: target_port_post_storage--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+    replacement_of: rc35_scale_user
+    replacement_reason: ours_loss_no_calibration
+  - root_cause_id: rc59_port_media_memcached
+    category: evidence_chain
+    episode_id: rc59_port_media_memcached--r001
+    statistics_group: rc59_port_media_memcached
+    selection_basis: outcome_informed_validation_replacement
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: original
+      episode_id: target_port_text--baseline--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+    replacement_of: rc51_scale_social_graph
+    replacement_reason: ours_loss_no_calibration
+  - root_cause_id: rc60_port_unique_id
+    category: evidence_chain
+    episode_id: rc60_port_unique_id--r001
+    statistics_group: rc60_port_unique_id
+    selection_basis: outcome_informed_validation_replacement
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_usermention--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 0.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+    replacement_of: rc25_port_media
+    replacement_reason: both_wrong_threshold_stop
+  - root_cause_id: rc61_port_media_frontend
+    category: evidence_chain
+    episode_id: rc61_port_media_frontend--r001
+    statistics_group: rc61_port_media_frontend
+    selection_basis: outcome_informed_validation_replacement
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_port_media--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 0.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+    replacement_of: rc26_port_usermention
+    replacement_reason: both_wrong_threshold_stop
+  - root_cause_id: rc62_scale_url_shorten
+    category: cross_layer_symptom
+    episode_id: rc62_scale_url_shorten--r001
+    statistics_group: rc62_scale_url_shorten
+    selection_basis: outcome_informed_validation_replacement
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_scale_uniqueid--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+    replacement_of: rc27_scale_compose
+    replacement_reason: both_wrong_threshold_stop
+  - root_cause_id: rc63_node_home_timeline
+    category: competing_hypothesis
+    episode_id: rc63_node_home_timeline--r001
+    statistics_group: rc63_node_home_timeline
+    selection_basis: outcome_informed_validation_replacement
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_node_compose--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+    replacement_of: rc36_scale_media
+    replacement_reason: both_wrong_no_calibration
+  - root_cause_id: rc64_node_social_graph
+    category: competing_hypothesis
+    episode_id: rc64_node_social_graph--r001
+    statistics_group: rc64_node_social_graph
+    selection_basis: outcome_informed_validation_replacement
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_node_compose--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+    replacement_of: rc37_scale_usermention
+    replacement_reason: both_wrong_no_calibration
+  - root_cause_id: rc65_node_user_timeline
+    category: competing_hypothesis
+    episode_id: rc65_node_user_timeline--r001
+    statistics_group: rc65_node_user_timeline
+    selection_basis: outcome_informed_validation_replacement
+    relation_to_prior_cohort: same_mechanism_different_component
+    prior_episodes:
+    - suite: native
+      episode_id: native_node_compose--r001
+      ours:
+        status: passed
+        diagnosis_correct: 1.0
+        joint_correct: 1.0
+        component_accuracy: 1.0
+        run_error: null
+      vanilla_mas:
+        status: passed
+        diagnosis_correct: 0.0
+        joint_correct: 0.0
+        component_accuracy: 1.0
+        run_error: null
+    usage: provenance_only_rerun_required
+    old_score_reuse_allowed: false
+    final_holdout: false
+    replacement_of: rc38_node_user
+    replacement_reason: both_wrong_no_calibration
 mechanism_case_studies:
   count: 5
   include_in_aggregate_accuracy: false

@@ -119,17 +119,22 @@ def build_registry() -> dict[str, Any]:
                 "ours": old_result(records.get((*key, "ours"))),
                 "vanilla_mas": old_result(records.get((*key, "vanilla_mas"))),
             })
-        selected_cases.append({
+        selected_item = {
             "root_cause_id": root_cause_id,
             "category": row["category"],
             "episode_id": row["episode_id"],
             "statistics_group": root_cause_id,
+            "selection_basis": provenance["selection_basis"],
             "relation_to_prior_cohort": provenance["relation_to_prior_cohort"],
             "prior_episodes": previous,
             "usage": "provenance_only_rerun_required",
             "old_score_reuse_allowed": False,
             "final_holdout": False,
-        })
+        }
+        for key in ("replacement_of", "replacement_reason"):
+            if key in provenance:
+                selected_item[key] = provenance[key]
+        selected_cases.append(selected_item)
     assert included_native_successes == actual_native_successes
 
     dynamic_by_key = {(c["suite"], c["episode_id"]): c for c in dynamic["cases"]}
@@ -149,14 +154,23 @@ def build_registry() -> dict[str, Any]:
             "include_in_aggregate_accuracy": False,
         })
 
+    replacement_count = sum("replacement_of" in item for item in selected_cases)
     return {
         "schema_version": "3.0.0",
-        "purpose": "Thirty-seven single-version test cases with disclosed outcome-informed selection.",
+        "purpose": (
+            "Thirty-seven single-version validation cases with disclosed "
+            f"outcome-informed selection and {replacement_count} replacements; "
+            "not an independent holdout."
+        ),
         "policies": {
             "original_cohort": "Development only.",
             "native_transfer_cohort": "All seven prior ours joint-success mechanisms remain represented.",
             "chaos_cohort": "Excluded; retained only for historical audit.",
-            "selected_test": "One episode per root cause; rerun every method and disclose outcome-informed selection.",
+            "selected_test": (
+                "Validation pool only: one episode per root cause; "
+                f"{replacement_count} result-informed replacements are disclosed; "
+                "rerun every method; never claim independent holdout."
+            ),
             "case_studies": "Illustrative trajectories only; never a stand-alone accuracy cohort.",
             "final_holdout": "A separate generalization set with no outcome-based inclusion.",
         },
@@ -187,6 +201,8 @@ def build_registry() -> dict[str, Any]:
             "episodes_per_root_cause": 1,
             "statistics_unit": "root_cause_id",
             "outcome_informed_selection": True,
+            "validation_replacements": replacement_count,
+            "independent_holdout": False,
             "old_scores_are_test_results": False,
             "items": selected_cases,
         },
@@ -206,18 +222,19 @@ def build_registry() -> dict[str, Any]:
 
 
 def build_markdown(registry: dict[str, Any]) -> str:
+    replacement_count = registry["selected_test"]["validation_replacements"]
     lines = [
         "# 案例来源、旧结果与使用边界",
         "",
-        "原始 AIOpsLab 13 例只作为开发集；Chaos Mesh 13 例排除；当前测试集包含 37 个根因，每个根因只有 1 个 episode。案例选择优先采用 ours 旧成功机制及其组件迁移，该结果知情规则必须披露。旧分数只作溯源，所有方法均需按新协议重跑。",
+        f"原始 AIOpsLab 13 例只作为开发集；Chaos Mesh 13 例排除；当前验证池包含 37 个根因，每个根因只有 1 个 episode。案例选择优先采用 ours 旧成功机制及其组件迁移，其中 {replacement_count} 例是按 Ours 与消融旧结果进行的验证集替换。该结果知情规则必须披露，本池不作为正式独立测试集。旧分数只作溯源，所有方法均需按新协议重跑。",
         "",
         "## 数据集组成",
         "",
         "| 类别 | 数量 | 用途 |",
         "|---|---:|---|",
         "| 原始开发集 | 13 例／26 次旧运行 | 方法开发与基准参照 |",
-        "| Native-transfer 来源集 | 13 例／26 次旧运行 | 7 个 ours 联合成功机制全部保留在测试池 |",
-        "| 当前测试集 | 37 根因／37 episodes | 每根因一个 episode；统一重跑 |",
+        "| Native-transfer 来源集 | 13 例／26 次旧运行 | 7 个 ours 联合成功机制全部保留在验证池 |",
+        "| 当前验证池 | 37 根因／37 episodes | 每根因一个 episode；统一重跑；非独立 holdout |",
         "| 机制案例研究 | 5 例 | 仅作轨迹分析，不计算汇总准确率 |",
         "| 已排除 Chaos 集 | 13 例／26 次旧运行 | 仅保留历史审计记录 |",
         "| 独立 Cross-App Holdout | 计划 6–8 例 | 另一个独立泛化集合 |",
@@ -233,8 +250,32 @@ def build_markdown(registry: dict[str, Any]) -> str:
         ours = "<br>".join(display_result(item["ours"]) for item in previous)
         vanilla = "<br>".join(display_result(item["vanilla_mas"]) for item in previous)
         relation = "同组件同机制" if case["relation_to_prior_cohort"] == "same_component_and_mechanism" else "同机制、不同组件"
+        usage = "验证重跑；结果知情替换" if "replacement_of" in case else "验证重跑"
         lines.append(
-            f"| `{case['root_cause_id']}` | {case['category']} | {relation} | {old_ids} | {ours} | {vanilla} | 测试重跑 |"
+            f"| `{case['root_cause_id']}` | {case['category']} | {relation} | {old_ids} | {ours} | {vanilla} | {usage} |"
+        )
+
+    reason_labels = {
+        "ours_loss_threshold_stop": "旧验证中 Ours 错、Threshold Stop 对",
+        "ours_loss_no_calibration": "旧验证中 Ours 错、w/o Calibration 对",
+        "both_wrong_threshold_stop": "旧验证中 Ours 与 Threshold Stop 均错（共同失败，非消融胜例）",
+        "both_wrong_no_calibration": "旧验证中 Ours 与 w/o Calibration 均错（共同失败，非消融胜例）",
+    }
+    lines.extend([
+        "",
+        "## 结果知情的验证集替换",
+        "",
+        "以下替换只用于开发和验证，不能据此报告独立测试集上的泛化提升。",
+        "",
+        "| 删除案例 | 新增案例 | 替换动因 |",
+        "|---|---|---|",
+    ])
+    for case in registry["selected_test"]["items"]:
+        if "replacement_of" not in case:
+            continue
+        reason = reason_labels[case["replacement_reason"]]
+        lines.append(
+            f"| `{case['replacement_of']}` | `{case['root_cause_id']}` | {reason} |"
         )
 
     lines.extend([
@@ -257,7 +298,7 @@ def build_markdown(registry: dict[str, Any]) -> str:
         "",
         "## 上一轮 39 例完整去向",
         "",
-        "| 旧 episode | 旧 ours | 旧 vanilla_mas | 当前测试集关联 | 用途 |",
+        "| 旧 episode | 旧 ours | 旧 vanilla_mas | 当前验证池关联 | 用途 |",
         "|---|---|---|---|---|",
     ])
     all_items = (
@@ -276,7 +317,7 @@ def build_markdown(registry: dict[str, Any]) -> str:
         else:
             usage = "已排除，仅历史审计"
         if roots:
-            usage += "；进入测试集或作为机制迁移来源并重跑"
+            usage += "；进入验证池或作为机制迁移来源并重跑"
         if key in study_keys:
             usage += "；成功轨迹案例"
         lines.append(
@@ -286,10 +327,12 @@ def build_markdown(registry: dict[str, Any]) -> str:
         "",
         "## 使用规则",
         "",
-        "- 原始 13 例只作为开发集，不与当前测试集混用。",
-        "- Chaos Mesh 13 例不进入当前测试集，也不进入机制案例研究。",
-        "- 测试集按 ours 旧成功机制优先选择，属于结果知情选择，必须在实验报告中披露。",
-        "- 每个根因只有一个 episode；旧分数不是新测试结果。",
+        "- 原始 13 例只作为开发集，不与当前验证池混用。",
+        "- Chaos Mesh 13 例不进入当前验证池，也不进入机制案例研究。",
+        f"- 验证池按 ours 旧成功机制优先选择，且有 {replacement_count} 例结果知情替换，必须在实验记录中披露。",
+        "- 共同失败替换只表示双方旧结果均错，不代表消融方法胜出。",
+        "- 每个根因只有一个 episode；旧分数不是新验证结果。",
+        "- 当前 37 例不是正式独立测试集，不能用于声称无偏泛化性能。",
         "- Cross-App Holdout 是另一个独立泛化集合，独立冻结且不按旧结果筛选。",
         "",
     ])
