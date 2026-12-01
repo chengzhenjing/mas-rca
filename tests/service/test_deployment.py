@@ -74,6 +74,13 @@ class PrometheusTest(unittest.TestCase):
         self.assertEqual(exists.call_count, 2)
         sleep.assert_called_once_with(2)
 
+    @patch('aiopslab.service.telemetry.prometheus.KubeCtl')
+    @patch('aiopslab.service.telemetry.prometheus.Helm.status')
+    def test_deployed_release_without_pods_is_not_running(self, status, kubectl):
+        status.return_value = 'NAME: prometheus\nSTATUS: deployed\n'
+        kubectl.return_value.list_pods.return_value = SimpleNamespace(items=[])
+        self.assertFalse(Prometheus()._is_prometheus_running())
+
 
 class KubectlCommandTest(unittest.TestCase):
     @patch('aiopslab.service.kubectl.subprocess.run')

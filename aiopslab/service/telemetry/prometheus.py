@@ -170,7 +170,10 @@ class Prometheus:
             for line in status_output.splitlines():
                 if line.strip().startswith("STATUS:"):
                     status_value = line.split(":", 1)[1].strip().lower()
-                    return status_value == "deployed"
+                    return (
+                        status_value == "deployed"
+                        and bool(KubeCtl().list_pods(self.namespace).items)
+                    )
             return False
         except RuntimeError:
             logging.warning("Prometheus release not found, will install.")
