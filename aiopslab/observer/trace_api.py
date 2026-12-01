@@ -22,10 +22,16 @@ class TraceAPI:
         self.namespace = namespace
         self.stop_event = threading.Event()
         self.output_threads = []
+        configured_port = os.environ.get("AIOPSLAB_JAEGER_PORT")
+        self.local_port = int(configured_port or 16686)
 
-        if self.namespace == "astronomy-shop":
+        if configured_port:
+            # Parallel workers must never share a host port or a NodePort.
+            self.base_url = f"http://localhost:{self.local_port}"
+            self.start_port_forward()
+        elif self.namespace == "astronomy-shop":
             # No NodePort in astronomy shop
-            self.base_url = "http://localhost:16686/jaeger/ui"
+            self.base_url = f"http://localhost:{self.local_port}/jaeger/ui"
             self.start_port_forward()
         else:
             # Other namespaces may expose a NodePort
@@ -33,7 +39,7 @@ class TraceAPI:
             if node_port:
                 self.base_url = f"http://localhost:{node_port}"
             else:
-                self.base_url = "http://localhost:16686"
+                self.base_url = f"http://localhost:{self.local_port}"
                 self.start_port_forward()
 
     def get_nodeport(self, service_name, namespace):
@@ -97,9 +103,9 @@ class TraceAPI:
     def start_port_forward(self):
         """Starts kubectl port-forward command to access Jaeger service or pod."""
         for attempt in range(3):
-            if self.is_port_in_use(16686):
+            if self.is_port_in_use(self.local_port):
                 print(
-                    f"Port 16686 is already in use. Attempt {attempt + 1} of 3. Retrying in 3 seconds..."
+                    f"Port {self.local_port} is already in use. Attempt {attempt + 1} of 3. Retrying in 3 seconds..."
                 )
                 time.sleep(3)
                 continue
@@ -107,9 +113,9 @@ class TraceAPI:
             # Use pod port-forwarding for astronomy-shop only
             if self.namespace == "astronomy-shop":
                 pod_name = self.get_jaeger_pod_name()
-                command = f"kubectl port-forward pod/{pod_name} 16686:16686 -n {self.namespace}"
+                command = f"kubectl port-forward pod/{pod_name} {self.local_port}:16686 -n {self.namespace}"
             else:
-                command = f"kubectl port-forward svc/jaeger 16686:16686 -n {self.namespace}"
+                command = f"kubectl port-forward svc/jaeger {self.local_port}:16686 -n {self.namespace}"
 
             print("Starting port-forward with command:", command)
             self.port_forward_process = subprocess.Popen(
@@ -128,6 +134,7 @@ class TraceAPI:
             )
             thread_out.start()
             thread_err.start()
+            self.output_threads.extend([thread_out, thread_err])
 
             time.sleep(3)  # Let port-forward initialize
 

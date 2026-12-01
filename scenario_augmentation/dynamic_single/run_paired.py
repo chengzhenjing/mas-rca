@@ -18,9 +18,18 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON = ROOT / "venv/bin/python"
 PLANS = {
+    "original": ROOT / "scenario_augmentation/native_only_plan.yaml",
     "native": ROOT / "scenario_augmentation/dynamic_single/native/native_mechanism_plan.yaml",
     "chaos": ROOT / "scenario_augmentation/dynamic_single/chaos/chaos_single_plan.yaml",
 }
+
+
+def suite_rows(suite: str) -> list[dict[str, Any]]:
+    rows = yaml.safe_load(PLANS[suite].read_text(encoding="utf-8"))["episodes"]
+    if suite == "original":
+        # Thirteen original faults only; no_trace is a separate observability study.
+        rows = [row for row in rows if row.get("observability", {}).get("name") == "full"]
+    return rows
 
 
 def utc_now() -> str:
@@ -121,12 +130,14 @@ def main() -> int:
     parser.add_argument("--batch-root", type=Path, required=True)
     parser.add_argument("--wait-pid", type=int)
     parser.add_argument("--settle-seconds", type=int, default=30)
+    parser.add_argument("--suites", nargs="+", choices=list(PLANS), default=["native", "chaos"])
     args = parser.parse_args()
+    selected = [(suite, suite_rows(suite)) for suite in args.suites]
     batch_root = args.batch_root.resolve()
     batch_root.mkdir(parents=True, exist_ok=False)
     state: dict[str, Any] = {
         "status": "waiting", "created_at": utc_now(), "wait_pid": args.wait_pid,
-        "total_runs": 52, "records": [],
+        "suites": args.suites, "total_runs": 2 * sum(len(rows) for _, rows in selected), "records": [],
     }
     save_state(batch_root, state)
     if args.wait_pid:
@@ -137,8 +148,7 @@ def main() -> int:
     state["status"] = "running"
     state["started_at"] = utc_now()
     save_state(batch_root, state)
-    for suite, plan_path in PLANS.items():
-        rows = yaml.safe_load(plan_path.read_text(encoding="utf-8"))["episodes"]
+    for suite, rows in selected:
         for row in rows:
             for method in ("ours", "vanilla_mas"):
                 state["current"] = {"suite": suite, "episode_id": row["episode_id"], "method": method}

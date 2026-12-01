@@ -128,7 +128,7 @@ def _mongo_probe(problem: Any, expression: str, user: str, password: str) -> boo
         f"mongo admin -u {user} -p {password} --authenticationDatabase admin "
         f"--quiet --eval {shlex.quote(expression)}"
     )
-    return _last_boolean(problem.kubectl.exec_command(command))
+    return _last_boolean(problem.kubectl.exec_command(command, check=True))
 
 
 def _generation_observed(deployment: Any) -> bool:
@@ -181,7 +181,9 @@ def _rollout_complete(deployment: Any) -> bool:
     )
 
 
-def verify_fault(problem: Any, *, active: bool) -> dict[str, Any]:
+def verify_fault(
+    problem: Any, *, active: bool, recovered_target_port: int | str = 9090,
+) -> dict[str, Any]:
     """独立检查一个原生故障是否生效；恢复时使用 active=False。"""
     problem_id = problem.problem_id
     service = problem.faulty_service
@@ -193,7 +195,7 @@ def verify_fault(problem: Any, *, active: bool) -> dict[str, Any]:
     if problem_id.startswith("k8s_target_port-misconfig-"):
         config = kubectl.get_service_json(service, namespace)
         ports = [item.get("targetPort") for item in config["spec"]["ports"]]
-        expected = 9999 if active else 9090
+        expected = 9999 if active else recovered_target_port
         passed = expected in ports
         detail = {"target_ports": ports, "expected": expected}
     elif problem_id == "scale_pod_zero_social_net-analysis-1":
@@ -252,16 +254,39 @@ def verify_fault(problem: Any, *, active: bool) -> dict[str, Any]:
             "rollout_complete": rollout_complete,
         }
     elif problem_id.startswith("revoke_auth_mongodb-"):
-        database = "rate-db" if service == "mongodb-rate" else "geo-db"
-        expression = (
-            "var u=db.getUser('admin'); "
-            "print(u != null && u.roles.some(function(r) {"
-            f"return r.role === 'readWrite' && r.db === '{database}';" 
-            "}))"
-        )
-        has_read_write = _mongo_probe(problem, expression, "admin", "admin")
-        passed = has_read_write is (not active)
-        detail = {"has_read_write": has_read_write, "database": database}
+        if service == "user-mongodb":
+            database = "user"
+            expression = (
+                "var u=db.getUser('admin'); "
+                "print(u != null && u.roles.some(function(r) {"
+                "return r.role === 'readWrite' && r.db === 'user';"
+                "}))"
+            )
+            read_expression = (
+                "try { db.getSiblingDB('user').getCollection('user').findOne(); "
+                "print(true); } catch (e) { print(false); }"
+            )
+            has_read_write = _mongo_probe(problem, expression, "root", "root")
+            app_can_read = _mongo_probe(problem, read_expression, "admin", "password")
+            expected = not active
+            passed = has_read_write is expected and app_can_read is expected
+            detail = {
+                "has_read_write": has_read_write,
+                "app_can_read": app_can_read,
+                "database": database,
+                "collection": "user",
+            }
+        else:
+            database = "rate-db" if service == "mongodb-rate" else "geo-db"
+            expression = (
+                "var u=db.getUser('admin'); "
+                "print(u != null && u.roles.some(function(r) {"
+                f"return r.role === 'readWrite' && r.db === '{database}';"
+                "}))"
+            )
+            has_read_write = _mongo_probe(problem, expression, "admin", "admin")
+            passed = has_read_write is (not active)
+            detail = {"has_read_write": has_read_write, "database": database}
     elif problem_id == "user_unregistered_mongodb-analysis-2":
         if active:
             expression = "print(db.getUser('admin') == null)"
@@ -284,9 +309,14 @@ def verify_fault(problem: Any, *, active: bool) -> dict[str, Any]:
     return {"problem_id": problem_id, "component": service, "active": active, "passed": passed, "detail": detail}
 
 
-def _verify_without_exception(problem: Any, *, active: bool) -> dict[str, Any]:
+def _verify_without_exception(
+    problem: Any, *, active: bool, recovered_target_port: int | str | None = None,
+) -> dict[str, Any]:
     try:
-        return verify_fault(problem, active=active)
+        options = {} if recovered_target_port is None else {
+            "recovered_target_port": recovered_target_port,
+        }
+        return verify_fault(problem, active=active, **options)
     except Exception as exc:
         return {
             "problem_id": problem.problem_id,
@@ -303,6 +333,7 @@ def wait_for_faults(
     active: bool,
     timeout_s: float = 120,
     poll_interval_s: float = 1,
+    recovered_target_port: int | str | None = None,
 ) -> list[dict[str, Any]]:
     """Poll all pending faults together with one shared convergence deadline."""
     deadline = time.monotonic() + timeout_s
@@ -311,7 +342,7 @@ def wait_for_faults(
     while pending:
         for problem in pending:
             results[problem.problem_id] = _verify_without_exception(
-                problem, active=active
+                problem, active=active, recovered_target_port=recovered_target_port,
             )
         pending = [
             problem
@@ -331,12 +362,14 @@ def wait_for_fault(
     active: bool,
     timeout_s: float = 120,
     poll_interval_s: float = 1,
+    recovered_target_port: int | str | None = None,
 ) -> dict[str, Any]:
     return wait_for_faults(
         [problem],
         active=active,
         timeout_s=timeout_s,
         poll_interval_s=poll_interval_s,
+        recovered_target_port=recovered_target_port,
     )[0]
 
 

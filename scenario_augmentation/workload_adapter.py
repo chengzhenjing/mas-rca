@@ -67,9 +67,89 @@ def phases(profile):
     return [phase for phase in segments if phase.seconds]
 
 
-def run_workload(problem, profile):
+def _run_frontend_baseline(problem):
+    """Record an injected frontend outage without endless native Job retries."""
+    namespace = problem.namespace
+    route = {
+        "test-social-network": "/wrk2-api/post/compose",
+        "test-hotel-reservation": "",
+    }[namespace]
+    address = problem.kubectl.get_cluster_ip(problem.app.frontend_service, namespace)
+    url = f"http://{address}:{problem.app.frontend_port}{route}"
+    script = Path(problem.payload_script)
+    name = "paper-wrk-" + uuid.uuid4().hex[:12]
+    core, batch = client.CoreV1Api(), client.BatchV1Api()
+    wrk = shlex.join(
+        [
+            "wrk", "-D", "exp", "-t", "2", "-c", "2", "-d", "10s",
+            "-L", "-s", f"/scripts/{script.name}", url, "-R", "10", "--latency",
+        ]
+    )
+    # Always finish the Pod so its real wrk output remains available. The log
+    # validator below distinguishes an expected outage from executor failures.
+    command = f"set +e\n{wrk}\nstatus=$?\necho PAPER_WRK_EXIT_CODE=$status\nexit 0"
+    job = {
+        "metadata": {"name": name},
+        "spec": {
+            "backoffLimit": 0,
+            "activeDeadlineSeconds": 70,
+            "template": {
+                "spec": {
+                    "restartPolicy": "Never",
+                    "containers": [
+                        {
+                            "name": "wrk2",
+                            "image": "deathstarbench/wrk2-client:latest",
+                            "imagePullPolicy": "IfNotPresent",
+                            "command": ["/bin/sh", "-c"],
+                            "args": [command],
+                            "volumeMounts": [
+                                {"name": "scripts", "mountPath": "/scripts", "readOnly": True}
+                            ],
+                        }
+                    ],
+                    "volumes": [{"name": "scripts", "configMap": {"name": name}}],
+                }
+            },
+        },
+    }
+    with ExitStack() as cleanup:
+        core.create_namespaced_config_map(
+            namespace, {"metadata": {"name": name}, "data": {script.name: script.read_text()}}
+        )
+        cleanup.callback(core.delete_namespaced_config_map, name, namespace)
+        batch.create_namespaced_job(namespace, job)
+        cleanup.callback(
+            batch.delete_namespaced_job, name, namespace, propagation_policy="Foreground"
+        )
+        Wrk(rate=10).wait_for_job(batch, name, namespace, timeout=70)
+        pods = core.list_namespaced_pod(namespace, label_selector=f"job-name={name}")
+        if len(pods.items) != 1:
+            raise RuntimeError(f"Expected one frontend baseline Pod, found {len(pods.items)}")
+        log = core.read_namespaced_pod_log(pods.items[0].metadata.name, namespace)
+
+    exit_match = re.search(r"(?m)^PAPER_WRK_EXIT_CODE=(\d+)\s*$", log)
+    if not exit_match:
+        raise RuntimeError(f"Frontend baseline finished without an exit marker: {log[-500:]}")
+    exit_code = int(exit_match[1])
+    unavailable = "unable to connect" in log and "Connection refused" in log
+    healthy = exit_code == 0 and re.search(r"Requests/sec:\s*[\d.]+", log) is not None
+    if not unavailable and not healthy:
+        raise RuntimeError(f"Unrecognized frontend baseline wrk result: {log[-1000:]}")
+    return {
+        "profile": "baseline",
+        "expected_frontend_unavailable": unavailable,
+        "wrk_exit_code": exit_code,
+        "wrk_log": log,
+    }
+
+
+def run_workload(problem, profile, *, faulty_service=None):
     segments = phases(profile)
     if not segments:
+        effective_service = faulty_service or problem.faulty_service
+        if effective_service == problem.app.frontend_service:
+            return _run_frontend_baseline(problem)
         problem.start_workload()
         return {"profile": "baseline"}
     p = profile["parameters"]

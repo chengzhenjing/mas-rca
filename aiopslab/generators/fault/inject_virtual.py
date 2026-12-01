@@ -18,6 +18,9 @@ class VirtualizationFaultInjector(FaultInjector):
         self.namespace = namespace
         self.kubectl = KubeCtl()
         self.docker = Docker()
+        # Preserve each Service's actual targetPort so component-transfer cases
+        # can be restored without assuming the application listens on 9090.
+        self._original_target_ports = {}
 
     def delete_service_pods(self, target_service_pods: list[str]):
         """Kill the corresponding service pod to enforce the fault."""
@@ -32,20 +35,24 @@ class VirtualizationFaultInjector(FaultInjector):
     def inject_misconfig_k8s(self, microservices: list[str]):
         """Inject a fault to misconfigure service's target port in Kubernetes."""
         for service in microservices:
+            configs = self.kubectl.get_service_json(service, self.testbed)
+            ports = configs["spec"]["ports"]
+            if len(ports) != 1 or ports[0].get("targetPort") in (None, 9999):
+                raise ValueError(f"Service {service} has no unique restorable targetPort")
+            original_port = ports[0]["targetPort"]
             service_config = self._modify_target_port_config(
-                from_port=9090,
-                to_port=9999,
-                configs=self.kubectl.get_service_json(service, self.testbed),
+                from_port=original_port, to_port=9999, configs=configs,
             )
-
+            self._original_target_ports[service] = original_port
             print(f"Misconfig fault for service: {service} | namespace: {self.testbed}")
             self.kubectl.patch_service(service, self.testbed, service_config)
 
     def recover_misconfig_k8s(self, microservices: list[str]):
         for service in microservices:
+            original_port = self._original_target_ports.get(service, 9090)
             service_config = self._modify_target_port_config(
                 from_port=9999,
-                to_port=9090,
+                to_port=original_port,
                 configs=self.kubectl.get_service_json(service, self.testbed),
             )
 

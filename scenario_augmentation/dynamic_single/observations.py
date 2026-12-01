@@ -8,6 +8,8 @@ import shlex
 
 from .investigations import PROTOCOL
 
+SUPPORTED_TICKET_PROTOCOLS = {PROTOCOL, "selected_single_fault_test_v1"}
+
 # The same role gets the same sources for a fixed or dynamic team. No lookup uses truth.
 ROLE_TOOLS = {
     "logs_expert": ("inspect_logs",),
@@ -64,9 +66,10 @@ class ObservationBackend:
         self.namespace = namespace
         self.since = since
         self.services = tuple(ticket["services"])
-        if (ticket["protocol"] != PROTOCOL or len(set(self.services)) < 2
+        if (ticket["protocol"] not in SUPPORTED_TICKET_PROTOCOLS or len(set(self.services)) < 2
                 or not all(SERVICE_NAME.fullmatch(s) for s in (*self.services, namespace))):
             raise ValueError("Invalid scoped incident ticket")
+        self.name = ticket["protocol"]
         self.files = {"read_metrics": set(), "read_traces": set()}
         self.tools = [tool for tool in native.tools if tool["function"]["name"] in {
             "get_metrics", "read_metrics", "get_traces", "read_traces",

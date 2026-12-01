@@ -139,11 +139,14 @@ class PrometheusAPI:
     def __init__(self, url: str, namespace: str):
         self.namespace = namespace
         self.output_threads = []
-        self.port = self.find_free_port()
+        configured_port = os.environ.get("AIOPSLAB_PROMETHEUS_PORT")
+        self.port = int(configured_port) if configured_port else self.find_free_port()
         self.port_forward_process = None
         self.stop_event = threading.Event()
         self.start_port_forward()
-        self.client = PrometheusConnect(url, disable_ssl=True)
+        # The forwarding port, rather than the caller's default URL, identifies
+        # the cluster selected by this process's kubeconfig.
+        self.client = PrometheusConnect(f"http://localhost:{self.port}", disable_ssl=True)
         self.namespace = namespace
         self.pod_list, self.service_list = self.initialize_pod_and_service_lists(
             namespace
@@ -189,6 +192,7 @@ class PrometheusAPI:
                 continue
 
             command = f"kubectl port-forward svc/prometheus-server {self.port}:80 -n observe"
+            print("Starting port-forward with command:", command)
             self.port_forward_process = subprocess.Popen(
                 command,
                 shell=True,

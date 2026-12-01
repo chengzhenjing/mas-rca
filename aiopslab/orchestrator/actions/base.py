@@ -127,18 +127,19 @@ class TaskActions:
             "http://localhost:32000"  # Replace with your Prometheus server URL
         )
         prometheus_api = PrometheusAPI(prometheus_url, namespace)
-        prometheus_api.initialize_pod_and_service_lists(namespace)
+        try:
+            prometheus_api.initialize_pod_and_service_lists(namespace)
 
-        end_time = datetime.now()
-        start_time = end_time - timedelta(minutes=duration)
-        save_path = os.path.join(os.getcwd(), "metrics_output")
+            end_time = datetime.now()
+            start_time = end_time - timedelta(minutes=duration)
+            save_path = os.path.join(os.getcwd(), "metrics_output")
 
-        # Export all metrics and save to the specified path
-        save_dir_str = prometheus_api.export_all_metrics(
-            start_time=start_time, end_time=end_time, save_path=save_path, step=15
-        )
-
-        return save_dir_str
+            # Export all metrics and save to the specified path
+            return prometheus_api.export_all_metrics(
+                start_time=start_time, end_time=end_time, save_path=save_path, step=15
+            )
+        finally:
+            prometheus_api.cleanup()
     
     @staticmethod
     @read
@@ -179,15 +180,17 @@ class TaskActions:
         # jaeger_url = "http://localhost:16686"
         print(namespace)
         trace_api = TraceAPI(namespace=namespace)
+        try:
+            end_time = datetime.now()
+            start_time = end_time - timedelta(minutes=duration)
 
-        end_time = datetime.now()
-        start_time = end_time - timedelta(minutes=duration)
+            traces = trace_api.extract_traces(start_time=start_time, end_time=end_time)
+            df_traces = trace_api.process_traces(traces)
+            save_path = os.path.join(os.getcwd(), "trace_output")
 
-        traces = trace_api.extract_traces(start_time=start_time, end_time=end_time)
-        df_traces = trace_api.process_traces(traces)
-        save_path = os.path.join(os.getcwd(), "trace_output")
-
-        return trace_api.save_traces(df_traces, save_path)
+            return trace_api.save_traces(df_traces, save_path)
+        finally:
+            trace_api.cleanup()
         # return f"Trace data exported to: {save_path}"
 
     @staticmethod

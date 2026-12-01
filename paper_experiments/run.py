@@ -87,7 +87,14 @@ async def main() -> None:
         try:
             plan = args.plan or DEFAULT_PLAN
             row = load_episode(plan, args.episode_id)
-            if "faults" in row:
+            if (row.get("incident_ticket") or {}).get("protocol") == "selected_single_fault_test_v1":
+                from scenario_augmentation.paired_cases.selected_single_fault import (
+                    SelectedSingleFaultEpisode,
+                    load_episode as load_selected_episode,
+                )
+
+                episode = SelectedSingleFaultEpisode(load_selected_episode(plan, args.episode_id))
+            elif "faults" in row:
                 if row.get("workflow_yaml"):
                     from scenario_augmentation.chaos_workflow.workflow_faults import WorkflowFaultEpisode
 

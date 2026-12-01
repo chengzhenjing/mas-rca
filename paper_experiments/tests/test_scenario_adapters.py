@@ -111,6 +111,85 @@ def test_live_job_result_and_cleanup(monkeypatch, tmp_path, plan):
     )
 
 
+def test_frontend_baseline_records_connection_refused_and_cleans_up(
+    monkeypatch, tmp_path
+):
+    core, batch = Mock(), Mock()
+    monkeypatch.setattr(workload_adapter.client, "CoreV1Api", lambda: core)
+    monkeypatch.setattr(workload_adapter.client, "BatchV1Api", lambda: batch)
+    monkeypatch.setattr(workload_adapter, "Wrk", Mock())
+    core.list_namespaced_pod.return_value.items = [Mock()]
+    core.read_namespaced_pod_log.return_value = (
+        "unable to connect to 10.96.246.137:8080 Connection refused\n"
+        "PAPER_WRK_EXIT_CODE=1\n"
+    )
+    problem = Mock(
+        namespace="test-social-network",
+        faulty_service="nginx-thrift",
+        payload_script=tmp_path / "payload.lua",
+    )
+    problem.app.frontend_service = "nginx-thrift"
+    problem.app.frontend_port = 8080
+    problem.kubectl.get_cluster_ip.return_value = "10.96.246.137"
+    problem.payload_script.write_text("return")
+
+    report = workload_adapter.run_workload(problem, {"name": "baseline", "parameters": {}})
+
+    assert report["expected_frontend_unavailable"] is True
+    assert report["wrk_exit_code"] == 1
+    assert "Connection refused" in report["wrk_log"]
+    problem.start_workload.assert_not_called()
+    job = batch.create_namespaced_job.call_args.args[1]
+    assert job["spec"]["backoffLimit"] == 0
+    assert job["spec"]["activeDeadlineSeconds"] == 70
+    container = job["spec"]["template"]["spec"]["containers"][0]
+    assert container["command"] == ["/bin/sh", "-c"]
+    assert container["imagePullPolicy"] == "IfNotPresent"
+    assert "PAPER_WRK_EXIT_CODE" in container["args"][0]
+    core.delete_namespaced_config_map.assert_called_once()
+    batch.delete_namespaced_job.assert_called_once()
+
+
+def test_frontend_baseline_rejects_unrecognized_log_and_cleans_up(
+    monkeypatch, tmp_path
+):
+    core, batch = Mock(), Mock()
+    monkeypatch.setattr(workload_adapter.client, "CoreV1Api", lambda: core)
+    monkeypatch.setattr(workload_adapter.client, "BatchV1Api", lambda: batch)
+    monkeypatch.setattr(workload_adapter, "Wrk", Mock())
+    core.list_namespaced_pod.return_value.items = [Mock()]
+    core.read_namespaced_pod_log.return_value = (
+        "/bin/sh: wrk: not found\nPAPER_WRK_EXIT_CODE=127\n"
+    )
+    problem = Mock(
+        namespace="test-social-network",
+        faulty_service="nginx-thrift",
+        payload_script=tmp_path / "payload.lua",
+    )
+    problem.app.frontend_service = "nginx-thrift"
+    problem.app.frontend_port = 8080
+    problem.kubectl.get_cluster_ip.return_value = "10.96.246.137"
+    problem.payload_script.write_text("return")
+
+    with pytest.raises(RuntimeError, match="Unrecognized frontend baseline"):
+        workload_adapter.run_workload(problem, {"name": "baseline", "parameters": {}})
+
+    problem.start_workload.assert_not_called()
+    core.delete_namespaced_config_map.assert_called_once()
+    batch.delete_namespaced_job.assert_called_once()
+
+
+def test_non_frontend_baseline_keeps_native_workload_path():
+    problem = Mock()
+    problem.faulty_service = "user-service"
+    problem.app.frontend_service = "nginx-thrift"
+
+    report = workload_adapter.run_workload(problem, {"name": "baseline", "parameters": {}})
+
+    assert report == {"profile": "baseline"}
+    problem.start_workload.assert_called_once_with()
+
+
 def test_single_replica_has_stable_target_ground_truth(plan):
     rows = [r for r in plan["episodes"] if r["variation"] == "target:single_replica"]
     assert len(rows) == 2

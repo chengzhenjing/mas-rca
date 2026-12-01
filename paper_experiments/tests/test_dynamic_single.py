@@ -70,7 +70,8 @@ def test_native_episode_uses_parameterized_injection_and_recovery(monkeypatch):
         return {"passed": True}
 
     monkeypatch.setattr(native_faults, "wait_for_fault", passed)
-    monkeypatch.setattr(native_faults, "run_workload", lambda problem, profile: {"profile": "baseline"})
+    run_workload = Mock(return_value={"profile": "baseline"})
+    monkeypatch.setattr(native_faults, "run_workload", run_workload)
     monkeypatch.setattr(native_faults.atexit, "register", lambda callback: None)
     monkeypatch.setattr(native_faults.atexit, "unregister", lambda callback: None)
 
@@ -91,6 +92,7 @@ def test_native_episode_uses_parameterized_injection_and_recovery(monkeypatch):
         ("scale_pod_zero_social_net-analysis-1", "compose-post-service", False),
     ]
     assert primary.problem_id == row["primary_problem_id"]
+    assert run_workload.call_args.kwargs == {"faulty_service": "compose-post-service"}
 
 
 class FakeLLM:

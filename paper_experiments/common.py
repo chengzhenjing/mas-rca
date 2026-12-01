@@ -88,7 +88,7 @@ def config_for(
         ExperimentConfig(
             max_rounds=max_rounds, max_steps=max_steps, max_team_size=max_team_size,
             tool_optimization=tool_optimization, force_rounds=force_rounds, epsilon=epsilon,
-            channel_experts=v2, broadcast_scan=v2,
+            channel_experts=v2, broadcast_scan=v2 or scan_rules,
             observable_stop=v2, scan_signature_rules=scan_rules,
             combination_adjudication=combination_adjudication,
         ),
