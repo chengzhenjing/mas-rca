@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.evaluate_original13_frozen_memory import artifact_paths, verify_snapshot
+from scripts.evaluate_original13_frozen_memory import artifact_paths, test_tasks, verify_snapshot
 from scripts.run_original_stop_replay import (
     DEFAULT_SNAPSHOT,
     MODEL,
@@ -56,6 +56,38 @@ def replacement_tasks(plan: Path = TEST_PLAN) -> list[dict]:
     return rows
 
 
+def unchanged_static_tasks(plan: Path, source_root: Path) -> list[dict]:
+    """Bind the 28 retained cases to their audited Ours full opening traces."""
+    replacements = {row["episode_id"] for row in replacement_tasks(plan)}
+    source_by_episode = {}
+    for status_path in source_root.rglob("status.json"):
+        status = load_json(status_path)
+        for row in status.get("runs", {}).values():
+            if row.get("status") != "completed":
+                continue
+            episode_id = row["episode_id"]
+            if episode_id in source_by_episode:
+                raise ValueError(f"Duplicate completed source run: {episode_id}")
+            trace_path = Path(row["trace_path"])
+            if not trace_path.is_file() or sha256(trace_path) != row.get("trace_sha256"):
+                raise ValueError(f"Source trace hash mismatch: {episode_id}")
+            source_by_episode[episode_id] = trace_path
+    tasks = []
+    for row in test_tasks(plan):
+        if row["episode_id"] in replacements:
+            continue
+        trace_path = source_by_episode.get(row["episode_id"])
+        if trace_path is None:
+            raise ValueError(f"Missing Ours full source trace: {row['episode_id']}")
+        tasks.append({
+            **row, "replacement_of": None, "replacement_reason": None,
+            "full_trace_path": str(trace_path.resolve()),
+        })
+    if len(tasks) != 28:
+        raise ValueError(f"Expected 28 retained cases, found {len(tasks)}")
+    return tasks
+
+
 def build_jobs(tasks: list[dict], arms: tuple[str, ...] = ARMS) -> list[dict]:
     unknown = set(arms) - set(ARMS)
     if unknown:
@@ -76,8 +108,9 @@ def shard_jobs(jobs: list[dict], count: int, index: int) -> list[dict]:
 
 
 def initial_team_for(job: dict, args) -> list[str]:
-    paths = artifact_paths(job, "full", args.output_root)
-    trace = load_json(paths["trace"])
+    trace_path = (Path(job["full_trace_path"]) if job.get("full_trace_path")
+                  else artifact_paths(job, "full", args.output_root)["trace"])
+    trace = load_json(trace_path)
     roles = (trace.get("team_selection") or {}).get("roles")
     if not roles:
         raise ValueError(f"Ours full has no opening team for {job['episode_id']}")
@@ -147,7 +180,8 @@ def collect(job: dict, args, source_hash: str) -> dict:
     pairing = {}
     if job["arm"] == "static_initial":
         initial_team = initial_team_for(job, args)
-        full_paths = artifact_paths(job, "full", args.output_root)
+        full_trace_path = (Path(job["full_trace_path"]) if job.get("full_trace_path")
+                           else artifact_paths(job, "full", args.output_root)["trace"])
         if config.get("initial_team") != initial_team:
             raise ValueError("static_initial did not receive the paired Ours full opening team")
         if (trace.get("team_selection") or {}).get("roles") != initial_team:
@@ -156,7 +190,8 @@ def collect(job: dict, args, source_hash: str) -> dict:
             raise ValueError("static_initial changed its team after the opening round")
         pairing = {
             "initial_team": initial_team,
-            "paired_full_trace_sha256": sha256(full_paths["trace"]),
+            "paired_full_trace_path": str(full_trace_path.resolve()),
+            "paired_full_trace_sha256": sha256(full_trace_path),
         }
     if not vanilla:
         memory = load_json(paths["memory"])
@@ -248,6 +283,10 @@ def main() -> int:
     parser.add_argument("--shard-index", type=int, default=0)
     parser.add_argument("--only-episodes", nargs="+")
     parser.add_argument("--arms", nargs="+", choices=list(ARMS), default=list(ARMS))
+    parser.add_argument(
+        "--unchanged-static-source", type=Path,
+        help="Run only static_initial on the 28 retained cases using these old Ours full statuses",
+    )
     parser.add_argument("--settle-seconds", type=int, default=10)
     parser.add_argument("--overwrite-failed", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -257,15 +296,23 @@ def main() -> int:
     args.output_root = args.output_root.resolve()
     args.python = Path(os.path.abspath(args.python))
     snapshot = verify_snapshot(args.snapshot)
-    tasks = replacement_tasks(args.plan)
+    if args.unchanged_static_source:
+        args.unchanged_static_source = args.unchanged_static_source.resolve()
+        if tuple(args.arms) != ("static_initial",):
+            parser.error("--unchanged-static-source requires --arms static_initial")
+        tasks = unchanged_static_tasks(args.plan, args.unchanged_static_source)
+    else:
+        tasks = replacement_tasks(args.plan)
     if args.only_episodes:
         requested = set(args.only_episodes)
         available = {task["episode_id"] for task in tasks}
         missing = requested - available
         if missing:
-            parser.error(f"Unknown non-replacement episodes: {sorted(missing)}")
+            parser.error(f"Unknown episodes for this run mode: {sorted(missing)}")
         tasks = [task for task in tasks if task["episode_id"] in requested]
     jobs = shard_jobs(build_jobs(tasks, tuple(args.arms)), args.shard_count, args.shard_index)
+    mode = ("selected28_static_initial" if args.unchanged_static_source
+            else "selected9_evidencefix_paired_methods")
     if args.dry_run:
         print(json.dumps({
             "runs": len(jobs),
@@ -284,12 +331,15 @@ def main() -> int:
     source_hash = snapshot["memory_sha256"]
     status = load_json(status_path) if status_path.exists() else {
         "schema_version": 2,
-        "mode": "selected9_evidencefix_paired_methods",
+        "mode": mode,
         "model": MODEL,
         "plan": str(args.plan),
         "plan_sha256": sha256(args.plan),
         "snapshot_path": str(args.snapshot),
         "snapshot": snapshot,
+        "unchanged_static_source": (
+            str(args.unchanged_static_source) if args.unchanged_static_source else None
+        ),
         "max_rounds": MAX_ROUNDS,
         "epsilon": EPSILON,
         "tau": TAU,
@@ -298,7 +348,10 @@ def main() -> int:
         "runs": {},
     }
     if (
-        status.get("mode") != "selected9_evidencefix_paired_methods"
+        status.get("mode") != mode
+        or status.get("unchanged_static_source") != (
+            str(args.unchanged_static_source) if args.unchanged_static_source else None
+        )
         or status.get("plan_sha256") != sha256(args.plan)
         or status.get("snapshot_path") != str(args.snapshot)
         or (status.get("snapshot") or {}).get("memory_sha256") != source_hash
