@@ -70,17 +70,19 @@ def test_static_initial_ignores_later_team_adjustment_requests():
             assert stage == "stop_adjust"
             return {
                 "p_close": 0.9, "delta_p": 0.9, "add_roles": ["other"],
-                "remove_roles": ["k8s"], "focus_gap_id": None, "focus_owner": None,
+                "remove_roles": ["k8s"], "focus_gap_id": None, "focus_owner": "other",
                 "reason": "request a change",
             }
 
     team = [Role("k8s", "Kubernetes")]
-    decision, next_team, _ = asyncio.run(stop_or_adjust(
+    decision, next_team, focus = asyncio.run(stop_or_adjust(
         {"candidates": [item]}, team,
         [team[0], Role("other", "Other")], 1, AdjustLLM(),
         config_for("static_initial", max_rounds=3, initial_team=("k8s",)), None, 0,
     ))
     assert next_team == team
+    assert focus["owner"] == "k8s"
+    assert decision["focus_owner"] == "k8s"
     assert decision["team_frozen"] is True
     assert decision["requested_add_roles"] == []
     assert decision["add_roles"] == [] and decision["remove_roles"] == []

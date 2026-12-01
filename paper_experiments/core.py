@@ -1608,7 +1608,7 @@ async def stop_or_adjust(
     focus = next((gap for gap in gaps if gap["id"] == focus_id), gaps[0] if gaps else None)
     if focus is not None:
         owner = estimate.get("focus_owner")
-        if owner not in next_ids and team_adjustable:
+        if owner not in next_ids:
             owner = None
         if owner is None and team_adjustable and added:
             owner = added[0]
@@ -1944,7 +1944,7 @@ async def diagnose(
                 round_callback(copy.deepcopy(rounds[-1]))
             raise
         round_record["decision"] = decision
-        if config.channel_experts and decision["action"] == "adjust":
+        if config.channel_experts and decision["action"] == "adjust" and not config.freeze_team:
             gaps_now = _open_gaps(workspace)
             if next_gap is not None:
                 focus_owner = channel_owner_for_tool(roles, next_gap.get("tool"))
