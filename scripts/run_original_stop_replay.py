@@ -186,17 +186,22 @@ def split_llm_costs(calls: list[dict], round_count: int = TRACE_ROUNDS) -> dict:
     rounds = [empty_cost() for _ in range(round_count)]
     current = 0
     assessment_seen = False
+    expert_roles_seen = set()
     for index, call in enumerate(calls):
         stage = call.get("stage") or ""
         if current == 0 and stage == "team_selection":
             add_call(setup, call)
             continue
         if stage.startswith("expert:"):
-            if current == 0:
-                current = 1
-            elif assessment_seen:
+            role = stage.split(":", 2)[1] if stage.count(":") >= 2 else ""
+            repeated_first_step = stage.endswith(":round_step1") and role in expert_roles_seen
+            if current == 0 or assessment_seen or repeated_first_step:
+                # With no assessment or stop call, the same expert restarting
+                # at step 1 is the remaining unambiguous round boundary.
                 current += 1
                 assessment_seen = False
+                expert_roles_seen = set()
+            expert_roles_seen.add(role)
             if current > round_count:
                 raise ValueError(f"LLM calls imply more than {round_count} rounds at call {index}")
         elif current == 0:
@@ -205,7 +210,11 @@ def split_llm_costs(calls: list[dict], round_count: int = TRACE_ROUNDS) -> dict:
             if assessment_seen:
                 raise ValueError(f"Duplicate workspace assessment before next expert round at call {index}")
             assessment_seen = True
-        elif stage not in {"memory_calibration", "memory_calibration:repair", "stop_adjust", "root_cause_adjudication"}:
+        elif stage == "stop_adjust":
+            # A round can skip workspace assessment; its stop decision still
+            # marks the boundary before the next expert round.
+            assessment_seen = True
+        elif stage not in {"memory_calibration", "memory_calibration:repair", "root_cause_adjudication"}:
             raise ValueError(f"Unknown LLM stage at call {index}: {stage}")
         add_call(rounds[current - 1], call)
     if current != round_count:

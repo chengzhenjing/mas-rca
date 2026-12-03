@@ -112,6 +112,40 @@ def test_llm_cost_split_separates_setup_and_assigns_each_call_once():
     assert costs["rounds"][0]["in_tokens"] == 101 + 201 + 301
 
 
+def test_llm_cost_split_handles_round_without_workspace_assessment():
+    calls = [call("team_selection", prompt=50)]
+    for round_num in range(1, 6):
+        calls.append(call("expert:app:round_step1", prompt=100 + round_num))
+        if round_num != 3:
+            calls.append(call("workspace_assessment", prompt=200 + round_num))
+        if round_num < 5:
+            calls.append(call("stop_adjust", prompt=300 + round_num))
+    costs = split_llm_costs(calls)
+    assert [row["llm_calls"] for row in costs["rounds"]] == [3, 3, 2, 3, 2]
+    assert [row["in_tokens"] for row in costs["rounds"]] == [
+        101 + 201 + 301,
+        102 + 202 + 302,
+        103 + 303,
+        104 + 204 + 304,
+        105 + 205,
+    ]
+    assert sum(row["llm_calls"] for row in costs["rounds"]) + costs["setup"]["llm_calls"] == len(calls)
+
+
+def test_llm_cost_split_uses_repeated_first_step_as_round_boundary():
+    calls = [call("team_selection", prompt=50)]
+    for round_num in range(1, 6):
+        calls.extend([
+            call("expert:app:round_step1", prompt=round_num),
+            call("expert:network:round_step1", prompt=round_num),
+            call("expert:app:round_step2", prompt=round_num),
+        ])
+    costs = split_llm_costs(calls)
+    assert [row["llm_calls"] for row in costs["rounds"]] == [3, 3, 3, 3, 3]
+    assert [row["in_tokens"] for row in costs["rounds"]] == [3, 6, 9, 12, 15]
+    assert sum(row["llm_calls"] for row in costs["rounds"]) + costs["setup"]["llm_calls"] == len(calls)
+
+
 def test_llm_cost_split_rejects_missing_or_extra_rounds():
     with pytest.raises(ValueError, match="cover 0 rounds"):
         split_llm_costs([call("team_selection")])
