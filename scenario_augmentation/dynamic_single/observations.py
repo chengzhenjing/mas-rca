@@ -8,7 +8,7 @@ import shlex
 
 from .investigations import PROTOCOL
 
-SUPPORTED_TICKET_PROTOCOLS = {PROTOCOL, "selected_single_fault_test_v1"}
+SUPPORTED_TICKET_PROTOCOLS = {PROTOCOL, "selected_single_fault_test_v1", "rca60_controlled_v1"}
 
 # The same role gets the same sources for a fixed or dynamic team. No lookup uses truth.
 ROLE_TOOLS = {

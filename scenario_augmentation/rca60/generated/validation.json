@@ -1,0 +1,25 @@
+{
+  "episodes": 60,
+  "groups": 60,
+  "splits": {
+    "combinatorial_generalization": 8,
+    "novel_mechanism": 8,
+    "train": 36,
+    "validation": 8
+  },
+  "mechanisms": {
+    "api_contract_v1_v2": 1,
+    "business_http_500": 10,
+    "process_listen_port": 6,
+    "readiness_probe_failure": 9,
+    "scale_to_zero": 11,
+    "service_selector": 10,
+    "service_target_port": 13
+  },
+  "competing_hypotheses_registered": 120,
+  "competing_episodes_generated": 0,
+  "control_groups_with_three_distinct_mechanisms": 60,
+  "independent_namespaces": 60,
+  "dynamic_evidence_design_validated": true,
+  "real_cluster_injection_validation": "not_run"
+}

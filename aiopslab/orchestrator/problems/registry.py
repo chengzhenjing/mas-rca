@@ -29,6 +29,7 @@ from aiopslab.orchestrator.problems.wrong_bin_usage import *
 from aiopslab.orchestrator.problems.operator_misoperation import *
 from aiopslab.orchestrator.problems.flower_node_stop import *
 from aiopslab.orchestrator.problems.flower_model_misconfig import *
+from scenario_augmentation.rca60.problem import problem_registrations as rca60_problem_registrations
 
 
 class ProblemRegistry:
@@ -218,6 +219,7 @@ class ProblemRegistry:
             "flower_node_stop-detection": FlowerNodeStopDetection,
             "flower_model_misconfig-detection": FlowerModelMisconfigDetection,
         }
+        self.PROBLEM_REGISTRY.update(rca60_problem_registrations())
         self.DOCKER_REGISTRY = [
             "flower_node_stop-detection",
             "flower_model_misconfig-detection",

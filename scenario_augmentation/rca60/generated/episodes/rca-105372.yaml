@@ -1,0 +1,128 @@
+episode_id: rca-105372
+root_cause_id: rca-105372
+problem_id: rca60-rca-105372-analysis
+group_id: g041
+category: controlled_competing_root_causes
+split: novel_mechanism
+repeat: 1
+seed: 20261241
+application: RCA60 Synthetic Chain
+namespace: rca60-g041
+topology:
+  main_chain:
+  - frontend
+  - tier-1
+  - tier-2
+  - payment
+  - ledger
+  independent_branches: []
+  background_chain: []
+  edges:
+  - - frontend
+    - tier-1
+  - - tier-1
+    - tier-2
+  - - tier-2
+    - payment
+  - - payment
+    - ledger
+  services:
+  - frontend
+  - tier-1
+  - tier-2
+  - payment
+  - ledger
+  payment_position: 3
+  has_ledger: true
+workload:
+  name: shared_frontend_business_requests
+  implementation: rca60_continuous_load_generator
+  entry: http://frontend:8080/work
+  rate_per_second: 10
+  request_timeout_seconds: 2
+  trace_header: X-Trace-Id
+  api_version_header: 'X-API-Version: v1'
+faults:
+- fault_id: rca-105372
+  mechanism: scale_to_zero
+  design: 将 Deployment/payment 缩容到 0，目标 Pod 消失。
+  namespace: rca60-g041
+  component:
+    namespace: rca60-g041
+    kind: Deployment
+    name: payment
+  system_level: Virtualization
+  fault_type: Operation Error
+incident_ticket:
+  protocol: rca60_controlled_v1
+  intake: frontend 的业务请求失败
+  reporting_service: frontend
+  services:
+  - frontend
+  - ledger
+  - payment
+  - tier-1
+  - tier-2
+competing_hypotheses:
+- case_id: rca-629496
+  mechanism: api_contract_v1_v2
+  fault_design: tier-2 仍发 v1，payment 改为只接受 v2，返回 HTTP 422。
+  source_line: 197
+  ground_truth:
+    component:
+      namespace: rca60-g041
+      kind: Deployment
+      name: payment
+    system_level: Application
+    fault_type: Misconfiguration
+  episode_generated: false
+- case_id: rca-719996
+  mechanism: service_selector
+  fault_design: 改错 Service/payment 的选择器，使其找不到仍然就绪的 payment Pod。
+  source_line: 198
+  ground_truth:
+    component:
+      namespace: rca60-g041
+      kind: Service
+      name: payment
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  episode_generated: false
+dynamic_design:
+  initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
+  competing_case_ids:
+  - rca-629496
+  - rca-719996
+  evidence_chain:
+  - 按 trace ID 定位 payment 无可用后端
+  - 检查 payment Pod 是否不存在
+  - 对照 Deployment 期望副本、当前副本和 Endpoints
+  - 检查缩放事件并排除 selector 与进程故障
+  discriminating_views:
+  - call_chain
+  - logs
+  - config
+  - pods
+  - endpoints
+  - listeners
+  - events
+  answer_migration_potential: 连接类、业务类、控制器类及配置类解释需由互补证据逐层排除。
+provenance:
+  source_file: RCA180_简明案例设计.md
+  source_sha256: 352f74e7d0b2c29ab5691b747b1ec3013f33e0c22bdc3564f2c9091aca35cc28
+  source_line: 196
+  source_group_row: 1
+  selection_rule: 每组严格选择源表第 1 行；不按案例 ID 排序
+  source_split: novel_mechanism
+  group_case_ids_in_source_order:
+  - rca-105372
+  - rca-629496
+  - rca-719996
+  competitors_registered_not_generated: true
+ground_truth:
+  component:
+    namespace: rca60-g041
+    kind: Deployment
+    name: payment
+  system_level: Virtualization
+  fault_type: Operation Error

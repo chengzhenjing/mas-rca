@@ -183,10 +183,15 @@ async def run_ours_problem(
         backend = orch.action_backend
         ticket = episode.row.get("incident_ticket") if episode else None
         if ticket:
-            from scenario_augmentation.dynamic_single.observations import ObservationBackend, scoped_roles
-
             since = episode.report.get("events", {}).get("injection_started")
-            backend = ObservationBackend(backend, problem.namespace, ticket, since=since)
+            if ticket.get("protocol") == "rca60_controlled_v1":
+                from scenario_augmentation.rca60.observations import RCA60ObservationBackend, scoped_roles
+
+                backend = RCA60ObservationBackend(backend, problem.namespace, ticket, since=since)
+            else:
+                from scenario_augmentation.dynamic_single.observations import ObservationBackend, scoped_roles
+
+                backend = ObservationBackend(backend, problem.namespace, ticket, since=since)
             roles = scoped_roles(roles)
             opening = await backend.opening_observation(ticket["reporting_service"])
             task = (f"{description}\n\n{backend.brief(ticket['intake'])}\n"
@@ -456,7 +461,13 @@ async def run_batch(
     multi_agent_methods = {"ours", "vanilla_mas", *STATIC_STYLE_METHODS}
     if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in multi_agent_methods):
         raise ValueError("One episode requires one matching multi-agent run")
-    unknown = [problem_id for problem_id in problem_ids if problem_id not in GROUND_TRUTH]
+    # Episode plans carry independent ground truth; native batch problems still
+    # require the static registry. Do not add generated RCA60 IDs to the legacy
+    # all-problems catalogue just to pass this guard.
+    unknown = [
+        problem_id for problem_id in problem_ids
+        if problem_id not in GROUND_TRUTH and (episode is None or problem_id != episode.problem_id)
+    ]
     if unknown:
         raise ValueError(f"Unknown analysis problems: {unknown}")
     if repeats < 1:

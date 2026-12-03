@@ -1,0 +1,726 @@
+{
+  "mode": "rca60_first_row_per_group",
+  "source_sha256": "352f74e7d0b2c29ab5691b747b1ec3013f33e0c22bdc3564f2c9091aca35cc28",
+  "groups": [
+    {
+      "group_id": "g001",
+      "namespace": "rca60-g001",
+      "split": "train",
+      "selected_case_id": "rca-463931",
+      "selected_mechanism": "readiness_probe_failure",
+      "competing_case_ids": [
+        "rca-471820",
+        "rca-898939"
+      ],
+      "manifest": "manifests/g001.yaml"
+    },
+    {
+      "group_id": "g002",
+      "namespace": "rca60-g002",
+      "split": "train",
+      "selected_case_id": "rca-356514",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-748079",
+        "rca-858062"
+      ],
+      "manifest": "manifests/g002.yaml"
+    },
+    {
+      "group_id": "g003",
+      "namespace": "rca60-g003",
+      "split": "combinatorial_generalization",
+      "selected_case_id": "rca-139841",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-178490",
+        "rca-737982"
+      ],
+      "manifest": "manifests/g003.yaml"
+    },
+    {
+      "group_id": "g004",
+      "namespace": "rca60-g004",
+      "split": "train",
+      "selected_case_id": "rca-640155",
+      "selected_mechanism": "readiness_probe_failure",
+      "competing_case_ids": [
+        "rca-736003",
+        "rca-868359"
+      ],
+      "manifest": "manifests/g004.yaml"
+    },
+    {
+      "group_id": "g005",
+      "namespace": "rca60-g005",
+      "split": "train",
+      "selected_case_id": "rca-144333",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-604865",
+        "rca-971889"
+      ],
+      "manifest": "manifests/g005.yaml"
+    },
+    {
+      "group_id": "g006",
+      "namespace": "rca60-g006",
+      "split": "validation",
+      "selected_case_id": "rca-200516",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-256851",
+        "rca-968503"
+      ],
+      "manifest": "manifests/g006.yaml"
+    },
+    {
+      "group_id": "g007",
+      "namespace": "rca60-g007",
+      "split": "train",
+      "selected_case_id": "rca-169445",
+      "selected_mechanism": "readiness_probe_failure",
+      "competing_case_ids": [
+        "rca-461818",
+        "rca-956416"
+      ],
+      "manifest": "manifests/g007.yaml"
+    },
+    {
+      "group_id": "g008",
+      "namespace": "rca60-g008",
+      "split": "train",
+      "selected_case_id": "rca-588117",
+      "selected_mechanism": "process_listen_port",
+      "competing_case_ids": [
+        "rca-802184",
+        "rca-912289"
+      ],
+      "manifest": "manifests/g008.yaml"
+    },
+    {
+      "group_id": "g009",
+      "namespace": "rca60-g009",
+      "split": "train",
+      "selected_case_id": "rca-157711",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-239755",
+        "rca-711956"
+      ],
+      "manifest": "manifests/g009.yaml"
+    },
+    {
+      "group_id": "g010",
+      "namespace": "rca60-g010",
+      "split": "combinatorial_generalization",
+      "selected_case_id": "rca-159564",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-418174",
+        "rca-628592"
+      ],
+      "manifest": "manifests/g010.yaml"
+    },
+    {
+      "group_id": "g011",
+      "namespace": "rca60-g011",
+      "split": "novel_mechanism",
+      "selected_case_id": "rca-486000",
+      "selected_mechanism": "api_contract_v1_v2",
+      "competing_case_ids": [
+        "rca-543060",
+        "rca-615767"
+      ],
+      "manifest": "manifests/g011.yaml"
+    },
+    {
+      "group_id": "g012",
+      "namespace": "rca60-g012",
+      "split": "train",
+      "selected_case_id": "rca-119133",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-362184",
+        "rca-661353"
+      ],
+      "manifest": "manifests/g012.yaml"
+    },
+    {
+      "group_id": "g013",
+      "namespace": "rca60-g013",
+      "split": "train",
+      "selected_case_id": "rca-274501",
+      "selected_mechanism": "process_listen_port",
+      "competing_case_ids": [
+        "rca-648520",
+        "rca-920137"
+      ],
+      "manifest": "manifests/g013.yaml"
+    },
+    {
+      "group_id": "g014",
+      "namespace": "rca60-g014",
+      "split": "train",
+      "selected_case_id": "rca-125747",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-788184",
+        "rca-971249"
+      ],
+      "manifest": "manifests/g014.yaml"
+    },
+    {
+      "group_id": "g015",
+      "namespace": "rca60-g015",
+      "split": "novel_mechanism",
+      "selected_case_id": "rca-252239",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-272171",
+        "rca-439125"
+      ],
+      "manifest": "manifests/g015.yaml"
+    },
+    {
+      "group_id": "g016",
+      "namespace": "rca60-g016",
+      "split": "train",
+      "selected_case_id": "rca-213241",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-608084",
+        "rca-716588"
+      ],
+      "manifest": "manifests/g016.yaml"
+    },
+    {
+      "group_id": "g017",
+      "namespace": "rca60-g017",
+      "split": "train",
+      "selected_case_id": "rca-712143",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-717198",
+        "rca-739697"
+      ],
+      "manifest": "manifests/g017.yaml"
+    },
+    {
+      "group_id": "g018",
+      "namespace": "rca60-g018",
+      "split": "train",
+      "selected_case_id": "rca-321383",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-674802",
+        "rca-962689"
+      ],
+      "manifest": "manifests/g018.yaml"
+    },
+    {
+      "group_id": "g019",
+      "namespace": "rca60-g019",
+      "split": "train",
+      "selected_case_id": "rca-408140",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-731460",
+        "rca-946463"
+      ],
+      "manifest": "manifests/g019.yaml"
+    },
+    {
+      "group_id": "g020",
+      "namespace": "rca60-g020",
+      "split": "train",
+      "selected_case_id": "rca-106218",
+      "selected_mechanism": "readiness_probe_failure",
+      "competing_case_ids": [
+        "rca-624963",
+        "rca-815852"
+      ],
+      "manifest": "manifests/g020.yaml"
+    },
+    {
+      "group_id": "g021",
+      "namespace": "rca60-g021",
+      "split": "combinatorial_generalization",
+      "selected_case_id": "rca-149140",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-225844",
+        "rca-263717"
+      ],
+      "manifest": "manifests/g021.yaml"
+    },
+    {
+      "group_id": "g022",
+      "namespace": "rca60-g022",
+      "split": "novel_mechanism",
+      "selected_case_id": "rca-512331",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-613727",
+        "rca-641286"
+      ],
+      "manifest": "manifests/g022.yaml"
+    },
+    {
+      "group_id": "g023",
+      "namespace": "rca60-g023",
+      "split": "train",
+      "selected_case_id": "rca-166552",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-407638",
+        "rca-737746"
+      ],
+      "manifest": "manifests/g023.yaml"
+    },
+    {
+      "group_id": "g024",
+      "namespace": "rca60-g024",
+      "split": "combinatorial_generalization",
+      "selected_case_id": "rca-399575",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-827184",
+        "rca-890129"
+      ],
+      "manifest": "manifests/g024.yaml"
+    },
+    {
+      "group_id": "g025",
+      "namespace": "rca60-g025",
+      "split": "novel_mechanism",
+      "selected_case_id": "rca-282661",
+      "selected_mechanism": "process_listen_port",
+      "competing_case_ids": [
+        "rca-639031",
+        "rca-678379"
+      ],
+      "manifest": "manifests/g025.yaml"
+    },
+    {
+      "group_id": "g026",
+      "namespace": "rca60-g026",
+      "split": "train",
+      "selected_case_id": "rca-423733",
+      "selected_mechanism": "readiness_probe_failure",
+      "competing_case_ids": [
+        "rca-436579",
+        "rca-558581"
+      ],
+      "manifest": "manifests/g026.yaml"
+    },
+    {
+      "group_id": "g027",
+      "namespace": "rca60-g027",
+      "split": "validation",
+      "selected_case_id": "rca-173898",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-432692",
+        "rca-745072"
+      ],
+      "manifest": "manifests/g027.yaml"
+    },
+    {
+      "group_id": "g028",
+      "namespace": "rca60-g028",
+      "split": "train",
+      "selected_case_id": "rca-111052",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-409942",
+        "rca-620880"
+      ],
+      "manifest": "manifests/g028.yaml"
+    },
+    {
+      "group_id": "g029",
+      "namespace": "rca60-g029",
+      "split": "train",
+      "selected_case_id": "rca-224523",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-606101",
+        "rca-741926"
+      ],
+      "manifest": "manifests/g029.yaml"
+    },
+    {
+      "group_id": "g030",
+      "namespace": "rca60-g030",
+      "split": "train",
+      "selected_case_id": "rca-206151",
+      "selected_mechanism": "process_listen_port",
+      "competing_case_ids": [
+        "rca-376368",
+        "rca-614302"
+      ],
+      "manifest": "manifests/g030.yaml"
+    },
+    {
+      "group_id": "g031",
+      "namespace": "rca60-g031",
+      "split": "train",
+      "selected_case_id": "rca-582414",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-809949",
+        "rca-981109"
+      ],
+      "manifest": "manifests/g031.yaml"
+    },
+    {
+      "group_id": "g032",
+      "namespace": "rca60-g032",
+      "split": "combinatorial_generalization",
+      "selected_case_id": "rca-307372",
+      "selected_mechanism": "readiness_probe_failure",
+      "competing_case_ids": [
+        "rca-776474",
+        "rca-961642"
+      ],
+      "manifest": "manifests/g032.yaml"
+    },
+    {
+      "group_id": "g033",
+      "namespace": "rca60-g033",
+      "split": "train",
+      "selected_case_id": "rca-407942",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-602334",
+        "rca-640259"
+      ],
+      "manifest": "manifests/g033.yaml"
+    },
+    {
+      "group_id": "g034",
+      "namespace": "rca60-g034",
+      "split": "validation",
+      "selected_case_id": "rca-299273",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-809751",
+        "rca-850965"
+      ],
+      "manifest": "manifests/g034.yaml"
+    },
+    {
+      "group_id": "g035",
+      "namespace": "rca60-g035",
+      "split": "train",
+      "selected_case_id": "rca-392673",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-582348",
+        "rca-821744"
+      ],
+      "manifest": "manifests/g035.yaml"
+    },
+    {
+      "group_id": "g036",
+      "namespace": "rca60-g036",
+      "split": "train",
+      "selected_case_id": "rca-170698",
+      "selected_mechanism": "readiness_probe_failure",
+      "competing_case_ids": [
+        "rca-542039",
+        "rca-595105"
+      ],
+      "manifest": "manifests/g036.yaml"
+    },
+    {
+      "group_id": "g037",
+      "namespace": "rca60-g037",
+      "split": "train",
+      "selected_case_id": "rca-114643",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-166553",
+        "rca-884099"
+      ],
+      "manifest": "manifests/g037.yaml"
+    },
+    {
+      "group_id": "g038",
+      "namespace": "rca60-g038",
+      "split": "train",
+      "selected_case_id": "rca-202570",
+      "selected_mechanism": "readiness_probe_failure",
+      "competing_case_ids": [
+        "rca-325215",
+        "rca-372155"
+      ],
+      "manifest": "manifests/g038.yaml"
+    },
+    {
+      "group_id": "g039",
+      "namespace": "rca60-g039",
+      "split": "train",
+      "selected_case_id": "rca-440371",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-491055",
+        "rca-996941"
+      ],
+      "manifest": "manifests/g039.yaml"
+    },
+    {
+      "group_id": "g040",
+      "namespace": "rca60-g040",
+      "split": "validation",
+      "selected_case_id": "rca-154156",
+      "selected_mechanism": "readiness_probe_failure",
+      "competing_case_ids": [
+        "rca-624260",
+        "rca-800249"
+      ],
+      "manifest": "manifests/g040.yaml"
+    },
+    {
+      "group_id": "g041",
+      "namespace": "rca60-g041",
+      "split": "novel_mechanism",
+      "selected_case_id": "rca-105372",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-629496",
+        "rca-719996"
+      ],
+      "manifest": "manifests/g041.yaml"
+    },
+    {
+      "group_id": "g042",
+      "namespace": "rca60-g042",
+      "split": "train",
+      "selected_case_id": "rca-595447",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-630781",
+        "rca-684290"
+      ],
+      "manifest": "manifests/g042.yaml"
+    },
+    {
+      "group_id": "g043",
+      "namespace": "rca60-g043",
+      "split": "combinatorial_generalization",
+      "selected_case_id": "rca-430580",
+      "selected_mechanism": "process_listen_port",
+      "competing_case_ids": [
+        "rca-726863",
+        "rca-855930"
+      ],
+      "manifest": "manifests/g043.yaml"
+    },
+    {
+      "group_id": "g044",
+      "namespace": "rca60-g044",
+      "split": "train",
+      "selected_case_id": "rca-216993",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-638380",
+        "rca-888857"
+      ],
+      "manifest": "manifests/g044.yaml"
+    },
+    {
+      "group_id": "g045",
+      "namespace": "rca60-g045",
+      "split": "combinatorial_generalization",
+      "selected_case_id": "rca-438216",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-892224",
+        "rca-957159"
+      ],
+      "manifest": "manifests/g045.yaml"
+    },
+    {
+      "group_id": "g046",
+      "namespace": "rca60-g046",
+      "split": "combinatorial_generalization",
+      "selected_case_id": "rca-535515",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-858731",
+        "rca-899376"
+      ],
+      "manifest": "manifests/g046.yaml"
+    },
+    {
+      "group_id": "g047",
+      "namespace": "rca60-g047",
+      "split": "train",
+      "selected_case_id": "rca-484273",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-620679",
+        "rca-788505"
+      ],
+      "manifest": "manifests/g047.yaml"
+    },
+    {
+      "group_id": "g048",
+      "namespace": "rca60-g048",
+      "split": "train",
+      "selected_case_id": "rca-153893",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-741561",
+        "rca-768075"
+      ],
+      "manifest": "manifests/g048.yaml"
+    },
+    {
+      "group_id": "g049",
+      "namespace": "rca60-g049",
+      "split": "validation",
+      "selected_case_id": "rca-169728",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-696455",
+        "rca-775413"
+      ],
+      "manifest": "manifests/g049.yaml"
+    },
+    {
+      "group_id": "g050",
+      "namespace": "rca60-g050",
+      "split": "novel_mechanism",
+      "selected_case_id": "rca-810238",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-818522",
+        "rca-922150"
+      ],
+      "manifest": "manifests/g050.yaml"
+    },
+    {
+      "group_id": "g051",
+      "namespace": "rca60-g051",
+      "split": "train",
+      "selected_case_id": "rca-516190",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-758833",
+        "rca-931174"
+      ],
+      "manifest": "manifests/g051.yaml"
+    },
+    {
+      "group_id": "g052",
+      "namespace": "rca60-g052",
+      "split": "novel_mechanism",
+      "selected_case_id": "rca-173693",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-312078",
+        "rca-514807"
+      ],
+      "manifest": "manifests/g052.yaml"
+    },
+    {
+      "group_id": "g053",
+      "namespace": "rca60-g053",
+      "split": "train",
+      "selected_case_id": "rca-230699",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-342272",
+        "rca-351455"
+      ],
+      "manifest": "manifests/g053.yaml"
+    },
+    {
+      "group_id": "g054",
+      "namespace": "rca60-g054",
+      "split": "novel_mechanism",
+      "selected_case_id": "rca-262335",
+      "selected_mechanism": "business_http_500",
+      "competing_case_ids": [
+        "rca-399850",
+        "rca-565748"
+      ],
+      "manifest": "manifests/g054.yaml"
+    },
+    {
+      "group_id": "g055",
+      "namespace": "rca60-g055",
+      "split": "validation",
+      "selected_case_id": "rca-285829",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-820967",
+        "rca-880252"
+      ],
+      "manifest": "manifests/g055.yaml"
+    },
+    {
+      "group_id": "g056",
+      "namespace": "rca60-g056",
+      "split": "train",
+      "selected_case_id": "rca-127095",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-473680",
+        "rca-813134"
+      ],
+      "manifest": "manifests/g056.yaml"
+    },
+    {
+      "group_id": "g057",
+      "namespace": "rca60-g057",
+      "split": "train",
+      "selected_case_id": "rca-190850",
+      "selected_mechanism": "service_selector",
+      "competing_case_ids": [
+        "rca-559829",
+        "rca-660101"
+      ],
+      "manifest": "manifests/g057.yaml"
+    },
+    {
+      "group_id": "g058",
+      "namespace": "rca60-g058",
+      "split": "validation",
+      "selected_case_id": "rca-284669",
+      "selected_mechanism": "service_target_port",
+      "competing_case_ids": [
+        "rca-707768",
+        "rca-996845"
+      ],
+      "manifest": "manifests/g058.yaml"
+    },
+    {
+      "group_id": "g059",
+      "namespace": "rca60-g059",
+      "split": "train",
+      "selected_case_id": "rca-293689",
+      "selected_mechanism": "scale_to_zero",
+      "competing_case_ids": [
+        "rca-843508",
+        "rca-919691"
+      ],
+      "manifest": "manifests/g059.yaml"
+    },
+    {
+      "group_id": "g060",
+      "namespace": "rca60-g060",
+      "split": "validation",
+      "selected_case_id": "rca-272894",
+      "selected_mechanism": "process_listen_port",
+      "competing_case_ids": [
+        "rca-349156",
+        "rca-566754"
+      ],
+      "manifest": "manifests/g060.yaml"
+    }
+  ]
+}

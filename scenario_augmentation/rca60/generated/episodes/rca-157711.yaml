@@ -1,0 +1,138 @@
+episode_id: rca-157711
+root_cause_id: rca-157711
+problem_id: rca60-rca-157711-analysis
+group_id: g009
+category: controlled_competing_root_causes
+split: train
+repeat: 1
+seed: 20261209
+application: RCA60 Synthetic Chain
+namespace: rca60-g009
+topology:
+  main_chain:
+  - frontend
+  - tier-1
+  - tier-2
+  - tier-3
+  - payment
+  independent_branches:
+  - branch-1
+  - branch-2
+  background_chain: []
+  edges:
+  - - frontend
+    - tier-1
+  - - tier-1
+    - tier-2
+  - - tier-2
+    - tier-3
+  - - tier-3
+    - payment
+  - - frontend
+    - branch-1
+  - - frontend
+    - branch-2
+  services:
+  - frontend
+  - tier-1
+  - tier-2
+  - tier-3
+  - payment
+  - branch-1
+  - branch-2
+  payment_position: 4
+  has_ledger: false
+workload:
+  name: shared_frontend_business_requests
+  implementation: rca60_continuous_load_generator
+  entry: http://frontend:8080/work
+  rate_per_second: 10
+  request_timeout_seconds: 2
+  trace_header: X-Trace-Id
+  api_version_header: 'X-API-Version: v1'
+faults:
+- fault_id: rca-157711
+  mechanism: service_selector
+  design: 改错 Service/payment 的选择器，使其找不到仍然就绪的 payment Pod。
+  namespace: rca60-g009
+  component:
+    namespace: rca60-g009
+    kind: Service
+    name: payment
+  system_level: Virtualization
+  fault_type: Misconfiguration
+incident_ticket:
+  protocol: rca60_controlled_v1
+  intake: frontend 的业务请求失败
+  reporting_service: frontend
+  services:
+  - branch-1
+  - branch-2
+  - frontend
+  - payment
+  - tier-1
+  - tier-2
+  - tier-3
+competing_hypotheses:
+- case_id: rca-239755
+  mechanism: business_http_500
+  fault_design: 让 payment 收到请求后在业务处理阶段返回 HTTP 500。
+  source_line: 32
+  ground_truth:
+    component:
+      namespace: rca60-g009
+      kind: Deployment
+      name: payment
+    system_level: Application
+    fault_type: Code Defect
+  episode_generated: false
+- case_id: rca-711956
+  mechanism: readiness_probe_failure
+  fault_design: 让 payment 进程继续运行，但就绪检查失败，Service 无就绪端点。
+  source_line: 33
+  ground_truth:
+    component:
+      namespace: rca60-g009
+      kind: Deployment
+      name: payment
+    system_level: Virtualization
+    fault_type: Misconfiguration
+  episode_generated: false
+dynamic_design:
+  initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
+  competing_case_ids:
+  - rca-239755
+  - rca-711956
+  evidence_chain:
+  - 按 trace ID 定位 payment 无可用后端
+  - 确认 payment Pod Ready 且应用标签保持不变
+  - 对照 Service.selector 与 Pod labels
+  - 检查 Endpoints 为空并排除缩容及端口错误
+  discriminating_views:
+  - call_chain
+  - logs
+  - config
+  - pods
+  - endpoints
+  - listeners
+  - events
+  answer_migration_potential: 连接类、业务类、控制器类及配置类解释需由互补证据逐层排除。
+provenance:
+  source_file: RCA180_简明案例设计.md
+  source_sha256: 352f74e7d0b2c29ab5691b747b1ec3013f33e0c22bdc3564f2c9091aca35cc28
+  source_line: 31
+  source_group_row: 1
+  selection_rule: 每组严格选择源表第 1 行；不按案例 ID 排序
+  source_split: train
+  group_case_ids_in_source_order:
+  - rca-157711
+  - rca-239755
+  - rca-711956
+  competitors_registered_not_generated: true
+ground_truth:
+  component:
+    namespace: rca60-g009
+    kind: Service
+    name: payment
+  system_level: Virtualization
+  fault_type: Misconfiguration

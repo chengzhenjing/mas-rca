@@ -90,8 +90,21 @@ async def main() -> None:
             parser.error("--episode-id selects one multi-agent run including its planned repeat")
         try:
             plan = args.plan or DEFAULT_PLAN
-            row = load_episode(plan, args.episode_id)
-            if (row.get("incident_ticket") or {}).get("protocol") == "selected_single_fault_test_v1":
+            import yaml
+            from scenario_augmentation.rca60.design import MODE as RCA60_MODE
+            from scenario_augmentation.rca60.design import load_episode as load_rca60_episode
+
+            plan_data = yaml.safe_load(plan.read_text(encoding="utf-8"))
+            row = (
+                load_rca60_episode(plan, args.episode_id)
+                if plan_data.get("mode") == RCA60_MODE
+                else load_episode(plan, args.episode_id)
+            )
+            if (row.get("incident_ticket") or {}).get("protocol") == "rca60_controlled_v1":
+                from scenario_augmentation.rca60.episode import RCA60Episode
+
+                episode = RCA60Episode(row)
+            elif (row.get("incident_ticket") or {}).get("protocol") == "selected_single_fault_test_v1":
                 from scenario_augmentation.paired_cases.selected_single_fault import (
                     SelectedSingleFaultEpisode,
                     load_episode as load_selected_episode,

@@ -1,0 +1,181 @@
+"""RCA60-only live observations; legacy episode observation semantics are unchanged."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+import json
+
+from scenario_augmentation.dynamic_single.observations import ObservationBackend, scoped_roles as base_scoped_roles
+
+from .design import PROTOCOL
+
+CALL_CHAIN = "inspect_call_chain"
+REMOVED_NATIVE_TOOLS = {"get_traces", "read_traces", "get_metrics", "read_metrics"}
+
+
+def scoped_roles(roles):
+    original_descriptions = {role.id: role.description for role in roles}
+    adjusted = []
+    for role in base_scoped_roles(roles):
+        tools = role.tools
+        if role.id == "traces_topology_expert":
+            tools = (CALL_CHAIN, "inspect_logs")
+            description = original_descriptions[role.id] + f" 可用观测工具：{CALL_CHAIN}, inspect_logs。RCA60 调用链来自同 trace ID 的跨容器真实日志。"
+        elif role.id == "metrics_resource_expert":
+            tools = ("inspect_usage",)
+            description = original_descriptions[role.id] + " 可用观测工具：inspect_usage。RCA60 不伪造 Jaeger／Prometheus 导出，仅提供容器原始资源读数。"
+        else:
+            description = role.description
+        adjusted.append(replace(role, description=description, tools=tools))
+    return adjusted
+
+
+class RCA60ObservationBackend(ObservationBackend):
+    """Expose chain, config, runtime and logs without requiring Social Network telemetry."""
+
+    def __init__(self, native, namespace, ticket, *, since=None):
+        if ticket.get("protocol") != PROTOCOL:
+            raise ValueError("RCA60ObservationBackend 只接受 rca60_controlled_v1")
+        super().__init__(native, namespace, ticket, since=since)
+        self.tools = [tool for tool in self.tools if tool["function"]["name"] not in REMOVED_NATIVE_TOOLS]
+        self.tools.append({
+            "type": "function",
+            "function": {
+                "name": CALL_CHAIN,
+                "description": "按 trace ID 聚合各业务容器的请求、下游响应和状态日志；返回与指定组件相关的最近五条调用链。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"service": {"type": "string", "enum": list(self.services)}},
+                    "required": ["service"],
+                    "additionalProperties": False,
+                },
+            },
+        })
+        self.actions = {tool["function"]["name"]: tool["function"]["description"] for tool in self.tools}
+
+    def parameters_from_args(self, name, args):
+        if name == CALL_CHAIN:
+            params = dict(zip(("service",), args, strict=True))
+            self._validate_call_chain(params["service"])
+            return params
+        return super().parameters_from_args(name, args)
+
+    def _validate_call_chain(self, service):
+        if service not in self.services:
+            raise ValueError("Select a workload from the incident scope")
+
+    async def execute(self, name, parameters):
+        if name == CALL_CHAIN:
+            self._validate_call_chain(parameters.get("service"))
+            return await self._call_chain(parameters["service"])
+        return await super().execute(name, parameters)
+
+    async def _call_chain(self, selected_service):
+        traces = {}
+        for service in self.services:
+            output = await self._observe("inspect_logs", service)
+            for line in output.splitlines():
+                start = line.find("{")
+                if start < 0:
+                    continue
+                try:
+                    event = json.loads(line[start:])
+                except json.JSONDecodeError:
+                    continue
+                trace_id = event.get("trace_id")
+                if not trace_id:
+                    continue
+                event["_timestamp"] = line[:start].strip()
+                event["_log_service"] = service
+                traces.setdefault(trace_id, []).append(event)
+        relevant = [
+            (max(event.get("_timestamp", "") for event in events), trace_id, events)
+            for trace_id, events in traces.items()
+            if any(event.get("service") == selected_service for event in events)
+        ]
+        relevant.sort(reverse=True)
+        result = []
+        for _, trace_id, events in relevant[:5]:
+            events.sort(key=lambda event: event.get("_timestamp", ""))
+            result.append({"trace_id": trace_id, "events": events})
+        return json.dumps({"service": selected_service, "trace_count": len(result), "traces": result}, ensure_ascii=False)
+
+    async def _peer_probe(self, service, peer, view):
+        pods = await self._pods(service)
+        running = [pod for pod in pods if pod["status"]["phase"] == "Running" and not pod["metadata"].get("deletionTimestamp")]
+        if not running:
+            raise ValueError(f"No running pod for app={service}")
+        pod = running[0]
+        pod_name = pod["metadata"]["name"]
+        container = pod["spec"]["containers"][0]["name"]
+        port = await self._kubectl("get", "svc", peer, "-o", "jsonpath={.spec.ports[0].port}")
+        if view == "dns":
+            script = (
+                "import json,socket,sys; "
+                "host=sys.argv[1]; "
+                "result=socket.getaddrinfo(host,None); "
+                "print(json.dumps({'host':host,'addresses':sorted({item[4][0] for item in result})}))"
+            )
+            args = ("python", "-c", script, peer)
+        else:
+            script = (
+                "import json,socket,sys; "
+                "host=sys.argv[1]; port=int(sys.argv[2]); "
+                "s=socket.create_connection((host,port),2); s.close(); "
+                "print(json.dumps({'host':host,'port':port,'tcp_connected':True}))"
+            )
+            args = ("python", "-c", script, peer, port)
+        output = await self._kubectl("exec", pod_name, "-c", container, "--", *args)
+        return f"pod={pod_name} container={container}\n{output}"
+
+    async def _observe(self, name, service, view=None, peer=None):
+        if name == "inspect_config":
+            if view == "service":
+                output = await self._kubectl("get", "service", service, "-o", "json")
+                resource = json.loads(output)
+                return json.dumps({
+                    "kind": "Service", "name": service,
+                    "selector": resource.get("spec", {}).get("selector"),
+                    "ports": resource.get("spec", {}).get("ports"),
+                }, ensure_ascii=False)
+            output = await self._kubectl("get", "deployment", service, "-o", "json")
+            resource = json.loads(output)
+            spec = resource.get("spec", {})
+            containers = spec.get("template", {}).get("spec", {}).get("containers", []) or []
+            return json.dumps({
+                "kind": "Deployment", "name": service,
+                "desired_replicas": spec.get("replicas"),
+                "ready_replicas": resource.get("status", {}).get("readyReplicas", 0),
+                "selector": spec.get("selector"),
+                "pod_labels": spec.get("template", {}).get("metadata", {}).get("labels"),
+                "containers": [{
+                    "name": container.get("name"),
+                    "ports": container.get("ports"),
+                    "env": [item for item in container.get("env", []) or [] if item.get("name") in {
+                        "PORT", "MAIN_NEXT", "INDEPENDENT_NEXTS", "BACKGROUND_NEXT",
+                        "RCA_FORCE_NOT_READY", "RCA_BUSINESS_ERROR", "RCA_ACCEPT_VERSION",
+                    }],
+                    "readinessProbe": container.get("readinessProbe"),
+                    "livenessProbe": container.get("livenessProbe"),
+                } for container in containers],
+            }, ensure_ascii=False)
+        if name == "inspect_runtime" and view == "endpoints":
+            output = await self._kubectl("get", "endpoints", service, "-o", "json")
+            resource = json.loads(output)
+            return json.dumps({
+                "name": service,
+                "subsets": resource.get("subsets", []) or [],
+            }, ensure_ascii=False)
+        if name == "inspect_runtime" and view == "pods":
+            pods = await self._pods(service)
+            return json.dumps([{
+                "pod": pod["metadata"]["name"],
+                "labels": pod["metadata"].get("labels", {}),
+                "phase": pod["status"].get("phase"),
+                "conditions": pod["status"].get("conditions", []),
+                "container_statuses": pod["status"].get("containerStatuses", []),
+            } for pod in pods], ensure_ascii=False)
+        if name == "probe_peer" and view in {"dns", "tcp"}:
+            self._validate(name, service, view, peer)
+            return await self._peer_probe(service, peer, view)
+        return await super()._observe(name, service, view, peer)
