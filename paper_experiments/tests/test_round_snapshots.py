@@ -161,6 +161,24 @@ def test_tracked_llm_model_override_does_not_change_env(monkeypatch):
     assert llm.model == "qwen3.8-max"
 
 
+def test_tracked_llm_environment_overrides_dotenv_credentials(monkeypatch):
+    monkeypatch.setattr(common, "dotenv_values", lambda path: {
+        "QWEN_API_KEY": "file-key", "QWEN_BASE_URL": "https://file.invalid/v1",
+        "QWEN_MODEL": "file-model",
+    })
+    monkeypatch.setenv("QWEN_API_KEY", "environment-key")
+    monkeypatch.setenv("QWEN_BASE_URL", "https://environment.invalid/v1")
+    monkeypatch.setenv("QWEN_MODEL", "environment-model")
+    captured = {}
+    monkeypatch.setattr(common, "AsyncOpenAI", lambda **kwargs: captured.update(kwargs) or object())
+
+    llm = TrackedLLM.from_env("qwen")
+
+    assert llm.model == "environment-model"
+    assert captured["api_key"] == "environment-key"
+    assert captured["base_url"] == "https://environment.invalid/v1"
+
+
 def test_run_batch_result_and_summary_keep_requested_model(monkeypatch, tmp_path):
     class BatchLLM:
         provider = "qwen"

@@ -83,7 +83,7 @@ competing_hypotheses:
       namespace: rca60-g025
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Operating System
     fault_type: Network/Storage Issue
   episode_generated: false
 - case_id: rca-678379

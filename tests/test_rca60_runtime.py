@@ -205,6 +205,16 @@ class RCA60RuntimeTest(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertFalse(missing["value"])
 
+    def test_delete_allows_slow_namespace_cleanup(self):
+        row = self.rows[0]
+        fake = FakeKubectl(row)
+        runtime = RCA60Runtime(row, executor=fake)
+        result = runtime.delete()
+        self.assertTrue(result["deleted"])
+        delete_commands = [args for args, _ in fake.commands if args[2] == "delete"]
+        self.assertEqual(len(delete_commands), 1)
+        self.assertIn("--timeout=300s", delete_commands[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -45,6 +45,25 @@ class RCA60DatasetTest(unittest.TestCase):
             self.assertEqual(episode["provenance"]["source_sha256"], source_hash)
             self.assertEqual(episode["provenance"]["source_group_row"], 1)
 
+    def test_taxonomy_matches_the_implemented_root_mechanisms(self):
+        from scenario_augmentation.rca60.design import ground_truth_for
+
+        expected = {
+            "readiness_probe_failure": ("Application", "Misconfiguration"),
+            "business_http_500": ("Application", "Misconfiguration"),
+            "service_target_port": ("Virtualization", "Misconfiguration"),
+            "service_selector": ("Virtualization", "Misconfiguration"),
+            "process_listen_port": ("Application", "Misconfiguration"),
+            "scale_to_zero": ("Virtualization", "Operation Error"),
+            "api_contract_v1_v2": ("Application", "Misconfiguration"),
+            "edge_delay": ("Operating System", "Network/Storage Issue"),
+        }
+        self.assertEqual({row["mechanism"] for row in self.rows}, set(expected))
+        for mechanism, (level, fault_type) in expected.items():
+            with self.subTest(mechanism=mechanism):
+                truth = ground_truth_for(mechanism, "ns")
+                self.assertEqual((truth["system_level"], truth["fault_type"]), (level, fault_type))
+
     def test_counts_splits_and_mechanisms(self):
         self.assertEqual(len(self.rows), 180)
         self.assertEqual(len(self.episodes), 60)
@@ -145,7 +164,7 @@ class RCA60DatasetTest(unittest.TestCase):
         from scenario_augmentation.rca60.design import load_episode
 
         expected = {
-            "rca-471820": ("business_http_500", "Deployment", "Application", "Code Defect"),
+            "rca-471820": ("business_http_500", "Deployment", "Application", "Misconfiguration"),
             "rca-898939": ("service_target_port", "Service", "Virtualization", "Misconfiguration"),
         }
         for case_id, (mechanism, kind, level, fault_type) in expected.items():

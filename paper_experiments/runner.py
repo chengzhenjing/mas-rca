@@ -23,7 +23,10 @@ from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
 from aiopslab.paths import RESULTS_DIR
 
 from .baselines import FlashAgent, ReActAgent, external_metrics, external_prediction, external_submission
-from .common import ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for, dump, ground_truth_for, joint_rca_summary, load_roles
+from .common import (
+    ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for, dump,
+    ground_truth_for, joint_rca_summary, load_roles, vanilla_config_for,
+)
 from .core import MemoryStore, diagnose
 from .vanilla_mas import diagnose_vanilla
 from .static_mas import diagnose_mabc, diagnose_trioxpert
@@ -75,6 +78,7 @@ def make_result(
         "method": method, "problem_id": problem_id, "repeat": repeat, "condition": condition,
         "provider": llm.provider if llm else None, "model": llm.model if llm else None,
         "reasoning_effort": llm.reasoning_effort if llm else None,
+        "temperature": llm.temperature if llm else None,
         "config": config.to_dict() if config else None,
         "prediction": prediction, "ground_truth": truth,
         "success": bool(native.get("success", level_correct and fault_correct)),
@@ -201,10 +205,19 @@ async def run_ours_problem(
             episode.report.update(incident_ticket=ticket, dynamic_design=episode.row["dynamic_design"])
         orch.session.start()
         root_cause_count = getattr(episode, "root_cause_count", 1)
+        context = services = started_at = None
+        if method == "ours" or (method == "vanilla_mas" and config.use_memory):
+            app_name = getattr(problem.app, "name", problem.namespace)
+            context = {
+                "application": re.sub(r"[^a-z0-9]+", "-", app_name.lower()).strip("-"),
+                "namespace": problem.namespace, "symptom": f"{app_name} 服务异常",
+            }
+            started_at = datetime.now(timezone.utc).isoformat()
+            services = _collect_services(orch, problem.namespace, memory, context, started_at)
         if method == "vanilla_mas":
             outcome = await diagnose_vanilla(
-                task, problem.namespace, backend, roles, llm, config,
-                root_cause_count=root_cause_count,
+                task, problem.namespace, backend, roles, llm, config, memory,
+                context=context, services=services, root_cause_count=root_cause_count,
                 seed=f"{vanilla_seed}:{problem_id}:{repeat}",
                 round_callback=save_round,
             )
@@ -215,17 +228,10 @@ async def run_ours_problem(
                 root_cause_count=root_cause_count, round_callback=save_round,
             )
         else:
-            app_name = getattr(problem.app, "name", problem.namespace)
-            context = {
-                "application": re.sub(r"[^a-z0-9]+", "-", app_name.lower()).strip("-"),
-                "namespace": problem.namespace, "symptom": f"{app_name} 服务异常",
-            }
-            started_at = datetime.now(timezone.utc).isoformat()
-            services = _collect_services(orch, problem.namespace, memory, context, started_at)
             outcome = await diagnose(
                 task, problem.namespace, backend, roles, llm, config, memory,
                 context=context, services=services, root_cause_count=root_cause_count,
-                round_callback=save_round,
+                round_callback=save_round, team_seed=f"{vanilla_seed}:{problem_id}:{repeat}",
             )
         if root_cause_count == 2:
             from .multi_root import evaluate_root_causes, workspace_root_causes
@@ -317,6 +323,7 @@ async def run_ours_problem(
             "provider": llm.provider, "model": llm.model, "force_rounds": config.force_rounds,
             "round_count": len(outcome["rounds"]),
             "team_selection": outcome["team_selection"], "rounds": outcome["rounds"],
+            "active_additions": outcome.get("active_additions", []),
             "adjudication": outcome.get("adjudication"),
             "scan_followup_triggers": outcome.get("scan_followup_triggers", []),
             "llm_calls": llm.calls[call_offset:],
@@ -479,16 +486,15 @@ async def run_batch(
     if method == "ours" and config is None:
         config = config_for(ablation, max_steps=max_steps)
     if method == "vanilla_mas" and config is None:
-        config = ExperimentConfig(
-            max_rounds=3, max_steps=max_steps, dynamic_team=False, use_memory=False,
-            calibration=False, share_evidence=False, adjudication=False,
-        )
+        config = vanilla_config_for(ablation, max_steps=max_steps)
     if method in STATIC_STYLE_METHODS and config is None:
         config = ExperimentConfig(
             max_rounds=1, max_steps=max_steps, dynamic_team=False,
             max_team_size=3 if method == "trioxpert_style" else 7,
             use_memory=False, calibration=False, share_evidence=False, adjudication=False,
         )
+    if method == "vanilla_mas" and config.use_memory and memory_snapshot is None:
+        raise ValueError("vanilla_memory requires memory_snapshot")
     stamp = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d_%H%M%S")
     base = Path(output_root) if output_root else RESULTS_DIR / "paper_experiments" / method / ablation
     root = (base / episode.row["episode_id"] / stamp) if episode else base / stamp
@@ -499,7 +505,7 @@ async def run_batch(
         else TrackedLLM.from_env(provider, reasoning_effort=reasoning_effort, model=model)
     )
     retriever = None
-    if method == "ours" and config.use_memory:
+    if method in {"ours", "vanilla_mas"} and config.use_memory:
         retriever = SemanticMemoryRetriever.from_settings(
             dotenv_values(ROOT / ".env"), cache_dir=root / "_rag_cache",
         )
@@ -517,7 +523,7 @@ async def run_batch(
                         row = await run_text_problem(method, problem_id, folder, llm, max_steps, repeat, ablation)
                     elif method in multi_agent_methods:
                         memory = None
-                        if method == "ours" and config.use_memory:
+                        if method in {"ours", "vanilla_mas"} and config.use_memory:
                             # Freeze the same training history for every case. A per-case
                             # copy prevents a test case from reading earlier test outcomes.
                             memory_path = root / "_memory" / problem_id / f"repeat{repeat}"
@@ -563,6 +569,7 @@ async def run_batch(
     metadata = {
         "method": method, "provider": provider if llm else None, "model": llm.model if llm else None,
         "reasoning_effort": llm.reasoning_effort if llm else None,
+        "temperature": llm.temperature if llm else None,
         "ablation": ablation, "config": config.to_dict() if config else None,
         "classification": classification if method in multi_agent_methods else None,
         "memory_snapshot": str(memory_snapshot) if memory_snapshot else None,

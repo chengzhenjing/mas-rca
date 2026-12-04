@@ -216,3 +216,4 @@ cleanup.txt
 SESSION_SUMMARY.
 
 **/__pycache__/
+results/***

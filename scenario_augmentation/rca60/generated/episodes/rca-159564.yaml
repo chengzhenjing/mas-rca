@@ -69,7 +69,7 @@ competing_hypotheses:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   episode_generated: false
 - case_id: rca-628592
   mechanism: service_selector

@@ -11,6 +11,7 @@ import copy
 import hashlib
 import json
 import math
+import random
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -478,9 +479,18 @@ class MemoryStore:
 
 async def select_team(
     roles: list[Role], task: str, history: list[dict], llm: TrackedLLM, config: ExperimentConfig,
+    *, random_seed=0,
 ) -> tuple[list[Role], dict]:
     if not config.dynamic_team:
-        return roles, {"method": "static_all", "roles": [role.id for role in roles]}
+        selected_ids = set(random.Random(random_seed).sample(
+            [role.id for role in roles], min(config.max_team_size, len(roles)),
+        ))
+        selected = [role for role in roles if role.id in selected_ids]
+        return selected, {
+            "method": "static_random", "roles": [role.id for role in selected],
+            "random_seed": random_seed, "max_team_size": config.max_team_size,
+            "freeze_after_selection": True,
+        }
     catalog = [{"role_id": role.id, "description": role.description} for role in roles]
     past = [
         {"observations": [node["value"] for node in item.get("observed_evidence", {}).values()][:5], "ground_truth": item["ground_truth"]}
@@ -769,7 +779,7 @@ async def run_expert(
     if external_evidence and previous_workspace:
         cross_note = (
             "\n跨专家证据引用：上方工作区 evidence 目录中的 ev_* 条目可以直接作为 source_id 引用，"
-            "用于 SUPPORTS 或 REFUTES 任何候选；observation 应与该目录条目一致，未逐字匹配只记录警告。"
+            "用于 SUPPORTS 或 REFUTES 任何候选；observation 必须与该目录条目逐字一致，否则将被工作区排除并触发一次定向修复。"
             "引用他人证据不代替自己的取证，反驳他人候选时应优先自行取得反证。"
         )
     if full_category_scores:
@@ -779,7 +789,7 @@ system_level_scores必须恰好包含 {json.dumps(SYSTEM_LEVELS)} 四个键；fa
 所有分数独立取0到1，不要求总和为1；没有证据的类别给低分，不得遗漏类别或编造证据。
 {FAULT_TYPE_GUIDELINES}
 {SYSTEM_LEVEL_GUIDELINES}
-evidence只能引用本角色成功工具返回的source_id，observation应尽量摘录连续原文；未逐字匹配时只记录警告，不影响提交，relation为SUPPORTS或REFUTES。
+evidence只能引用本角色成功工具返回的source_id，observation必须从对应output复制短的连续原文片段，不得概括、翻译、拼接或添加说明；未逐字匹配的证据将被工作区排除，并在步数允许时触发一次定向修复，relation为SUPPORTS或REFUTES。
 gaps只列尚未取得且可能改变最终排序的信息；tool填已注册工具名，args按工具签名顺序填字符串，decision_impact说明如何改变候选排序。
 没有证据或缺口时对应数组为空。只输出：
 {{"candidates":[{{"component":{{"namespace":"{namespace}","kind":"Deployment","name":"实际资源名"}},
@@ -793,7 +803,7 @@ gaps只列尚未取得且可能改变最终排序的信息；tool填已注册工
 system_level只能是 {json.dumps(SYSTEM_LEVELS)}；fault_type只能是 {json.dumps(FAULT_TYPES)}。
 {FAULT_TYPE_GUIDELINES}
 {SYSTEM_LEVEL_GUIDELINES}
-confidence为0到1的原始置信度。evidence只能引用本角色成功工具返回的source_id，observation应尽量摘录连续原文；未逐字匹配时只记录警告，不影响提交，relation为SUPPORTS或REFUTES。
+confidence为0到1的原始置信度。evidence只能引用本角色成功工具返回的source_id，observation必须从对应output复制短的连续原文片段，不得概括、翻译、拼接或添加说明；未逐字匹配的证据将被工作区排除，并在步数允许时触发一次定向修复，relation为SUPPORTS或REFUTES。
 gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名，args按工具签名顺序填字符串，decision_impact说明如何改变候选排序。
 没有证据或缺口时对应数组为空，不要编造。只输出：
 {{"candidates":[{{"component":{{"namespace":"{namespace}","kind":"Deployment","name":"实际资源名"}},
@@ -822,9 +832,10 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
     # Reserve a submission step and, when the budget permits, one validation repair.
     first_submission = max(1, config.max_steps - 2)
     repair = None
+    evidence_repair = None
     for step in range(config.max_steps):
         final = step == config.max_steps - 1
-        submitting = step >= first_submission
+        submitting = step >= first_submission or evidence_repair is not None
         if step == first_submission:
             messages.append({"role": "user", "content": (
                 "取证结束，提交规定JSON。每条 observation 从对应 source_id 的 output 中复制一个短的连续原文片段，"
@@ -841,7 +852,7 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
         message = await llm.complete(
             f"expert:{role.id}:round_step{step + 1}", prompt_messages,
             tools=None if submitting else offered_tools, json_mode=True, max_tokens=8192,
-            temperature=0.0 if repair else 0.5,
+            temperature=0.0 if repair or evidence_repair else 0.5,
         )
         if not message.tool_calls:
             discarded: list[dict] = []
@@ -885,11 +896,44 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                 ) from exc
             if repair:
                 repair["recovered"] = True
+            if evidence_warnings and not final and evidence_repair is None:
+                source_ids = list(dict.fromkeys(item["source_id"] for item in evidence_warnings))
+                repair_sources = []
+                for source_id in source_ids:
+                    record = records.get(source_id)
+                    shared_entry = (external_evidence or {}).get(source_id)
+                    output = (
+                        record.get("output", "") if record is not None else
+                        shared_entry.get("observation", "") if shared_entry is not None else ""
+                    )
+                    repair_sources.append({
+                        "source_id": source_id,
+                        "output": trim_tool_output(output, 4000)[0],
+                    })
+                evidence_repair = {
+                    "step": step + 1, "source_ids": source_ids,
+                    "warning_count": len(evidence_warnings), "recovered": False,
+                }
+                messages.extend([
+                    message.model_dump(exclude_none=True),
+                    {"role": "user", "content": (
+                        "以下证据的 observation 未通过逐字校验，将被工作区排除。"
+                        "仅修正证据引用，保持候选和事实不变。对每条被警告证据，从所附对应 source_id 的原始 output "
+                        "复制一个短的连续原文片段，不得概括、翻译、拼接或添加说明；shared registry 证据须与其 observation 逐字一致。"
+                        "若候选没有任何可逐字验证的证据，将 evidence 留空，不得编造。只返回完整修复后的规定JSON。\n"
+                        "待修复来源原文：" + json.dumps(repair_sources, ensure_ascii=False)
+                    )},
+                ])
+                continue
+            if evidence_repair:
+                evidence_repair["recovered"] = not evidence_warnings
+                evidence_repair["remaining_warning_count"] = len(evidence_warnings)
             return {
                 "candidates": candidates, "tool_results": records,
                 "discarded_candidates": discarded, "discarded_evidence": discarded_evidence,
                 "evidence_warnings": evidence_warnings,
-                "repair": repair, "protocol_corrections": protocol_corrections,
+                "repair": repair, "evidence_repair": evidence_repair,
+                "protocol_corrections": protocol_corrections,
             }
         if submitting:
             raise ValueError("Evidence collection has ended; final answer must be JSON")
@@ -1523,7 +1567,10 @@ async def stop_or_adjust(
     estimate = {"p_close": 0.0, "delta_p": 0.0, "add_roles": [], "remove_roles": [],
                 "focus_gap_id": None, "focus_owner": None, "reason": "no open gap"}
     if gaps:
-        available = [{"role_id": role.id, "description": role.description} for role in roles]
+        available = [{
+            "role_id": role.id, "description": role.description,
+            "tools": list(role.tools) if role.tools is not None else None,
+        } for role in roles]
         if config.channel_experts:
             decision_contract = (
                 "团队由程序按缺口所属信道路由，不输出add_roles或remove_roles。"
@@ -1533,7 +1580,11 @@ async def stop_or_adjust(
         else:
             decision_contract = (
                 "从现有专家池选择能增加关键证据的add_roles、已无贡献的remove_roles。"
-                "不得创建角色。只返回JSON："
+                "调整团队时应根据当前症状和竞争候选检查互补证据信道，包括症状来源、运行状态和声明配置；"
+                "存在配置类竞争解释且当前团队缺少对应配置取证能力时，必须引入能够取得该证据的角色。"
+                "不得仅保留多个分析同类症状的角色。若焦点缺口的tool不在当前团队能力中，"
+                "必须通过add_roles引入具备该工具的角色；达到max_team_size时同时remove一个对当前候选贡献最低的角色。"
+                "不得以现有团队还能执行其他调查为由保留缺失关键能力的团队。不得创建角色。只返回JSON："
                 '{"p_close":0.0,"delta_p":0.0,"add_roles":[],"remove_roles":[],'
                 '"focus_gap_id":"c1:g1","focus_owner":"role_id","reason":"..."}。'
             )
@@ -1542,6 +1593,7 @@ async def stop_or_adjust(
                 "你是缺口驱动的Stop/Adjust决策器。估计下一轮补齐最高价值缺口的p_close和delta_p（均0到1）。"
                 "focus_gap_id必须来自输入。focus_owner是调整后团队中负责补齐焦点缺口的角色；"
                 "若新增角色专为该缺口招募，应分配给新角色。"
+                "选择焦点缺口和focus_owner时必须核对其tool与调整后团队能力，focus_owner必须能执行焦点缺口所需工具。"
                 "在队所有专家下一轮都会用最新工作区重新取证评估，focus_owner只是焦点提示的投递对象。"
                 + decision_contract
             )},
@@ -1558,14 +1610,14 @@ async def stop_or_adjust(
     actual = max(0.0, confidence - previous_top["confidence"]) if same_top and previous_top else None
     delta = 0.5 * actual + 0.5 * expected if actual is not None else expected
     low_gain = delta < config.epsilon
-    streak = (previous_streak + 1 if same_top else 1) if low_gain else 0
+    streak = (previous_streak + 1) if low_gain else 0
     decision = {
         "action": "adjust", "delta_hat": delta, "expected_gain": expected,
         "actual_gain": actual, "same_top1": same_top, "low_gain_streak": streak,
         "reason": estimate.get("reason", ""),
     }
-    if streak >= 2 and not config.force_rounds:
-        decision.update(action="stop", reason="same top-1 with two consecutive low-gain rounds")
+    if low_gain and not config.force_rounds:
+        decision.update(action="stop", reason="single low-gain round: delta_hat < epsilon")
         return decision, team, None
     if config.force_rounds:
         decision["early_stop_suppressed"] = True
@@ -1789,7 +1841,7 @@ async def diagnose(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
     config: ExperimentConfig, memory: MemoryStore | None = None,
     *, context: dict | None = None, services: dict | None = None,
-    root_cause_count: int = 1, round_callback=None,
+    root_cause_count: int = 1, round_callback=None, team_seed=0,
 ) -> dict:
     """单故障直接输出工作区 top-1；双故障保留独立根因集合裁决。"""
     if root_cause_count not in {1, 2}:
@@ -1850,7 +1902,9 @@ async def diagnose(
             "max_team_size": config.max_team_size,
         }
     else:
-        team, selection = await select_team(roles, task, history, llm, config)
+        team, selection = await select_team(
+            roles, task, history, llm, config, random_seed=team_seed,
+        )
     allowed_tools_by_role = (
         {role.id: set(role.tools) for role in roles if role.tools}
         if config.channel_experts or getattr(backend, "scoped_observations", False) else None
@@ -1914,6 +1968,10 @@ async def diagnose(
             },
             "repairs": {
                 role: output["repair"] for role, output in outputs.items() if output["repair"]
+            },
+            "evidence_repairs": {
+                role: output["evidence_repair"] for role, output in outputs.items()
+                if output.get("evidence_repair")
             },
             "tool_calls": tool_calls, "tool_stats": tool_stats,
             "category_scores": scorecards,

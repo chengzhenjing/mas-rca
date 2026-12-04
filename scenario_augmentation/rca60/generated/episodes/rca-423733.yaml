@@ -67,7 +67,7 @@ faults:
     namespace: rca60-g026
     kind: Deployment
     name: payment
-  system_level: Virtualization
+  system_level: Application
   fault_type: Misconfiguration
 incident_ticket:
   protocol: rca60_controlled_v1
@@ -106,7 +106,7 @@ competing_hypotheses:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   episode_generated: false
 dynamic_design:
   initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -144,5 +144,5 @@ ground_truth:
     namespace: rca60-g026
     kind: Deployment
     name: payment
-  system_level: Virtualization
+  system_level: Application
   fault_type: Misconfiguration

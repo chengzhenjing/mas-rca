@@ -7,7 +7,7 @@ import pytest
 from paper_experiments.baselines import external_prediction
 from paper_experiments.common import ExperimentConfig, Role, config_for
 from paper_experiments.core import (
-    MemoryStore, build_workspace, candidate_key, diagnose, ranked, stop_or_adjust,
+    MemoryStore, build_workspace, candidate_key, diagnose, ranked, select_team, stop_or_adjust,
 )
 from paper_experiments.runner import _cleanup, make_result, run_external_problem, write_summary
 
@@ -39,6 +39,55 @@ def test_ablations_change_only_the_named_component():
     assert config_for("full", max_team_size=5).max_team_size == 5
     with pytest.raises(ValueError, match="max_team_size"):
         config_for("full", max_team_size=0)
+
+
+def test_static_team_randomly_samples_three_reproducibly_without_llm():
+    roles = [Role(f"role-{index}", f"Expert {index}") for index in range(6)]
+    llm = FakeLLM()
+    config = config_for("static_team", max_rounds=1, max_steps=2)
+
+    first, selection = asyncio.run(select_team(
+        roles, "task", [], llm, config, random_seed="0:case-a:1",
+    ))
+    second, _ = asyncio.run(select_team(
+        roles, "task", [], llm, config, random_seed="0:case-a:1",
+    ))
+
+    assert len(first) == 3
+    assert first == second
+    assert len({role.id for role in first}) == 3
+    assert selection == {
+        "method": "static_random", "roles": [role.id for role in first],
+        "random_seed": "0:case-a:1", "max_team_size": 3,
+        "freeze_after_selection": True,
+    }
+    assert "team_selection" not in llm.stages
+
+
+def test_static_team_ignores_later_team_adjustment_requests():
+    item = candidate()
+    item.update(id="c1", confidence=0.7, gaps=[{
+        "id": "c1:g1", "missing_observation": "more", "tool": "exec_shell",
+        "args": ["kubectl get pods"], "decision_impact": "discriminate", "agents": ["k8s"],
+    }])
+
+    class AdjustLLM:
+        async def json(self, stage, messages, **kwargs):
+            assert stage == "stop_adjust"
+            return {
+                "p_close": 0.9, "delta_p": 0.9, "add_roles": ["other"],
+                "remove_roles": ["k8s"], "focus_gap_id": None, "focus_owner": "other",
+                "reason": "request a change",
+            }
+
+    team = [Role("k8s", "Kubernetes")]
+    _, next_team, focus = asyncio.run(stop_or_adjust(
+        {"candidates": [item]}, team,
+        [team[0], Role("other", "Other")], 1, AdjustLLM(),
+        config_for("static_team", max_rounds=3), None, 0,
+    ))
+    assert next_team == team
+    assert focus["owner"] == "k8s"
 
 
 def test_static_initial_uses_paired_opening_team_without_reselection():
@@ -224,16 +273,18 @@ def test_no_history_skips_calibration_llm_call():
     assert "memory_calibration" not in llm.stages
 
 
-def test_delta_stops_after_two_low_gain_rounds_with_same_top1():
+def test_delta_stops_on_first_low_gain_round_even_when_top1_changes():
     workspace = {"candidates": [candidate()]}
     workspace["candidates"][0].update(id="c1", confidence=0.7)
-    previous = dict(workspace["candidates"][0])
+    previous = candidate("another-service", confidence=0.6)
+    previous.update(id="c2")
     decision, _, _ = asyncio.run(stop_or_adjust(
-        workspace, [Role("k8s", "Kubernetes")], [Role("k8s", "Kubernetes")], 2,
-        SimpleNamespace(), ExperimentConfig(max_rounds=3, use_memory=False), previous, 1,
+        workspace, [Role("k8s", "Kubernetes")], [Role("k8s", "Kubernetes")], 1,
+        SimpleNamespace(), ExperimentConfig(max_rounds=3, use_memory=False), previous, 0,
     ))
     assert decision["action"] == "stop"
-    assert decision["low_gain_streak"] == 2
+    assert decision["same_top1"] is False
+    assert decision["low_gain_streak"] == 1
 
 
 def test_episode_truth_override_scores_stable_fault_deployment():

@@ -11,7 +11,7 @@ roles:
     description: 分布式追踪与拓扑关系专家，关注调用链、Span、跨服务延迟、服务依赖图、网络拓扑、变更传播、性能瓶颈和影响范围。
 
   - id: config_expert
-    description: 配置管理专家，关注 ConfigMap、Secret、环境变量、Helm values、应用配置文件和配置变更历史。
+    description: 配置管理专家，关注 Deployment、Service 等资源的声明配置，包括 ConfigMap、Secret、环境变量、Helm values、应用配置文件、副本数、containerPort、Service port/targetPort、selector、readinessProbe 和配置变更历史。
 
   - id: runtime_state_expert
     description: 运行状态专家，关注 Pod 状态、容器状态、进程状态、健康检查、就绪探针和存活探针。

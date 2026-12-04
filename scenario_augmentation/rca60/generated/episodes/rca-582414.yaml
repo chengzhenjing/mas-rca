@@ -68,7 +68,7 @@ faults:
     kind: Deployment
     name: payment
   system_level: Application
-  fault_type: Code Defect
+  fault_type: Misconfiguration
 incident_ticket:
   protocol: rca60_controlled_v1
   intake: frontend 的业务请求失败
@@ -93,7 +93,7 @@ competing_hypotheses:
       namespace: rca60-g031
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   episode_generated: false
 - case_id: rca-981109
@@ -145,4 +145,4 @@ ground_truth:
     kind: Deployment
     name: payment
   system_level: Application
-  fault_type: Code Defect
+  fault_type: Misconfiguration

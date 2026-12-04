@@ -73,7 +73,7 @@ competing_hypotheses:
       namespace: rca60-g030
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   episode_generated: false
 - case_id: rca-614302

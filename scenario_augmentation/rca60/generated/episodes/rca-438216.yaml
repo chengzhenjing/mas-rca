@@ -89,7 +89,7 @@ competing_hypotheses:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   episode_generated: false
 - case_id: rca-957159
   mechanism: readiness_probe_failure
@@ -100,7 +100,7 @@ competing_hypotheses:
       namespace: rca60-g045
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   episode_generated: false
 dynamic_design:

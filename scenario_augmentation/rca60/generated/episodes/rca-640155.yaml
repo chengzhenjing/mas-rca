@@ -71,7 +71,7 @@ faults:
     namespace: rca60-g004
     kind: Deployment
     name: payment
-  system_level: Virtualization
+  system_level: Application
   fault_type: Misconfiguration
 incident_ticket:
   protocol: rca60_controlled_v1
@@ -99,7 +99,7 @@ competing_hypotheses:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   episode_generated: false
 - case_id: rca-868359
   mechanism: service_selector
@@ -149,5 +149,5 @@ ground_truth:
     namespace: rca60-g004
     kind: Deployment
     name: payment
-  system_level: Virtualization
+  system_level: Application
   fault_type: Misconfiguration

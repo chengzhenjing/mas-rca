@@ -51,7 +51,7 @@ faults:
     namespace: rca60-g020
     kind: Deployment
     name: payment
-  system_level: Virtualization
+  system_level: Application
   fault_type: Misconfiguration
 incident_ticket:
   protocol: rca60_controlled_v1
@@ -124,5 +124,5 @@ ground_truth:
     namespace: rca60-g020
     kind: Deployment
     name: payment
-  system_level: Virtualization
+  system_level: Application
   fault_type: Misconfiguration

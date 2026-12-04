@@ -55,8 +55,8 @@ a4902bf9f46abb1eed94173aed906f28e96c11b5f5b8188e9300d7bb776e8b3b
 
 ```text
 low_gain = delta_hat < ε
-同一 top-1 连续两次 low_gain 时提前停止
-top-1 改变或收益不低时重置连续计数
+当前轮出现 low_gain 即提前停止，不要求 top-1 不变
+same_top1 与连续低收益计数仅保留为轨迹分析字段
 达到 R 时按轮数预算停止
 ```
 

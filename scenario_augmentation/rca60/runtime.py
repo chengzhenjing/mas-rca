@@ -281,7 +281,7 @@ class RCA60Runtime:
         return {"episode_id": self.episode_id, "status": "recovered", "verification": verification, "passed": verification["passed"]}
 
     def delete(self) -> dict[str, Any]:
-        self._run("delete", "namespace", self.namespace, "--ignore-not-found", "--wait=true", "--timeout=120s")
+        self._run("delete", "namespace", self.namespace, "--ignore-not-found", "--wait=true", "--timeout=300s")
         return {"episode_id": self.episode_id, "namespace": self.namespace, "deleted": True}
 
 

@@ -14,6 +14,7 @@ import json
 import random
 import re
 from collections import Counter
+from datetime import datetime, timezone
 
 from .common import (
     FAULT_TYPES, SYSTEM_LEVELS, ExperimentConfig, Role, TrackedLLM,
@@ -111,7 +112,7 @@ async def _run_expert(
     role: Role, task: str, namespace: str, backend, llm: TrackedLLM,
     config: ExperimentConfig, max_roots: int, round_num: int,
     previous_vote: dict | None, *, stage_prefix: str = "vanilla_expert",
-    collaboration_mode: str = "independent",
+    collaboration_mode: str = "independent", history: list[dict] | None = None,
 ) -> dict:
     if collaboration_mode not in {"independent", "sequential"}:
         raise ValueError(f"Unknown expert collaboration mode: {collaboration_mode}")
@@ -141,6 +142,22 @@ evidence只能引用本人本轮成功工具返回的source_id；observation应�
     if scoped:
         offered_tools = [t for t in offered_tools if t["function"]["name"] in role.tools]
     user_task = task
+    if history:
+        past = [
+            {
+                "id": item["id"],
+                "observations": [
+                    node["value"] for node in item.get("observed_evidence", {}).values()
+                ][:5],
+                "ground_truth": item["ground_truth"],
+            }
+            for item in history
+        ]
+        user_task += (
+            "\n\n以下是以往事故的检索记忆，只能作为调查先验。历史根因不是本轮事实，"
+            "不得作为本轮证据或直接复制为答案；仍须通过本轮工具取证独立确认：\n"
+            + json.dumps(past, ensure_ascii=False)
+        )
     if previous_vote is not None:
         user_task += (
             "\n\n上一轮投票结果如下。它是专家判断而非系统事实，只能作为本轮独立诊断的先验；"
@@ -350,43 +367,254 @@ def _aggregate_combination_votes(combinations: list[dict], votes: list[dict]) ->
     return copy.deepcopy(winner["root_causes"]), aggregation
 
 
+async def _calibrate_combinations(
+    task: str, combinations: list[dict], llm: TrackedLLM, round_num: int,
+) -> dict:
+    """Calibrate complete combinations from current evidence, without history."""
+    messages = [
+        {"role": "system", "content": (
+            "你是置信度校准器。只根据本轮任务与各完整根因组合的证据，重新估计每个组合正确的概率。"
+            "不得新增或修改根因，不得使用历史事故；证据不足或候选难以区分时必须降低置信度。"
+            "每个输入组合恰好输出一次，只返回JSON："
+            '{"scores":[{"combination_id":"combo_1","confidence":0.0,"reason":"..."}]}。'
+        )},
+        {"role": "user", "content": json.dumps({
+            "task": task, "combinations": _voting_view(combinations),
+        }, ensure_ascii=False)},
+    ]
+    expected_ids = {combo["id"] for combo in combinations}
+    initial_error = None
+    for attempt in range(2):
+        try:
+            data = await llm.json(
+                f"vanilla_calibration:round{round_num}" + (":repair" if attempt else ""),
+                messages, max_tokens=2048, temperature=0.0,
+            )
+            if not isinstance(data, dict) or set(data) != {"scores"}:
+                raise ValueError("Calibration must contain only scores")
+            scores = data["scores"]
+            if not isinstance(scores, list) or len(scores) != len(combinations):
+                raise ValueError("Calibration must score every combination exactly once")
+            by_id = {}
+            for item in scores:
+                if not isinstance(item, dict) or set(item) != {"combination_id", "confidence", "reason"}:
+                    raise ValueError("Malformed calibration score")
+                combination_id = item["combination_id"]
+                if combination_id not in expected_ids or combination_id in by_id:
+                    raise ValueError("Unknown or duplicate calibrated combination")
+                if not isinstance(item["reason"], str) or not item["reason"].strip():
+                    raise ValueError("Calibration reason must be nonempty")
+                by_id[combination_id] = {
+                    "combination_id": combination_id,
+                    "confidence": probability(item["confidence"]),
+                    "reason": item["reason"],
+                }
+            for combo in combinations:
+                score = by_id[combo["id"]]
+                combo["calibrated_confidence"] = score["confidence"]
+                combo["calibration_reason"] = score["reason"]
+                for root in combo["root_causes"]:
+                    root["pre_calibration_confidence"] = root["confidence"]
+                    root["confidence"] = score["confidence"]
+            result = {
+                "method": "current_evidence_combination_calibration",
+                "scores": [by_id[combo["id"]] for combo in combinations],
+                "attempt": attempt + 1,
+            }
+            if initial_error is not None:
+                result["initial_error"] = initial_error
+            return result
+        except Exception as exc:
+            initial_error = f"{type(exc).__name__}: {exc}"
+            if attempt == 1:
+                raise
+            messages.append({"role": "user", "content": (
+                f"校准输出校验失败：{initial_error}。请修复JSON，且不得新增组合或事实。"
+            )})
+    raise AssertionError("unreachable")
+
+
+def _aggregate_calibrated_combinations(
+    combinations: list[dict], aggregation: dict, calibration: dict,
+) -> tuple[list[dict], dict]:
+    """Let calibrated confidence choose the answer; votes break confidence ties."""
+    aggregation = copy.deepcopy(aggregation)
+    aggregation["vote_winner_combination_id"] = aggregation["winner_combination_id"]
+    winner = min(
+        combinations,
+        key=lambda combo: (-combo["calibrated_confidence"], -combo["vote_count"], combo["id"]),
+    )
+    aggregation.update(
+        method="calibrated_confidence_then_vote_tie_break",
+        winner_combination_id=winner["id"],
+        winner_vote_count=winner["vote_count"],
+        tie_break="vote_count_then_combination_id",
+        calibration=calibration,
+    )
+    return copy.deepcopy(winner["root_causes"]), aggregation
+
+
+async def _adjust_vanilla_team(
+    task: str, combinations: list[dict], team: list[Role], roles: list[Role],
+    llm: TrackedLLM, config: ExperimentConfig, round_num: int,
+) -> tuple[list[Role], dict]:
+    """Only adjust membership; stopping remains the fixed round budget."""
+    data = await llm.json(f"vanilla_adjust_team:round{round_num}", [
+        {"role": "system", "content": (
+            "你是动态团队调整器。根据当前竞争组合和证据，增删最能补充关键证据信道的专家。"
+            "存在配置类竞争解释时，应保留或引入能取得对应配置证据的角色。"
+            "不得创建角色，不决定是否停止。只返回JSON："
+            '{"add_roles":[],"remove_roles":[],"reason":"..."}。'
+        )},
+        {"role": "user", "content": json.dumps({
+            "task": task,
+            "combinations": _voting_view(combinations),
+            "current_team": [role.id for role in team],
+            "available_roles": [
+                {
+                    "role_id": role.id, "description": role.description,
+                    "tools": list(role.tools) if role.tools is not None else None,
+                }
+                for role in roles
+            ],
+            "max_team_size": config.max_team_size,
+        }, ensure_ascii=False)},
+    ], max_tokens=1536, temperature=0.0)
+    if not isinstance(data, dict) or set(data) != {"add_roles", "remove_roles", "reason"}:
+        raise ValueError("Team adjustment must contain add_roles, remove_roles and reason")
+    add, remove = data["add_roles"], data["remove_roles"]
+    if (
+        not isinstance(add, list) or not isinstance(remove, list)
+        or len(set(add)) != len(add) or len(set(remove)) != len(remove)
+        or not all(isinstance(role_id, str) for role_id in add + remove)
+    ):
+        raise ValueError("Team adjustment roles must be unique string arrays")
+    by_id = {role.id: role for role in roles}
+    if any(role_id not in by_id for role_id in add + remove):
+        raise ValueError("Team adjustment selected an unknown role")
+    current_ids = [role.id for role in team]
+    next_ids = [role_id for role_id in current_ids if role_id not in remove]
+    fallback = None
+    if not next_ids:
+        next_ids = current_ids[:1]
+        fallback = next_ids[0]
+    next_ids = next_ids[:config.max_team_size]
+    added, skipped = [], []
+    for role_id in add:
+        if role_id in next_ids:
+            continue
+        if len(next_ids) >= config.max_team_size:
+            skipped.append(role_id)
+            continue
+        next_ids.append(role_id)
+        added.append(role_id)
+    next_team = [by_id[role_id] for role_id in next_ids]
+    return next_team, {
+        "action": "adjust", "forced": False,
+        "reason": data["reason"], "requested_add_roles": add,
+        "requested_remove_roles": remove, "add_roles": added,
+        "remove_roles": [role_id for role_id in remove if role_id in current_ids],
+        "skipped_add_roles": skipped, "minimum_team_fallback": fallback,
+        "next_team": next_ids, "changed": next_ids != current_ids,
+    }
+
+
+def _mean_confidence(root_causes: list[dict]) -> float:
+    return sum(root["confidence"] for root in root_causes) / len(root_causes)
+
+
+async def _vanilla_marginal_stop(
+    task: str, combinations: list[dict], root_causes: list[dict], aggregation: dict,
+    previous_top: list[dict] | None, llm: TrackedLLM, config: ExperimentConfig, round_num: int,
+) -> dict:
+    """Single-round delta_hat stopping; top-1 stability is not required."""
+    data = await llm.json(f"vanilla_marginal_stop:round{round_num}", [
+        {"role": "system", "content": (
+            "你是边际收益估计器。根据当前组合、投票和证据，估计再调查一轮补齐关键不确定性的"
+            "概率p_close，以及若补齐后诊断正确性的预期提升delta_p，二者均为0到1。"
+            "不调整团队，不新增根因。只返回JSON："
+            '{"p_close":0.0,"delta_p":0.0,"reason":"..."}。'
+        )},
+        {"role": "user", "content": json.dumps({
+            "task": task, "combinations": _voting_view(combinations),
+            "winner_combination_id": aggregation["winner_combination_id"],
+            "previous_winner_root_causes": previous_top,
+        }, ensure_ascii=False)},
+    ], max_tokens=1024, temperature=0.0)
+    if not isinstance(data, dict) or set(data) != {"p_close", "delta_p", "reason"}:
+        raise ValueError("Marginal stop must contain p_close, delta_p and reason")
+    p_close, delta_p = probability(data["p_close"]), probability(data["delta_p"])
+    same_top = previous_top is not None and _combination_key(root_causes) == _combination_key(previous_top)
+    confidence = _mean_confidence(root_causes)
+    actual = (
+        max(0.0, confidence - _mean_confidence(previous_top))
+        if same_top and previous_top is not None else None
+    )
+    expected = p_close * delta_p
+    delta_hat = 0.5 * actual + 0.5 * expected if actual is not None else expected
+    low_gain = delta_hat < config.epsilon
+    return {
+        "action": "stop" if low_gain else "continue", "forced": False,
+        "reason": "single low-gain round: delta_hat < epsilon" if low_gain else data["reason"],
+        "p_close": p_close, "delta_p": delta_p, "expected_gain": expected,
+        "actual_gain": actual, "same_top1": same_top, "delta_hat": delta_hat,
+        "epsilon": config.epsilon,
+    }
+
+
 async def diagnose_vanilla(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
-    config: ExperimentConfig, *, root_cause_count: int = 1, seed: int | str = 0,
+    config: ExperimentConfig, memory=None, *, context: dict | None = None,
+    services: dict | None = None, root_cause_count: int = 1, seed: int | str = 0,
     round_callback=None,
 ) -> dict:
-    """Run fixed-random-team rounds; carry only the previous aggregate vote."""
+    """Run Vanilla or exactly one additive mechanism inside the Vanilla pipeline."""
     if root_cause_count not in {1, 2}:
         raise ValueError("root_cause_count currently supports only 1 or 2")
     if config.max_rounds < 1:
         raise ValueError("vanilla_mas max_rounds must be >= 1")
     if config.max_steps < 2:
         raise ValueError("vanilla_mas max_steps must be >= 2")
+    if config.stop_rule not in {"fixed", "delta"}:
+        raise ValueError("vanilla_mas stop_rule must be fixed or delta")
+    if config.dynamic_team and config.stop_rule == "delta":
+        raise ValueError("Vanilla additive runs cannot combine dynamic team and marginal stop")
+    if config.use_memory and memory is None:
+        raise ValueError("vanilla_memory requires a memory store")
     team_size = config.max_team_size
     if not 1 <= team_size <= len(roles):
         raise ValueError("vanilla_mas team size must be between 1 and the expert-pool size")
     if len({role.id for role in roles}) != len(roles):
         raise ValueError("Expert-pool role IDs must be unique")
 
+    history = []
+    if config.use_memory:
+        history = memory.retrieve(
+            context=context or {"namespace": namespace, "symptom": task},
+            services=services or {}, before=datetime.now(timezone.utc).isoformat(),
+        )
     team = random.Random(seed).sample(list(roles), team_size)
     selection = {
         "method": "random_without_replacement",
         "seed": seed,
         "roles": [role.id for role in team],
         "team_size": team_size,
+        "dynamic_team": config.dynamic_team,
     }
     max_roots = root_cause_count
     rounds, all_proposals, all_votes = [], [], []
-    previous_vote = None
+    previous_vote, previous_top = None, None
     for round_num in range(1, config.max_rounds + 1):
+        current_team = list(team)
         proposal_results = await asyncio.gather(*(
             _run_expert(
                 role, task, namespace, backend, llm, config, max_roots, round_num, previous_vote,
+                history=history if config.use_memory else None,
             )
-            for role in team
+            for role in current_team
         ), return_exceptions=True)
         proposals, errors = [], {}
-        for role, result in zip(team, proposal_results):
+        for role, result in zip(current_team, proposal_results):
             if isinstance(result, Exception):
                 errors[f"diagnosis:{role.id}"] = f"{type(result).__name__}: {result}"
             else:
@@ -396,10 +624,10 @@ async def diagnose_vanilla(
 
         combinations = _merge_combinations(proposals)
         vote_results = await asyncio.gather(*(
-            _vote(role, task, combinations, llm, round_num) for role in team
+            _vote(role, task, combinations, llm, round_num) for role in current_team
         ), return_exceptions=True)
         votes = []
-        for role, result in zip(team, vote_results):
+        for role, result in zip(current_team, vote_results):
             if isinstance(result, Exception):
                 errors[f"vote:{role.id}"] = f"{type(result).__name__}: {result}"
             else:
@@ -407,13 +635,37 @@ async def diagnose_vanilla(
         if not votes:
             raise ValueError(f"All vanilla experts failed to vote in round {round_num}: {errors}")
         root_causes, aggregation = _aggregate_combination_votes(combinations, votes)
+        calibration = None
+        if config.calibration:
+            calibration = await _calibrate_combinations(task, combinations, llm, round_num)
+            root_causes, aggregation = _aggregate_calibrated_combinations(
+                combinations, aggregation, calibration,
+            )
 
         workspace = {"combinations": combinations, "vote_aggregation": aggregation}
+        if calibration is not None:
+            workspace["calibration"] = calibration
         final = round_num == config.max_rounds
+        next_team = current_team
+        if final:
+            decision = {"action": "stop", "reason": "round budget exhausted", "forced": True}
+        elif config.stop_rule == "delta":
+            decision = await _vanilla_marginal_stop(
+                task, combinations, root_causes, aggregation, previous_top, llm, config, round_num,
+            )
+        elif config.dynamic_team:
+            next_team, decision = await _adjust_vanilla_team(
+                task, combinations, current_team, roles, llm, config, round_num,
+            )
+        else:
+            decision = {
+                "action": "continue", "reason": "fixed random team and fixed round budget",
+                "forced": False,
+            }
         round_record = {
             "round": round_num,
             "phase": "parallel_independent_diagnosis_then_combination_vote",
-            "team": selection["roles"],
+            "team": [role.id for role in current_team],
             "previous_vote": copy.deepcopy(previous_vote),
             "errors": errors,
             "answer": copy.deepcopy(root_causes[0]),
@@ -427,12 +679,8 @@ async def diagnose_vanilla(
                 for proposal in proposals
             },
             "workspace": workspace,
-            "decision": {
-                "action": "stop" if final else "continue",
-                "reason": "fixed random team; only the previous aggregate vote is carried forward",
-                "forced": final,
-            },
-            "history_ids": [],
+            "decision": decision,
+            "history_ids": [item["id"] for item in history],
         }
         rounds.append(round_record)
         all_proposals.extend(proposals)
@@ -440,13 +688,25 @@ async def diagnose_vanilla(
         if round_callback:
             round_callback(copy.deepcopy(round_record))
         previous_vote = _vote_summary(round_num, combinations, aggregation)
+        previous_top = copy.deepcopy(root_causes)
+        if decision["action"] == "stop":
+            break
+        team = next_team
 
+    active = [
+        name for name, enabled in (
+            ("dynamic_team", config.dynamic_team),
+            ("marginal_stop", config.stop_rule == "delta"),
+            ("memory", config.use_memory), ("calibration", config.calibration),
+        ) if enabled
+    ]
     return {
         "prediction": copy.deepcopy(root_causes[0]),
         "root_causes": root_causes,
         "workspace": workspace,
         "rounds": rounds,
         "team_selection": selection,
+        "active_additions": active,
         "inter_round_context": "previous_aggregate_vote_only",
         "expert_proposals": all_proposals,
         "votes": all_votes,

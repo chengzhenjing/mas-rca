@@ -1,10 +1,12 @@
 """Offline regressions for robust, persistent multi-agent diagnosis."""
 
 import json
+import os
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from .common import ExperimentConfig, Role
+from .common import ExperimentConfig, Role, TrackedLLM
 from .core import (
     _parse_expert_output, assess_workspace, build_workspace, calibrate_workspace,
     merge_workspace, run_expert, stop_or_adjust,
@@ -82,6 +84,31 @@ class FakeLLM:
         return self.responses.pop(0)
 
 
+class TemperatureOverrideTests(unittest.IsolatedAsyncioTestCase):
+    async def test_environment_temperature_overrides_every_call_and_is_recorded(self):
+        class Completions:
+            def __init__(self):
+                self.requests = []
+
+            async def create(self, **request):
+                self.requests.append(request)
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=Message("{}"), finish_reason="stop")],
+                    usage=None,
+                )
+
+        completions = Completions()
+        client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+        with patch.dict(os.environ, {"RCA60_LLM_TEMPERATURE": "0"}):
+            llm = TrackedLLM("qwen", "test-model", client)
+        await llm.complete("default_temperature", [], temperature=0.2)
+        await llm.complete("explicit_nonzero_temperature", [], temperature=0.5)
+
+        self.assertEqual(llm.temperature, 0.0)
+        self.assertEqual([request["temperature"] for request in completions.requests], [0.0, 0.0])
+        self.assertEqual([call["temperature"] for call in llm.calls], [0.0, 0.0])
+
+
 class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
     async def test_fenced_json_is_accepted(self):
         llm = FakeLLM(["```json\n" + json.dumps({"candidates": [candidate()]}) + "\n```"])
@@ -147,6 +174,47 @@ class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(llm.calls), 3)
         self.assertEqual(llm.calls[-1][0], "expert:app_service:round_step3")
         self.assertEqual(llm.calls[-1][2]["temperature"], 0.0)
+
+    async def test_nonverbatim_evidence_gets_one_source_grounded_repair(self):
+        source_id = "app_service:q1"
+        bad = candidate(evidence=[{
+            "source_id": source_id, "observation": "the pod is running", "relation": "SUPPORTS",
+        }])
+        fixed = candidate(evidence=[{
+            "source_id": source_id, "observation": "pod Running", "relation": "SUPPORTS",
+        }])
+        llm = FakeLLM([
+            native_tool_call(), json.dumps({"candidates": [bad]}), json.dumps({"candidates": [fixed]}),
+        ])
+        result = await run_expert(
+            APP, "task", NAMESPACE, ToolBackend("pod Running"), llm, ExperimentConfig(max_steps=3),
+        )
+        self.assertTrue(result["evidence_repair"]["recovered"])
+        self.assertEqual(result["evidence_repair"]["source_ids"], [source_id])
+        self.assertEqual(result["evidence_repair"]["remaining_warning_count"], 0)
+        self.assertEqual(result["evidence_warnings"], [])
+        self.assertTrue(result["candidates"][0]["evidence"][0]["quote_verified"])
+        repair_prompt = llm.calls[-1][1][-1]["content"]
+        self.assertIn("仅修正证据引用", repair_prompt)
+        self.assertIn(source_id, repair_prompt)
+        self.assertIn("pod Running", repair_prompt)
+        self.assertEqual(llm.calls[-1][2]["temperature"], 0.0)
+
+    async def test_nonverbatim_evidence_repair_runs_only_once(self):
+        bad = candidate(evidence=[{
+            "source_id": "app_service:q1", "observation": "paraphrase", "relation": "SUPPORTS",
+        }])
+        llm = FakeLLM([
+            native_tool_call(), json.dumps({"candidates": [bad]}), json.dumps({"candidates": [bad]}),
+        ])
+        result = await run_expert(
+            APP, "task", NAMESPACE, ToolBackend("pod Running"), llm, ExperimentConfig(max_steps=4),
+        )
+        self.assertFalse(result["evidence_repair"]["recovered"])
+        self.assertEqual(result["evidence_repair"]["remaining_warning_count"], 1)
+        self.assertEqual(len(result["evidence_warnings"]), 1)
+        self.assertFalse(result["candidates"][0]["evidence"][0]["quote_verified"])
+        self.assertEqual(len(llm.calls), 3)
 
     async def test_failed_repair_does_not_exceed_step_budget(self):
         llm = FakeLLM([native_tool_call(), "not-json", "still-not-json"])
@@ -501,6 +569,13 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(focus["owner"], "container_runtime")
         self.assertEqual(decision["focus_owner"], "container_runtime")
         self.assertEqual([role.id for role in team], ["app_service", "container_runtime"])
+        system = llm.calls[0][1][0]["content"]
+        self.assertIn("若焦点缺口的tool不在当前团队能力中", system)
+        self.assertIn("focus_owner必须能执行焦点缺口所需工具", system)
+        self.assertIn("互补证据信道", system)
+        self.assertIn("配置类竞争解释", system)
+        payload = json.loads(llm.calls[0][1][1]["content"])
+        self.assertIn("tools", payload["available_roles"][0])
 
     async def test_initial_dynamic_team_respects_configured_size(self):
         from .core import select_team
@@ -514,6 +589,17 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([role.id for role in team], ["app_service", "container_runtime", "k8s_control_plane"])
         self.assertEqual(selection["truncated_roles"], ["network_mesh", "db_middleware"])
         self.assertIn("最多3个", llm.calls[0][1][0]["content"])
+        self.assertNotIn("互补证据来源", llm.calls[0][1][0]["content"])
+        self.assertNotIn("配置类竞争解释", llm.calls[0][1][0]["content"])
+
+    def test_observability_config_role_covers_declared_resource_configuration(self):
+        from .common import load_roles
+
+        roles = {role.id: role for role in load_roles("observability")}
+        description = roles["config_expert"].description
+        self.assertIn("Deployment", description)
+        self.assertIn("targetPort", description)
+        self.assertIn("readinessProbe", description)
 
     async def test_full_team_skips_addition_and_falls_back_to_existing_focus_owner(self):
         k8s = Role("k8s_control_plane", "Kubernetes")

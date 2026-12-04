@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import re
 import time
 from dataclasses import asdict, dataclass, replace
@@ -111,6 +112,56 @@ def config_for(
     return config
 
 
+# Additive ablations start from the independent Vanilla MAS pipeline.  The
+# legacy ``full`` condition remains a three-round Vanilla alias for old scripts;
+# the new RCA60 matrix uses the explicit conditions below.
+VANILLA_ADDITIONS = {
+    "vanilla": {},
+    "vanilla_dynamic_team": {"dynamic_team": True, "max_rounds": 4},
+    "vanilla_marginal_stop": {"stop_rule": "delta", "max_rounds": 4},
+    "vanilla_memory": {"use_memory": True},
+    "vanilla_calibration": {"calibration": True},
+}
+
+
+def vanilla_config_for(
+    ablation: str = "vanilla", *, max_rounds: int | None = None, max_steps: int = 6,
+    max_team_size: int = 3, tool_optimization: bool = True, epsilon: float = 0.075,
+) -> ExperimentConfig:
+    """Build Vanilla or Vanilla+one without inheriting any Ours mechanism."""
+    legacy = ablation == "full"
+    condition = "vanilla" if legacy else ablation
+    if condition not in VANILLA_ADDITIONS:
+        raise ValueError(f"Unknown vanilla_mas additive condition: {ablation}")
+    overrides = dict(VANILLA_ADDITIONS[condition])
+    if max_rounds is not None:
+        overrides["max_rounds"] = max_rounds
+    config = replace(
+        ExperimentConfig(
+            max_rounds=3 if legacy else 1, max_steps=max_steps, max_team_size=max_team_size,
+            dynamic_team=False, use_memory=False, calibration=False,
+            share_evidence=False, adjudication=False, stop_rule="fixed",
+            tool_optimization=tool_optimization, force_rounds=False, epsilon=epsilon,
+        ),
+        **overrides,
+    )
+    if config.max_rounds < 1 or config.max_steps < 2:
+        raise ValueError("max_rounds must be >= 1 and max_steps must be >= 2")
+    if config.max_team_size < 1:
+        raise ValueError("max_team_size must be >= 1")
+    if not 0 <= config.epsilon <= 1:
+        raise ValueError("epsilon must be between 0 and 1")
+    if config.tool_output_chars < 256:
+        raise ValueError("tool_output_chars must be at least 256")
+    enabled = [
+        config.dynamic_team, config.stop_rule == "delta",
+        config.use_memory, config.calibration,
+    ]
+    if sum(enabled) > 1:
+        raise ValueError("Vanilla additive conditions must enable exactly one mechanism")
+    return config
+
+
 def load_roles(classification: str = "system_layer") -> list[Role]:
     filenames = {
         "system_layer": "default.yaml",
@@ -199,20 +250,31 @@ class TrackedLLM:
         *,
         owns_client: bool = True,
         reasoning_effort: str | None = None,
+        temperature: float | None = None,
     ):
         self.provider = provider
         self.model = model
         self.client = client
         self.owns_client = owns_client
         self.reasoning_effort = reasoning_effort
+        environment_temperature = os.environ.get("RCA60_LLM_TEMPERATURE")
+        self.temperature = (
+            float(environment_temperature)
+            if temperature is None and environment_temperature is not None
+            else temperature
+        )
         self.calls: list[dict] = []
 
     @classmethod
     def from_env(
         cls, provider: str, reasoning_effort: str | None = None, model: str | None = None,
     ) -> "TrackedLLM":
-        settings = dotenv_values(ROOT / ".env")
+        settings = dict(dotenv_values(ROOT / ".env"))
         prefix = provider.upper()
+        for key in ("API_KEY", "BASE_URL", "MODEL"):
+            name = f"{prefix}_{key}"
+            if os.environ.get(name):
+                settings[name] = os.environ[name]
         missing = [f"{prefix}_{key}" for key in ("API_KEY", "BASE_URL", "MODEL") if not settings.get(f"{prefix}_{key}")]
         if missing:
             raise ValueError(f"Missing .env settings: {', '.join(missing)}")
@@ -239,6 +301,8 @@ class TrackedLLM:
         temperature: float = 0.2,
         reasoning_effort: str | None = None,
     ):
+        if self.temperature is not None:
+            temperature = self.temperature
         request = {
             "model": self.model,
             "messages": messages,
@@ -259,6 +323,7 @@ class TrackedLLM:
         except Exception as exc:
             self.calls.append({
                 "stage": stage, "seconds": time.monotonic() - started,
+                "temperature": temperature,
                 "error": f"{type(exc).__name__}: {exc}", "messages": messages,
             })
             raise
@@ -267,6 +332,7 @@ class TrackedLLM:
         self.calls.append({
             "stage": stage,
             "seconds": time.monotonic() - started,
+            "temperature": temperature,
             "messages": messages,
             "response": message.model_dump(exclude_none=True),
             "finish_reason": response.choices[0].finish_reason,

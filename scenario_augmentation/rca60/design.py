@@ -40,7 +40,9 @@ FAULT_DESIGNS = {
 MECHANISM_BY_DESIGN = {text: key for key, text in FAULT_DESIGNS.items()}
 SUPPORTED_MECHANISMS = (*FAULT_DESIGNS, "api_contract_v1_v2")
 SYSTEM_LEVELS = {
-    "readiness_probe_failure": "Virtualization",
+    # These two mechanisms change application env vars, not Kubernetes probe or
+    # business-handler definitions. The Deployment is only the delivery vehicle.
+    "readiness_probe_failure": "Application",
     "business_http_500": "Application",
     "service_target_port": "Virtualization",
     "service_selector": "Virtualization",
@@ -48,11 +50,12 @@ SYSTEM_LEVELS = {
     "scale_to_zero": "Virtualization",
     "api_contract_v1_v2": "Application",
     # Delay rows may be registered as competitors, but are not generated episodes.
-    "edge_delay": "Virtualization",
+    # Chaos Mesh is the injector; tc/netem applies the fault in the Pod network NS.
+    "edge_delay": "Operating System",
 }
 FAULT_TYPES = {
     "readiness_probe_failure": "Misconfiguration",
-    "business_http_500": "Code Defect",
+    "business_http_500": "Misconfiguration",
     "service_target_port": "Misconfiguration",
     "service_selector": "Misconfiguration",
     "process_listen_port": "Misconfiguration",
@@ -348,8 +351,15 @@ def validate_dataset(plan: dict[str, Any], rows: list[dict[str, Any]] | None = N
             raise ValueError(f"{row['episode_id']} 协议错误")
         if row["incident_ticket"].get("intake") != ALERT:
             raise ValueError(f"{row['episode_id']} 入口告警必须统一")
-        if row["ground_truth"] != {key: row["faults"][0][key] for key in ("component", "system_level", "fault_type")}:
-            raise ValueError(f"{row['episode_id']} 真值与故障不一致")
+        fault = row["faults"][0]
+        expected_truth = ground_truth_for(fault["mechanism"], row["namespace"])
+        if (row["ground_truth"] != expected_truth
+                or any(fault[key] != expected_truth[key] for key in ("component", "system_level", "fault_type"))):
+            raise ValueError(f"{row['episode_id']} 真值、故障与机制标签映射不一致")
+        for item in row["competing_hypotheses"]:
+            expected = ground_truth_for(item["mechanism"], row["namespace"])
+            if item["ground_truth"] != expected:
+                raise ValueError(f"{row['episode_id']} 的竞争案例 {item['case_id']} 标签与机制不一致")
         if any(item.get("episode_generated") for item in row["competing_hypotheses"]):
             raise ValueError(f"{row['episode_id']} 不得把竞争解释登记为已生成 episode")
         if row["provenance"].get("source_group_row") != 1:

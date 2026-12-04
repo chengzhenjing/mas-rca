@@ -90,7 +90,7 @@ competing_hypotheses:
       namespace: rca60-g022
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Operating System
     fault_type: Network/Storage Issue
   episode_generated: false
 dynamic_design:

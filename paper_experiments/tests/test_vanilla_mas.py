@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from paper_experiments.common import ExperimentConfig, Role
+from paper_experiments.common import ExperimentConfig, Role, vanilla_config_for
 from paper_experiments.vanilla_mas import diagnose_vanilla
 
 
@@ -67,7 +67,10 @@ def roles(count=6):
 
 
 def config(team_size):
-    return ExperimentConfig(max_rounds=1, max_steps=2, max_team_size=team_size)
+    return ExperimentConfig(
+        max_rounds=1, max_steps=2, max_team_size=team_size,
+        dynamic_team=False, use_memory=False, calibration=False, stop_rule="fixed",
+    )
 
 
 def test_random_team_size_is_configurable_and_seed_reproducible():
@@ -124,7 +127,10 @@ def test_team_size_cannot_exceed_expert_pool():
 def test_multiple_rounds_carry_only_previous_aggregate_vote():
     llm = IndependentLLM()
     callbacks = []
-    three_round_config = ExperimentConfig(max_rounds=3, max_steps=2, max_team_size=3)
+    three_round_config = ExperimentConfig(
+        max_rounds=3, max_steps=2, max_team_size=3,
+        dynamic_team=False, use_memory=False, calibration=False, stop_rule="fixed",
+    )
     outcome = asyncio.run(diagnose_vanilla(
         "task", NAMESPACE, Backend(), roles(3), llm, three_round_config,
         seed=9, round_callback=callbacks.append,
@@ -197,3 +203,240 @@ def test_unknown_evidence_source_is_still_rejected():
     proposed["evidence"] = [{"source_id": "missing", "observation": "anything"}]
     with pytest.raises(ValueError, match="successful tool result"):
         _validate_root(proposed, NAMESPACE, {})
+
+
+def test_additive_configs_enable_exactly_one_named_mechanism():
+    expected = {
+        "vanilla": (1, []),
+        "vanilla_dynamic_team": (4, ["dynamic_team"]),
+        "vanilla_marginal_stop": (4, ["marginal_stop"]),
+        "vanilla_memory": (1, ["memory"]),
+        "vanilla_calibration": (1, ["calibration"]),
+    }
+    for arm, (rounds, additions) in expected.items():
+        config = vanilla_config_for(arm, max_steps=2)
+        active = [
+            name for name, enabled in (
+                ("dynamic_team", config.dynamic_team),
+                ("marginal_stop", config.stop_rule == "delta"),
+                ("memory", config.use_memory), ("calibration", config.calibration),
+            ) if enabled
+        ]
+        assert config.max_rounds == rounds
+        assert active == additions
+        assert config.share_evidence is False and config.adjudication is False
+        assert config.broadcast_scan is False and config.scan_signature_rules is False
+
+    legacy = vanilla_config_for("full", max_steps=2)
+    assert legacy.max_rounds == 3
+    assert not legacy.dynamic_team and not legacy.use_memory and not legacy.calibration
+    assert legacy.stop_rule == "fixed"
+    with pytest.raises(ValueError, match="Unknown vanilla_mas"):
+        vanilla_config_for("no_memory")
+
+
+def test_dynamic_team_addition_adjusts_membership_without_marginal_stop():
+    class AdjustLLM(IndependentLLM):
+        async def json(self, stage, messages, **kwargs):
+            if stage.startswith("vanilla_adjust_team:"):
+                payload = json.loads(messages[1]["content"])
+                current = payload["current_team"]
+                added = next(
+                    item["role_id"] for item in payload["available_roles"]
+                    if item["role_id"] not in current
+                )
+                return {"add_roles": [added], "remove_roles": [current[0]], "reason": "new channel"}
+            return await super().json(stage, messages, **kwargs)
+
+    config = vanilla_config_for("vanilla_dynamic_team", max_rounds=2, max_steps=2)
+    llm = AdjustLLM()
+    outcome = asyncio.run(diagnose_vanilla(
+        "task", NAMESPACE, Backend(), roles(4), llm, config, seed=3,
+    ))
+
+    assert len(outcome["rounds"]) == 2
+    assert outcome["active_additions"] == ["dynamic_team"]
+    assert outcome["rounds"][0]["decision"]["changed"] is True
+    assert outcome["rounds"][1]["team"] == outcome["rounds"][0]["decision"]["next_team"]
+    assert outcome["rounds"][0]["team"] != outcome["rounds"][1]["team"]
+    assert all(item["team"] == outcome["team_selection"]["roles"] for item in outcome["rounds"][:1])
+    assert not any(stage.startswith("vanilla_marginal_stop:") for stage in llm.stages)
+    assert not any(stage.startswith("vanilla_calibration:") for stage in llm.stages)
+
+
+def test_marginal_stop_addition_stops_on_one_low_gain_round_with_fixed_team():
+    class StopLLM(IndependentLLM):
+        async def json(self, stage, messages, **kwargs):
+            if stage.startswith("vanilla_marginal_stop:"):
+                return {"p_close": 0.0, "delta_p": 0.0, "reason": "no useful observation remains"}
+            return await super().json(stage, messages, **kwargs)
+
+    llm = StopLLM()
+    outcome = asyncio.run(diagnose_vanilla(
+        "task", NAMESPACE, Backend(), roles(3), llm,
+        vanilla_config_for("vanilla_marginal_stop", max_steps=2), seed=9,
+    ))
+
+    assert len(outcome["rounds"]) == 1
+    assert outcome["active_additions"] == ["marginal_stop"]
+    decision = outcome["rounds"][0]["decision"]
+    assert decision["action"] == "stop" and decision["delta_hat"] == 0.0
+    assert decision["same_top1"] is False
+    assert decision["forced"] is False
+    assert not any(stage.startswith("vanilla_adjust_team:") for stage in llm.stages)
+
+
+def test_memory_addition_retrieves_history_but_requires_current_evidence():
+    class Memory:
+        def __init__(self):
+            self.kwargs = None
+
+        def retrieve(self, **kwargs):
+            self.kwargs = kwargs
+            return [{
+                "id": "past-incident", "observed_evidence": {"e1": {"value": "old observation"}},
+                "ground_truth": {"system_level": "Application", "fault_type": "Code Defect"},
+            }]
+
+    memory = Memory()
+    llm = IndependentLLM()
+    outcome = asyncio.run(diagnose_vanilla(
+        "task", NAMESPACE, Backend(), roles(3), llm,
+        vanilla_config_for("vanilla_memory", max_steps=2), memory, seed=2,
+    ))
+
+    assert outcome["active_additions"] == ["memory"]
+    assert outcome["rounds"][0]["history_ids"] == ["past-incident"]
+    assert memory.kwargs["services"] == {}
+    for content in llm.diagnosis_inputs.values():
+        assert "past-incident" in content
+        assert "历史根因不是本轮事实" in content
+        assert "仍须通过本轮工具取证独立确认" in content
+    assert not any(stage.startswith("vanilla_calibration:") for stage in llm.stages)
+
+
+def test_calibration_addition_can_change_winner_without_memory_or_team_adjustment():
+    class CalibrationLLM(IndependentLLM):
+        async def json(self, stage, messages, **kwargs):
+            if stage.startswith("vanilla_calibration:"):
+                payload = json.loads(messages[1]["content"])
+                return {"scores": [
+                    {
+                        "combination_id": item["combination_id"],
+                        "confidence": 0.99 if len(item["root_causes"]) == 2 else 0.01,
+                        "reason": "calibrated from current evidence",
+                    }
+                    for item in payload["combinations"]
+                ]}
+            return await super().json(stage, messages, **kwargs)
+
+    llm = CalibrationLLM(dual_roles={"role0"})
+    outcome = asyncio.run(diagnose_vanilla(
+        "task", NAMESPACE, Backend(), roles(3), llm,
+        vanilla_config_for("vanilla_calibration", max_steps=2), root_cause_count=2, seed=5,
+    ))
+
+    assert [item["component"]["name"] for item in outcome["root_causes"]] == ["a-service", "b-service"]
+    assert outcome["active_additions"] == ["calibration"]
+    aggregation = outcome["workspace"]["vote_aggregation"]
+    assert aggregation["vote_winner_combination_id"] != aggregation["winner_combination_id"]
+    assert aggregation["method"] == "calibrated_confidence_then_vote_tie_break"
+    assert outcome["prediction"]["confidence"] == 0.99
+    assert outcome["rounds"][0]["history_ids"] == []
+    assert not any(stage.startswith("vanilla_adjust_team:") for stage in llm.stages)
+
+
+def test_cli_constructs_additive_vanilla_instead_of_ours(monkeypatch):
+    import sys
+    from unittest.mock import AsyncMock
+    from paper_experiments import run
+
+    batch = AsyncMock(return_value=("test", {
+        "completed": 1, "runs": 1, "success_rate": 1.0, "errors": 0,
+    }))
+    monkeypatch.setattr(run, "run_batch", batch)
+    monkeypatch.setattr(sys, "argv", [
+        "run", "--method", "vanilla_mas", "--problem", "scale_pod_zero_social_net-analysis-1",
+        "--ablation", "vanilla_dynamic_team",
+    ])
+    asyncio.run(run.main())
+
+    kwargs = batch.await_args.kwargs
+    assert kwargs["ablation"] == "vanilla_dynamic_team"
+    assert kwargs["config"] == vanilla_config_for("vanilla_dynamic_team")
+
+
+def test_vanilla_memory_batch_uses_an_isolated_snapshot(monkeypatch, tmp_path):
+    from paper_experiments import runner
+
+    class BatchLLM:
+        provider = "qwen"
+        model = "qwen3.7-plus"
+        reasoning_effort = None
+
+        async def close(self):
+            pass
+
+    class Retriever:
+        def metadata(self):
+            return {"method": "fake"}
+
+        def close(self):
+            pass
+
+    llm = BatchLLM()
+    monkeypatch.setattr(
+        runner.TrackedLLM, "from_env",
+        classmethod(lambda cls, provider, reasoning_effort=None, model=None: llm),
+    )
+    monkeypatch.setattr(
+        runner.SemanticMemoryRetriever, "from_settings",
+        classmethod(lambda cls, *args, **kwargs: Retriever()),
+    )
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    (snapshot / "memory.json").write_text("[]", encoding="utf-8")
+    observed = {}
+
+    async def fake_run(problem_id, folder, llm, config, memory, *args, **kwargs):
+        observed["memory"] = memory
+        observed["config"] = config
+        return {"method": "vanilla_mas", "problem_id": problem_id, "success": True, "error": None}
+
+    monkeypatch.setattr(runner, "run_ours_problem", fake_run)
+    asyncio.run(runner.run_batch(
+        "vanilla_mas", ["scale_pod_zero_social_net-analysis-1"],
+        config=vanilla_config_for("vanilla_memory"), memory_snapshot=snapshot,
+        output_root=tmp_path / "out",
+    ))
+
+    assert observed["config"].use_memory is True
+    assert observed["memory"] is not None
+    assert observed["memory"].path != snapshot
+    assert (observed["memory"].path / "memory.json").is_file()
+
+
+def test_rca60_additive_matrix_has_18_independent_jobs_and_commands():
+    import importlib.util
+
+    path = __import__("pathlib").Path(__file__).parents[2] / ".parallel/run_rca60_g001_additive.py"
+    spec = importlib.util.spec_from_file_location("rca60_additive_runner", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    jobs = module.jobs()
+    assert len(jobs) == 18
+    assert len({(job["case"], job["arm"]) for job in jobs}) == 18
+    assert set(module.ARMS).isdisjoint({
+        "static_team", "static_initial", "threshold_stop", "no_memory", "no_calibration",
+    })
+    assert "promptfix" not in str(module.OUTPUT)
+    for job in jobs:
+        command = module.command_for(job["case"], job["arm"])
+        arm = job["arm"]
+        assert command[command.index("--ablation") + 1] == arm
+        assert command[command.index("--method") + 1] == ("ours" if arm == "full" else "vanilla_mas")
+        expected_rounds = 4 if arm in {"full", "vanilla_dynamic_team", "vanilla_marginal_stop"} else 1
+        assert command[command.index("--max-rounds") + 1] == str(expected_rounds)
+        assert ("--memory-snapshot" in command) == (arm in {"full", "vanilla_memory"})
+        assert ("--epsilon" in command) == (arm in {"full", "vanilla_marginal_stop"})

@@ -13,7 +13,10 @@ import argparse
 import asyncio
 from pathlib import Path
 
-from .common import ABLATIONS, GROUND_TRUTH, ExperimentConfig, config_for
+from .common import (
+    ABLATIONS, GROUND_TRUTH, VANILLA_ADDITIONS, ExperimentConfig, config_for,
+    vanilla_config_for,
+)
 from .runner import run_batch
 
 
@@ -34,14 +37,20 @@ async def main() -> None:
         choices=["low", "medium", "high", "xhigh"],
         help="Optional provider reasoning effort; omitted by default for baseline compatibility",
     )
-    parser.add_argument("--ablation", choices=list(ABLATIONS), default="full")
+    parser.add_argument(
+        "--ablation", choices=[*ABLATIONS, *VANILLA_ADDITIONS], default="full",
+        help="Ours full-minus-one condition, or an explicit Vanilla/Vanilla+one condition",
+    )
     parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"],
                         help="Default: observability for scoped incident tickets, otherwise system_layer")
     parser.add_argument(
         "--max-rounds", type=int,
-        help="Diagnosis/vote rounds (default: ours 4; vanilla_mas 3)",
+        help="Round override (defaults: ours 4; legacy Vanilla 3; Vanilla+one 1 or 4)",
     )
-    parser.add_argument("--epsilon", type=float, help="Delta-stop marginal-gain threshold for ours (default: config value)")
+    parser.add_argument(
+        "--epsilon", type=float,
+        help="Marginal-gain threshold for ours or vanilla_marginal_stop (default: 0.075)",
+    )
     parser.add_argument(
         "--force-rounds", action="store_true",
         help="Run every round even when threshold or low-gain stopping would trigger",
@@ -69,7 +78,7 @@ async def main() -> None:
     )
     parser.add_argument(
         "--vanilla-seed", type=int, default=0,
-        help="Base seed for reproducible random vanilla_mas expert selection (default: 0)",
+        help="Base seed for reproducible random expert selection in vanilla_mas and Ours static_team (default: 0)",
     )
     parser.add_argument("--max-steps", type=int, help="Our method/vanilla_mas: default 6; ReAct/FLASH: default 20")
     parser.add_argument(
@@ -165,8 +174,24 @@ async def main() -> None:
         parser.error("--max-team-size must be >= 1")
     if args.epsilon is not None and not 0 <= args.epsilon <= 1:
         parser.error("--epsilon must be between 0 and 1")
-    if args.epsilon is not None and args.method != "ours":
-        parser.error("--epsilon is only configurable for ours")
+    if args.method != "vanilla_mas" and args.ablation in VANILLA_ADDITIONS:
+        parser.error("Vanilla additive conditions require --method vanilla_mas")
+    if args.method == "vanilla_mas" and args.ablation not in {"full", *VANILLA_ADDITIONS}:
+        parser.error("Ours ablations cannot be applied to vanilla_mas")
+    if args.epsilon is not None and not (
+        args.method == "ours"
+        or (args.method == "vanilla_mas" and args.ablation == "vanilla_marginal_stop")
+    ):
+        parser.error("--epsilon is only configurable for ours or vanilla_marginal_stop")
+    if args.method == "vanilla_mas" and args.force_rounds:
+        parser.error("--force-rounds is only supported for ours")
+    if args.method == "vanilla_mas" and args.ablation == "vanilla_memory" and not args.memory_snapshot:
+        parser.error("vanilla_memory requires --memory-snapshot")
+    if (
+        args.method == "vanilla_mas" and args.memory_snapshot
+        and args.ablation != "vanilla_memory"
+    ):
+        parser.error("For vanilla_mas, --memory-snapshot is only valid for vanilla_memory")
     if args.combination_adjudication and args.method != "ours":
         parser.error("--combination-adjudication is only supported for ours")
     if args.initial_team and (args.method != "ours" or args.ablation != "static_initial"):
@@ -181,10 +206,10 @@ async def main() -> None:
             initial_team=tuple(args.initial_team) if args.initial_team else None,
         )
     elif args.method == "vanilla_mas":
-        config = ExperimentConfig(
-            max_rounds=args.max_rounds or 3, max_steps=max_steps, dynamic_team=False, max_team_size=max_team_size,
-            use_memory=False, calibration=False, share_evidence=False, adjudication=False,
-            tool_optimization=args.tool_optimization, force_rounds=False,
+        config = vanilla_config_for(
+            args.ablation, max_rounds=args.max_rounds, max_steps=max_steps,
+            max_team_size=max_team_size, tool_optimization=args.tool_optimization,
+            epsilon=args.epsilon if args.epsilon is not None else 0.075,
         )
     elif args.method in static_styles:
         config = ExperimentConfig(

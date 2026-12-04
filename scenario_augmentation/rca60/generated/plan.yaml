@@ -92,7 +92,7 @@ episodes:
       namespace: rca60-g001
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
@@ -118,7 +118,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-898939
     mechanism: service_target_port
@@ -168,7 +168,7 @@ episodes:
       namespace: rca60-g001
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
 - episode_id: rca-356514
   root_cause_id: rca-356514
@@ -260,7 +260,7 @@ episodes:
         namespace: rca60-g002
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-858062
@@ -371,7 +371,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -393,7 +393,7 @@ episodes:
         namespace: rca60-g003
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-737982
@@ -445,7 +445,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-640155
   root_cause_id: rca-640155
   problem_id: rca60-rca-640155-analysis
@@ -519,7 +519,7 @@ episodes:
       namespace: rca60-g004
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
@@ -547,7 +547,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-868359
     mechanism: service_selector
@@ -593,7 +593,7 @@ episodes:
       namespace: rca60-g004
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
 - episode_id: rca-144333
   root_cause_id: rca-144333
@@ -649,7 +649,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -682,7 +682,7 @@ episodes:
         namespace: rca60-g005
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -718,7 +718,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-200516
   root_cause_id: rca-200516
   problem_id: rca60-rca-200516-analysis
@@ -793,7 +793,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -867,7 +867,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-169445
   root_cause_id: rca-169445
   problem_id: rca60-rca-169445-analysis
@@ -929,7 +929,7 @@ episodes:
       namespace: rca60-g007
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
@@ -966,7 +966,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -1000,7 +1000,7 @@ episodes:
       namespace: rca60-g007
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
 - episode_id: rca-588117
   root_cause_id: rca-588117
@@ -1082,7 +1082,7 @@ episodes:
         namespace: rca60-g008
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-912289
@@ -1221,7 +1221,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-711956
     mechanism: readiness_probe_failure
@@ -1232,7 +1232,7 @@ episodes:
         namespace: rca60-g009
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -1344,7 +1344,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-628592
     mechanism: service_selector
@@ -1477,7 +1477,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-615767
     mechanism: service_target_port
@@ -1591,7 +1591,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -1662,7 +1662,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-274501
   root_cause_id: rca-274501
   problem_id: rca60-rca-274501-analysis
@@ -2042,7 +2042,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-439125
     mechanism: api_contract_v1_v2
@@ -2305,7 +2305,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-739697
     mechanism: readiness_probe_failure
@@ -2316,7 +2316,7 @@ episodes:
         namespace: rca60-g017
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -2522,7 +2522,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -2542,7 +2542,7 @@ episodes:
         namespace: rca60-g019
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-946463
@@ -2590,7 +2590,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-106218
   root_cause_id: rca-106218
   problem_id: rca60-rca-106218-analysis
@@ -2644,7 +2644,7 @@ episodes:
       namespace: rca60-g020
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
@@ -2713,7 +2713,7 @@ episodes:
       namespace: rca60-g020
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
 - episode_id: rca-149140
   root_cause_id: rca-149140
@@ -2946,7 +2946,7 @@ episodes:
         namespace: rca60-g022
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Operating System
       fault_type: Network/Storage Issue
     episode_generated: false
   dynamic_design:
@@ -3037,7 +3037,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -3070,7 +3070,7 @@ episodes:
         namespace: rca60-g023
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -3106,7 +3106,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-399575
   root_cause_id: rca-399575
   problem_id: rca60-rca-399575-analysis
@@ -3321,7 +3321,7 @@ episodes:
         namespace: rca60-g025
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Operating System
       fault_type: Network/Storage Issue
     episode_generated: false
   - case_id: rca-678379
@@ -3439,7 +3439,7 @@ episodes:
       namespace: rca60-g026
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
@@ -3478,7 +3478,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -3512,7 +3512,7 @@ episodes:
       namespace: rca60-g026
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
 - episode_id: rca-173898
   root_cause_id: rca-173898
@@ -3606,7 +3606,7 @@ episodes:
         namespace: rca60-g027
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -3705,7 +3705,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -3728,7 +3728,7 @@ episodes:
         namespace: rca60-g028
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-620880
@@ -3776,7 +3776,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-224523
   root_cause_id: rca-224523
   problem_id: rca60-rca-224523-analysis
@@ -3971,7 +3971,7 @@ episodes:
         namespace: rca60-g030
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-614302
@@ -4090,7 +4090,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -4115,7 +4115,7 @@ episodes:
         namespace: rca60-g031
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-981109
@@ -4163,7 +4163,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-307372
   root_cause_id: rca-307372
   problem_id: rca60-rca-307372-analysis
@@ -4221,7 +4221,7 @@ episodes:
       namespace: rca60-g032
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
@@ -4291,7 +4291,7 @@ episodes:
       namespace: rca60-g032
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
 - episode_id: rca-407942
   root_cause_id: rca-407942
@@ -4359,7 +4359,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -4395,7 +4395,7 @@ episodes:
         namespace: rca60-g033
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -4431,7 +4431,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-299273
   root_cause_id: rca-299273
   problem_id: rca60-rca-299273-analysis
@@ -4502,7 +4502,7 @@ episodes:
         namespace: rca60-g034
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-850965
@@ -4515,7 +4515,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -4738,7 +4738,7 @@ episodes:
       namespace: rca60-g036
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
@@ -4807,7 +4807,7 @@ episodes:
       namespace: rca60-g036
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
 - episode_id: rca-114643
   root_cause_id: rca-114643
@@ -4912,7 +4912,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -4997,7 +4997,7 @@ episodes:
       namespace: rca60-g038
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
@@ -5031,7 +5031,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -5065,7 +5065,7 @@ episodes:
       namespace: rca60-g038
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
 - episode_id: rca-440371
   root_cause_id: rca-440371
@@ -5257,7 +5257,7 @@ episodes:
       namespace: rca60-g040
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
@@ -5282,7 +5282,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-800249
     mechanism: service_selector
@@ -5328,7 +5328,7 @@ episodes:
       namespace: rca60-g040
       kind: Deployment
       name: payment
-    system_level: Virtualization
+    system_level: Application
     fault_type: Misconfiguration
 - episode_id: rca-105372
   root_cause_id: rca-105372
@@ -5534,7 +5534,7 @@ episodes:
         namespace: rca60-g042
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-684290
@@ -5547,7 +5547,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -5957,7 +5957,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-957159
     mechanism: readiness_probe_failure
@@ -5968,7 +5968,7 @@ episodes:
         namespace: rca60-g045
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -6214,7 +6214,7 @@ episodes:
         namespace: rca60-g047
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-788505
@@ -6227,7 +6227,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -6359,7 +6359,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-768075
     mechanism: scale_to_zero
@@ -6482,7 +6482,7 @@ episodes:
         namespace: rca60-g049
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-775413
@@ -6495,7 +6495,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -6606,7 +6606,7 @@ episodes:
         namespace: rca60-g050
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Operating System
       fault_type: Network/Storage Issue
     episode_generated: false
   - case_id: rca-922150
@@ -6619,7 +6619,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -6969,7 +6969,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-351455
     mechanism: readiness_probe_failure
@@ -6980,7 +6980,7 @@ episodes:
         namespace: rca60-g053
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -7071,7 +7071,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
   incident_ticket:
     protocol: rca60_controlled_v1
     intake: frontend 的业务请求失败
@@ -7104,7 +7104,7 @@ episodes:
         namespace: rca60-g054
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Operating System
       fault_type: Network/Storage Issue
     episode_generated: false
   dynamic_design:
@@ -7140,7 +7140,7 @@ episodes:
       kind: Deployment
       name: payment
     system_level: Application
-    fault_type: Code Defect
+    fault_type: Misconfiguration
 - episode_id: rca-285829
   root_cause_id: rca-285829
   problem_id: rca60-rca-285829-analysis
@@ -7350,7 +7350,7 @@ episodes:
         namespace: rca60-g056
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-813134
@@ -7363,7 +7363,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
     initial_ambiguity: 同一对照组共享入口告警、拓扑和健康旁支；首证据不能直接使用根因标签。
@@ -7485,7 +7485,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-660101
     mechanism: readiness_probe_failure
@@ -7496,7 +7496,7 @@ episodes:
         namespace: rca60-g057
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -7634,7 +7634,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-996845
     mechanism: readiness_probe_failure
@@ -7645,7 +7645,7 @@ episodes:
         namespace: rca60-g058
         kind: Deployment
         name: payment
-      system_level: Virtualization
+      system_level: Application
       fault_type: Misconfiguration
     episode_generated: false
   dynamic_design:
@@ -7773,7 +7773,7 @@ episodes:
         kind: Deployment
         name: payment
       system_level: Application
-      fault_type: Code Defect
+      fault_type: Misconfiguration
     episode_generated: false
   - case_id: rca-919691
     mechanism: service_selector
