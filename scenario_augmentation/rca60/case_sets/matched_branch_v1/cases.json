@@ -1,0 +1,615 @@
+{
+  "development": [
+    {
+      "episode_id": "rca-169445",
+      "group_id": "g007",
+      "mechanism": "readiness_probe_failure",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g007",
+          "kind": "Deployment",
+          "name": "svc-240f7b5f"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-d0f5ac31",
+        "svc-240f7b5f"
+      ],
+      "non_blocking_path": [
+        "svc-a917cd74",
+        "svc-d6224bef"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-461818",
+      "group_id": "g007",
+      "mechanism": "service_target_port",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g007",
+          "kind": "Service",
+          "name": "svc-240f7b5f"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-d0f5ac31",
+        "svc-240f7b5f"
+      ],
+      "non_blocking_path": [
+        "svc-a917cd74",
+        "svc-d6224bef"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-956416",
+      "group_id": "g007",
+      "mechanism": "business_http_500",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g007",
+          "kind": "Deployment",
+          "name": "svc-240f7b5f"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-d0f5ac31",
+        "svc-240f7b5f"
+      ],
+      "non_blocking_path": [
+        "svc-a917cd74",
+        "svc-d6224bef"
+      ],
+      "entry_statuses_expected": [
+        200,
+        500,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        500,
+        500,
+        500
+      ]
+    },
+    {
+      "episode_id": "rca-216993",
+      "group_id": "g044",
+      "mechanism": "scale_to_zero",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g044",
+          "kind": "Deployment",
+          "name": "svc-c0b1bcea"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      },
+      "required_path": [
+        "frontend",
+        "svc-2a31ecda",
+        "svc-3bc9c309",
+        "svc-c0b1bcea"
+      ],
+      "non_blocking_path": [
+        "svc-fa4193ff"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-638380",
+      "group_id": "g044",
+      "mechanism": "process_listen_port",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g044",
+          "kind": "Deployment",
+          "name": "svc-c0b1bcea"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-2a31ecda",
+        "svc-3bc9c309",
+        "svc-c0b1bcea"
+      ],
+      "non_blocking_path": [
+        "svc-fa4193ff"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-888857",
+      "group_id": "g044",
+      "mechanism": "service_target_port",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g044",
+          "kind": "Service",
+          "name": "svc-c0b1bcea"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-2a31ecda",
+        "svc-3bc9c309",
+        "svc-c0b1bcea"
+      ],
+      "non_blocking_path": [
+        "svc-fa4193ff"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    }
+  ],
+  "confirmation": [
+    {
+      "episode_id": "rca-640155",
+      "group_id": "g004",
+      "mechanism": "readiness_probe_failure",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g004",
+          "kind": "Deployment",
+          "name": "svc-1b5cfb21"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-857e513e",
+        "svc-343ccbcd",
+        "svc-1b5cfb21",
+        "svc-32507241"
+      ],
+      "non_blocking_path": [
+        "svc-05993189",
+        "svc-8ed112a2"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-736003",
+      "group_id": "g004",
+      "mechanism": "business_http_500",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g004",
+          "kind": "Deployment",
+          "name": "svc-343ccbcd"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-857e513e",
+        "svc-343ccbcd",
+        "svc-1b5cfb21",
+        "svc-32507241"
+      ],
+      "non_blocking_path": [
+        "svc-05993189",
+        "svc-8ed112a2"
+      ],
+      "entry_statuses_expected": [
+        200,
+        500,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        500,
+        500,
+        500
+      ]
+    },
+    {
+      "episode_id": "rca-868359",
+      "group_id": "g004",
+      "mechanism": "service_selector",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g004",
+          "kind": "Service",
+          "name": "svc-1b5cfb21"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-857e513e",
+        "svc-343ccbcd",
+        "svc-1b5cfb21",
+        "svc-32507241"
+      ],
+      "non_blocking_path": [
+        "svc-05993189",
+        "svc-8ed112a2"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-274501",
+      "group_id": "g013",
+      "mechanism": "process_listen_port",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g013",
+          "kind": "Deployment",
+          "name": "svc-575ff43b"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-89442143",
+        "svc-792ee01b",
+        "svc-575ff43b"
+      ],
+      "non_blocking_path": [
+        "svc-c6def171"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-648520",
+      "group_id": "g013",
+      "mechanism": "service_selector",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g013",
+          "kind": "Service",
+          "name": "svc-792ee01b"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-89442143",
+        "svc-792ee01b",
+        "svc-575ff43b"
+      ],
+      "non_blocking_path": [
+        "svc-c6def171"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-920137",
+      "group_id": "g013",
+      "mechanism": "scale_to_zero",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g013",
+          "kind": "Deployment",
+          "name": "svc-575ff43b"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      },
+      "required_path": [
+        "frontend",
+        "svc-89442143",
+        "svc-792ee01b",
+        "svc-575ff43b"
+      ],
+      "non_blocking_path": [
+        "svc-c6def171"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-114643",
+      "group_id": "g037",
+      "mechanism": "scale_to_zero",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g037",
+          "kind": "Deployment",
+          "name": "svc-a7e25924"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      },
+      "required_path": [
+        "frontend",
+        "svc-a6b58641",
+        "svc-441ad4f5",
+        "svc-a7e25924",
+        "svc-e322e3d8"
+      ],
+      "non_blocking_path": [
+        "svc-baa3b41f",
+        "svc-2987320e"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-166553",
+      "group_id": "g037",
+      "mechanism": "service_selector",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g037",
+          "kind": "Service",
+          "name": "svc-e322e3d8"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-a6b58641",
+        "svc-441ad4f5",
+        "svc-a7e25924",
+        "svc-e322e3d8"
+      ],
+      "non_blocking_path": [
+        "svc-baa3b41f",
+        "svc-2987320e"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-884099",
+      "group_id": "g037",
+      "mechanism": "business_http_500",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g037",
+          "kind": "Deployment",
+          "name": "svc-e322e3d8"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-a6b58641",
+        "svc-441ad4f5",
+        "svc-a7e25924",
+        "svc-e322e3d8"
+      ],
+      "non_blocking_path": [
+        "svc-baa3b41f",
+        "svc-2987320e"
+      ],
+      "entry_statuses_expected": [
+        200,
+        500,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        500,
+        500,
+        500
+      ]
+    },
+    {
+      "episode_id": "rca-430580",
+      "group_id": "g043",
+      "mechanism": "process_listen_port",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g043",
+          "kind": "Deployment",
+          "name": "svc-3f1ea384"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-1fa3fc55",
+        "svc-dfc2febe",
+        "svc-3f1ea384",
+        "svc-c2f2b4b4"
+      ],
+      "non_blocking_path": [
+        "svc-ed3484e2"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-726863",
+      "group_id": "g043",
+      "mechanism": "scale_to_zero",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g043",
+          "kind": "Deployment",
+          "name": "svc-dfc2febe"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      },
+      "required_path": [
+        "frontend",
+        "svc-1fa3fc55",
+        "svc-dfc2febe",
+        "svc-3f1ea384",
+        "svc-c2f2b4b4"
+      ],
+      "non_blocking_path": [
+        "svc-ed3484e2"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    },
+    {
+      "episode_id": "rca-855930",
+      "group_id": "g043",
+      "mechanism": "service_target_port",
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g043",
+          "kind": "Service",
+          "name": "svc-3f1ea384"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      },
+      "required_path": [
+        "frontend",
+        "svc-1fa3fc55",
+        "svc-dfc2febe",
+        "svc-3f1ea384",
+        "svc-c2f2b4b4"
+      ],
+      "non_blocking_path": [
+        "svc-ed3484e2"
+      ],
+      "entry_statuses_expected": [
+        200,
+        503,
+        200
+      ],
+      "non_blocking_statuses_expected": [
+        503,
+        503,
+        503
+      ]
+    }
+  ]
+}
