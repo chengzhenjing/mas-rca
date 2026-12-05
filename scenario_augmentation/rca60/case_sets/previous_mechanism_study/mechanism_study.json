@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "plan_sha256": "f187285086332747b63dee3672da08aa006061ac8eaa97bf4f19974b0584527c",
+  "selection_rule": "Include all three source cases in each selected group. Select confirmation groups by coverage of mechanisms and source splits before obtaining their results. Keep confirmation groups out of development and shared memory.",
+  "development_groups": ["g016", "g011"],
+  "confirmation_groups": ["g021", "g045", "g049", "g052"],
+  "interpretation": {
+    "g016": "Development regression for Service port, process listener, and missing replicas with shared topology.",
+    "g011": "Development contrast for API contract, application errors, and Service port mismatch.",
+    "g021": "Confirmation contrast for replicas, selector, and process listener.",
+    "g045": "Confirmation contrast for Service port, application errors, and readiness.",
+    "g049": "Confirmation contrast for selector, readiness, and application errors.",
+    "g052": "Confirmation contrast for Service port, process listener, and API contract."
+  }
+}

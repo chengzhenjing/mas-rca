@@ -1,0 +1,776 @@
+{
+  "mechanism_study": {
+    "development": [
+      {
+        "episode_id": "rca-213241",
+        "group_id": "g016",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g016",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-608084",
+        "group_id": "g016",
+        "mechanism": "process_listen_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g016",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-716588",
+        "group_id": "g016",
+        "mechanism": "scale_to_zero",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g016",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Operation Error"
+        }
+      },
+      {
+        "episode_id": "rca-486000",
+        "group_id": "g011",
+        "mechanism": "api_contract_v1_v2",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g011",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-543060",
+        "group_id": "g011",
+        "mechanism": "business_http_500",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g011",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-615767",
+        "group_id": "g011",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g011",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      }
+    ],
+    "confirmation": [
+      {
+        "episode_id": "rca-149140",
+        "group_id": "g021",
+        "mechanism": "scale_to_zero",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g021",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Operation Error"
+        }
+      },
+      {
+        "episode_id": "rca-225844",
+        "group_id": "g021",
+        "mechanism": "service_selector",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g021",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-263717",
+        "group_id": "g021",
+        "mechanism": "process_listen_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g021",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-438216",
+        "group_id": "g045",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g045",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-892224",
+        "group_id": "g045",
+        "mechanism": "business_http_500",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g045",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-957159",
+        "group_id": "g045",
+        "mechanism": "readiness_probe_failure",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g045",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-169728",
+        "group_id": "g049",
+        "mechanism": "service_selector",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g049",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-696455",
+        "group_id": "g049",
+        "mechanism": "readiness_probe_failure",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g049",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-775413",
+        "group_id": "g049",
+        "mechanism": "business_http_500",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g049",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-173693",
+        "group_id": "g052",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g052",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-312078",
+        "group_id": "g052",
+        "mechanism": "process_listen_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g052",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-514807",
+        "group_id": "g052",
+        "mechanism": "api_contract_v1_v2",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g052",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      }
+    ]
+  },
+  "mechanism_channel_stress": {
+    "development": [
+      {
+        "episode_id": "rca-106218",
+        "group_id": "g020",
+        "mechanism": "readiness_probe_failure",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g020",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-624963",
+        "group_id": "g020",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g020",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-815852",
+        "group_id": "g020",
+        "mechanism": "process_listen_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g020",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-224523",
+        "group_id": "g029",
+        "mechanism": "service_selector",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g029",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-606101",
+        "group_id": "g029",
+        "mechanism": "process_listen_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g029",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-741926",
+        "group_id": "g029",
+        "mechanism": "scale_to_zero",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g029",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Operation Error"
+        }
+      }
+    ],
+    "confirmation": [
+      {
+        "episode_id": "rca-139841",
+        "group_id": "g003",
+        "mechanism": "business_http_500",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g003",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-178490",
+        "group_id": "g003",
+        "mechanism": "readiness_probe_failure",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g003",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-737982",
+        "group_id": "g003",
+        "mechanism": "service_selector",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g003",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-588117",
+        "group_id": "g008",
+        "mechanism": "process_listen_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g008",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-802184",
+        "group_id": "g008",
+        "mechanism": "readiness_probe_failure",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g008",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-912289",
+        "group_id": "g008",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g008",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-125747",
+        "group_id": "g014",
+        "mechanism": "scale_to_zero",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g014",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Operation Error"
+        }
+      },
+      {
+        "episode_id": "rca-788184",
+        "group_id": "g014",
+        "mechanism": "process_listen_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g014",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-971249",
+        "group_id": "g014",
+        "mechanism": "service_selector",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g014",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-252239",
+        "group_id": "g015",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g015",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-272171",
+        "group_id": "g015",
+        "mechanism": "business_http_500",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g015",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-439125",
+        "group_id": "g015",
+        "mechanism": "api_contract_v1_v2",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g015",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      }
+    ]
+  },
+  "mechanism_background_stress": {
+    "development": [
+      {
+        "episode_id": "rca-423733",
+        "group_id": "g026",
+        "mechanism": "readiness_probe_failure",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g026",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-436579",
+        "group_id": "g026",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g026",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-558581",
+        "group_id": "g026",
+        "mechanism": "business_http_500",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g026",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-392673",
+        "group_id": "g035",
+        "mechanism": "scale_to_zero",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g035",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Operation Error"
+        }
+      },
+      {
+        "episode_id": "rca-582348",
+        "group_id": "g035",
+        "mechanism": "service_selector",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g035",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-821744",
+        "group_id": "g035",
+        "mechanism": "process_listen_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g035",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      }
+    ],
+    "confirmation": [
+      {
+        "episode_id": "rca-202570",
+        "group_id": "g038",
+        "mechanism": "readiness_probe_failure",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g038",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-325215",
+        "group_id": "g038",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g038",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-372155",
+        "group_id": "g038",
+        "mechanism": "business_http_500",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g038",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-535515",
+        "group_id": "g046",
+        "mechanism": "scale_to_zero",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g046",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Operation Error"
+        }
+      },
+      {
+        "episode_id": "rca-858731",
+        "group_id": "g046",
+        "mechanism": "process_listen_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g046",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-899376",
+        "group_id": "g046",
+        "mechanism": "service_selector",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g046",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-127095",
+        "group_id": "g056",
+        "mechanism": "service_selector",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g056",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-473680",
+        "group_id": "g056",
+        "mechanism": "readiness_probe_failure",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g056",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-813134",
+        "group_id": "g056",
+        "mechanism": "business_http_500",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g056",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-284669",
+        "group_id": "g058",
+        "mechanism": "service_target_port",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g058",
+            "kind": "Service",
+            "name": "payment"
+          },
+          "system_level": "Virtualization",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-707768",
+        "group_id": "g058",
+        "mechanism": "business_http_500",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g058",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      },
+      {
+        "episode_id": "rca-996845",
+        "group_id": "g058",
+        "mechanism": "readiness_probe_failure",
+        "ground_truth": {
+          "component": {
+            "namespace": "rca60-g058",
+            "kind": "Deployment",
+            "name": "payment"
+          },
+          "system_level": "Application",
+          "fault_type": "Misconfiguration"
+        }
+      }
+    ]
+  }
+}

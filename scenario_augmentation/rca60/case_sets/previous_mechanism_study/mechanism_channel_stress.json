@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "plan_sha256": "f187285086332747b63dee3672da08aa006061ac8eaa97bf4f19974b0584527c",
+  "selection_rule": "Controlled stress evaluation. Include all three source cases from structurally selected groups. Start every arm and every case of a group with the same roster. The initial roster lacks one declared evidence tool. The full expert pool remains available in every arm with dynamic teaming. These groups are outside the previous study and history archive.",
+  "development_groups": ["g020", "g029"],
+  "confirmation_groups": ["g003", "g008", "g014", "g015"],
+  "opening_missing_tool": {
+    "g020": "inspect_runtime",
+    "g029": "inspect_config",
+    "g003": "inspect_call_chain",
+    "g008": "inspect_runtime",
+    "g014": "inspect_config",
+    "g015": "inspect_logs"
+  }
+}
