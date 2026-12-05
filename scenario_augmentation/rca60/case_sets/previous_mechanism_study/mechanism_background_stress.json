@@ -1,8 +1,0 @@
-{
-  "schema_version": 1,
-  "plan_sha256": "f187285086332747b63dee3672da08aa006061ac8eaa97bf4f19974b0584527c",
-  "selection_rule": "Include all three cases in each structurally selected group. All arms receive the same service inventory and opening logs without the designed main-chain order. An independent background call returns HTTP 500 in every phase. The entry probe verifies it stays nonblocking before injection and after recovery. Groups are disjoint from the other studies and the training archive.",
-  "development_groups": ["g026", "g035"],
-  "confirmation_groups": ["g038", "g046", "g056", "g058"],
-  "background_negative_control": true
-}
