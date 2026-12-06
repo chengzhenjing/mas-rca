@@ -1,0 +1,21 @@
+set timeout 45
+set host $env(REMOTE_HOST)
+set password $env(REMOTE_PASSWORD)
+if {[info exists env(REMOTE_TARGET)]} {
+  set target $env(REMOTE_TARGET)
+} else {
+  set target /home/aiopslab-test/AIOpsLab
+}
+spawn rsync -az --stats -e {ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=3} --exclude=.git/ --exclude=.env.swp --exclude=venv/ --exclude=__pycache__/ --exclude=.pytest_cache/ --exclude=*.pyc --exclude=results/ --exclude=memory_snapshots/ --exclude=logs/ --exclude=*.log --exclude=.parallel/*.kubeconfig --exclude=.parallel/local_workers.yaml --exclude=.parallel/rca60_g001_ablations/ ./ root@$host:$target/
+set pid [exp_pid]
+expect {
+  -re "(?i)password:" { send -- "$password\r" }
+  eof { catch wait result; exit [lindex $result 3] }
+  timeout { exec kill -KILL $pid; exit 124 }
+}
+set timeout 1800
+expect {
+  -re "(?i)password:" { send -- "$password\r"; exp_continue }
+  eof { catch wait result; exit [lindex $result 3] }
+  timeout { exec kill -KILL $pid; exit 124 }
+}

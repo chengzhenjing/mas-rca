@@ -9,6 +9,7 @@ import yaml
 from aiopslab.orchestrator.tasks.analysis import AnalysisTask
 from aiopslab.session import SessionItem
 
+from .case_profile import active_profile, profile_episode
 from .design import DEFAULT_OUTPUT, control_episodes
 from .runtime import RCA60Runtime
 
@@ -26,6 +27,12 @@ class RCA60Application:
 
     def get_app_summary(self) -> str:
         topology = self.row["topology"]
+        if self.runtime.negative_control_service or self.runtime.matched_branch:
+            return (
+                f"Service Name: {self.name}\nNamespace: {self.namespace}\n"
+                f"Service inventory: {', '.join(sorted(topology['services']))}.\n"
+                "Supported Operations:\n  - inspect scoped logs, call chains, configuration and runtime state"
+            )
         return (
             f"Service Name: {self.name}\nNamespace: {self.namespace}\n"
             f"Description: Controlled RCA chain; main chain {' → '.join(topology['main_chain'])}; "
@@ -46,6 +53,7 @@ class RCA60Application:
 
 class RCA60Analysis(AnalysisTask):
     def __init__(self, row: dict[str, Any]):
+        row = profile_episode(row, active_profile())
         self.row = row
         self.app = RCA60Application(row)
         super().__init__(self.app)

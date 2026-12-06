@@ -7,6 +7,7 @@ import copy
 from datetime import datetime, timezone
 from typing import Any
 
+from .case_profile import active_profile, profile_episode
 from .design import PROTOCOL
 from .runtime import RCA60Runtime
 
@@ -17,6 +18,7 @@ def utc_now() -> str:
 
 class RCA60Episode:
     def __init__(self, row: dict[str, Any]):
+        row = profile_episode(row, active_profile())
         if (row.get("incident_ticket") or {}).get("protocol") != PROTOCOL or len(row.get("faults", [])) != 1:
             raise ValueError("RCA60Episode 需要 rca60 协议和恰好一个故障")
         self.row = row
@@ -38,6 +40,7 @@ class RCA60Episode:
             "competing_hypotheses": copy.deepcopy(row["competing_hypotheses"]),
             "provenance": copy.deepcopy(row["provenance"]),
             "dynamic_design": copy.deepcopy(row["dynamic_design"]),
+            "case_profile": row.get("case_profile"),
             "events": {},
         }
         self.runtime: RCA60Runtime | None = None
@@ -49,6 +52,8 @@ class RCA60Episode:
         self.runtime = primary.app.runtime
         if self.runtime.episode_id != self.row["episode_id"]:
             raise ValueError("RCA60 problem 与 episode 不一致")
+        if self.runtime.row["ground_truth"] != self.row["ground_truth"]:
+            raise ValueError("RCA60 runtime ground truth does not match the episode profile")
         atexit.register(self.exit_callback)
         self.report["baseline_verification"] = copy.deepcopy(primary.app.baseline_verification)
         self.report["events"]["injection_started"] = utc_now()

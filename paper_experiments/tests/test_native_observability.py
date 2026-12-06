@@ -115,3 +115,27 @@ def test_expert_prompt_teaches_native_metric_and_trace_workflow():
     assert "duration以分钟为单位" in prompt
     assert "不得猜测文件名" in prompt
     assert result["candidates"][0]["component"]["name"] == "geo"
+
+
+def test_scoped_expert_prompt_routes_gaps_by_evidence_semantics():
+    llm = CapturingLLM()
+    asyncio.run(run_expert(
+        Role("metrics_resource_expert", "资源指标"),
+        "诊断事故",
+        "ns",
+        native_backend(),
+        llm,
+        ExperimentConfig(max_rounds=1, max_steps=1),
+        allowed_tools={"inspect_usage"},
+        gap_tool_catalog={
+            "metrics_resource_expert": {"inspect_usage"},
+            "config_expert": {"inspect_config"},
+            "logs_expert": {"inspect_logs"},
+        },
+    ))
+    prompt = llm.messages[0]["content"]
+    assert '"inspect_config": "config_expert"' in prompt
+    assert '"inspect_logs": "logs_expert"' in prompt
+    assert "声明配置用inspect_config" in prompt
+    assert "应用日志用inspect_logs" in prompt
+    assert "不得因为提出缺口的角色只有inspect_usage" in prompt

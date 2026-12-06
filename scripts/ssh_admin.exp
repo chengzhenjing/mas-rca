@@ -1,0 +1,19 @@
+set timeout 45
+set host $env(REMOTE_HOST)
+set password $env(REMOTE_PASSWORD)
+set command $env(REMOTE_COMMAND)
+set remote_timeout 120
+if {[info exists env(REMOTE_TIMEOUT)]} { set remote_timeout $env(REMOTE_TIMEOUT) }
+spawn ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ConnectionAttempts=1 -o ServerAliveInterval=30 -o ServerAliveCountMax=3 root@$host $command
+set pid [exp_pid]
+expect {
+  -re "(?i)password:" { send -- "$password\r" }
+  eof { catch wait result; exit [lindex $result 3] }
+  timeout { exec kill -KILL $pid; exit 124 }
+}
+set timeout $remote_timeout
+expect {
+  -re "(?i)password:" { send -- "$password\r"; exp_continue }
+  eof { catch wait result; exit [lindex $result 3] }
+  timeout { exec kill -KILL $pid; exit 124 }
+}

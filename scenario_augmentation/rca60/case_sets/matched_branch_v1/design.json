@@ -1,9 +1,0 @@
-{
-  "schema_version": 1,
-  "plan_sha256": "f187285086332747b63dee3672da08aa006061ac8eaa97bf4f19974b0584527c",
-  "case_profile": "matched_branch_v1",
-  "selection_rule": "Use every implemented source case from six unused groups. Select groups before model runs for main-chain depth, separate background branches, and coverage of infrastructure and application mechanisms. The same kind of failure is present on a non-blocking branch in all three phases. Alias services and choose the causal target deterministically. Keep all seven conditions paired by case, opening team and tool interface.",
-  "development_groups": ["g007", "g044"],
-  "confirmation_groups": ["g004", "g013", "g037", "g043"],
-  "opening_trace_followup": true
-}

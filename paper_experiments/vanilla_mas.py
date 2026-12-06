@@ -11,15 +11,15 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
-import random
 import re
 from collections import Counter
 from datetime import datetime, timezone
 
 from .common import (
     FAULT_TYPES, SYSTEM_LEVELS, ExperimentConfig, Role, TrackedLLM,
-    parse_json, probability,
+    paired_initial_team, parse_json, probability,
 )
+from .core import FAULT_TYPE_GUIDELINES, SYSTEM_LEVEL_GUIDELINES
 
 
 def _text(value) -> str:
@@ -108,6 +108,18 @@ def _parse_proposal(data: dict, namespace: str, records: dict[str, dict], max_ro
     return roots
 
 
+def _history_view(history: list[dict]) -> list[dict]:
+    return [
+        {
+            "id": item["id"],
+            "observations": [node["value"] for node in item.get("observed_evidence", {}).values()][:5],
+            **({"unverified_prediction": item["unverified_prediction"]} if "unverified_prediction" in item
+               else {"ground_truth": item["ground_truth"]}),
+        }
+        for item in history
+    ]
+
+
 async def _run_expert(
     role: Role, task: str, namespace: str, backend, llm: TrackedLLM,
     config: ExperimentConfig, max_roots: int, round_num: int,
@@ -131,6 +143,8 @@ async def _run_expert(
 {count_rule}
 每个根因必须包含 component(namespace/kind/name)、system_level、fault_type、0到1的confidence和evidence。
 system_level只能是 {json.dumps(SYSTEM_LEVELS)}；fault_type只能是 {json.dumps(FAULT_TYPES)}。
+{FAULT_TYPE_GUIDELINES}
+{SYSTEM_LEVEL_GUIDELINES}
 evidence只能引用本人本轮成功工具返回的source_id；observation应尽量摘录连续原文，未逐字匹配只记录警告，不影响提交；没有证据时evidence为空数组。
 最多进行 {config.max_steps} 次模型交互，包含最终JSON提交和格式修正。最终只输出：
 {{"root_causes":[{{"component":{{"namespace":"{namespace}","kind":"Deployment","name":"实际资源名"}},
@@ -143,20 +157,15 @@ evidence只能引用本人本轮成功工具返回的source_id；observation应�
         offered_tools = [t for t in offered_tools if t["function"]["name"] in role.tools]
     user_task = task
     if history:
-        past = [
-            {
-                "id": item["id"],
-                "observations": [
-                    node["value"] for node in item.get("observed_evidence", {}).values()
-                ][:5],
-                "ground_truth": item["ground_truth"],
-            }
-            for item in history
-        ]
+        prediction_note = (
+            "unverified_prediction 是未经确认的历史模型判断。"
+            if any("unverified_prediction" in item for item in history) else ""
+        )
         user_task += (
             "\n\n以下是以往事故的检索记忆，只能作为调查先验。历史根因不是本轮事实，"
-            "不得作为本轮证据或直接复制为答案；仍须通过本轮工具取证独立确认：\n"
-            + json.dumps(past, ensure_ascii=False)
+            "不得作为本轮证据或直接复制为答案；仍须通过本轮工具取证独立确认。"
+            + prediction_note + "\n"
+            + json.dumps(_history_view(history), ensure_ascii=False)
         )
     if previous_vote is not None:
         user_task += (
@@ -369,17 +378,23 @@ def _aggregate_combination_votes(combinations: list[dict], votes: list[dict]) ->
 
 async def _calibrate_combinations(
     task: str, combinations: list[dict], llm: TrackedLLM, round_num: int,
+    *, history: list[dict] | None = None,
 ) -> dict:
-    """Calibrate complete combinations from current evidence, without history."""
+    """Calibrate complete combinations from current evidence and optional prior cases."""
+    guidance = (
+        "历史记录只提供校准先验，不能代替本轮证据；unverified_prediction 是未经确认的模型判断。"
+        if history else "不得使用历史事故；"
+    )
     messages = [
         {"role": "system", "content": (
-            "你是置信度校准器。只根据本轮任务与各完整根因组合的证据，重新估计每个组合正确的概率。"
-            "不得新增或修改根因，不得使用历史事故；证据不足或候选难以区分时必须降低置信度。"
+            "你是置信度校准器。根据本轮任务与各完整根因组合的证据，重新估计每个组合正确的概率。"
+            "不得新增或修改根因，" + guidance + "证据不足或候选难以区分时必须降低置信度。"
             "每个输入组合恰好输出一次，只返回JSON："
             '{"scores":[{"combination_id":"combo_1","confidence":0.0,"reason":"..."}]}。'
         )},
         {"role": "user", "content": json.dumps({
             "task": task, "combinations": _voting_view(combinations),
+            **({"prior_cases": _history_view(history)} if history else {}),
         }, ensure_ascii=False)},
     ]
     expected_ids = {combo["id"] for combo in combinations}
@@ -553,12 +568,20 @@ async def _vanilla_marginal_stop(
     expected = p_close * delta_p
     delta_hat = 0.5 * actual + 0.5 * expected if actual is not None else expected
     low_gain = delta_hat < config.epsilon
+    defer_low_gain = low_gain and confidence < config.tau and expected > 0
+    stop = low_gain and not defer_low_gain
+    reason = (
+        "single low-gain round: delta_hat < epsilon" if stop
+        else "low-gain stop deferred: confidence < tau and expected_gain > 0" if defer_low_gain
+        else data["reason"]
+    )
     return {
-        "action": "stop" if low_gain else "continue", "forced": False,
-        "reason": "single low-gain round: delta_hat < epsilon" if low_gain else data["reason"],
+        "action": "stop" if stop else "continue", "forced": False,
+        "reason": reason, "confidence": confidence,
+        "low_gain_stop_deferred": defer_low_gain,
         "p_close": p_close, "delta_p": delta_p, "expected_gain": expected,
         "actual_gain": actual, "same_top1": same_top, "delta_hat": delta_hat,
-        "epsilon": config.epsilon,
+        "epsilon": config.epsilon, "tau": config.tau,
     }
 
 
@@ -566,7 +589,7 @@ async def diagnose_vanilla(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
     config: ExperimentConfig, memory=None, *, context: dict | None = None,
     services: dict | None = None, root_cause_count: int = 1, seed: int | str = 0,
-    round_callback=None,
+    round_callback=None, calibration_history: bool = False,
 ) -> dict:
     """Run Vanilla or exactly one additive mechanism inside the Vanilla pipeline."""
     if root_cause_count not in {1, 2}:
@@ -579,8 +602,10 @@ async def diagnose_vanilla(
         raise ValueError("vanilla_mas stop_rule must be fixed or delta")
     if config.dynamic_team and config.stop_rule == "delta":
         raise ValueError("Vanilla additive runs cannot combine dynamic team and marginal stop")
-    if config.use_memory and memory is None:
-        raise ValueError("vanilla_memory requires a memory store")
+    if (config.use_memory or calibration_history) and memory is None:
+        raise ValueError("A historical diagnosis requires a memory store")
+    if calibration_history and (not config.calibration or config.use_memory):
+        raise ValueError("Calibration history is only valid for the calibration-only condition")
     team_size = config.max_team_size
     if not 1 <= team_size <= len(roles):
         raise ValueError("vanilla_mas team size must be between 1 and the expert-pool size")
@@ -588,14 +613,20 @@ async def diagnose_vanilla(
         raise ValueError("Expert-pool role IDs must be unique")
 
     history = []
-    if config.use_memory:
+    if config.use_memory or calibration_history:
         history = memory.retrieve(
             context=context or {"namespace": namespace, "symptom": task},
             services=services or {}, before=datetime.now(timezone.utc).isoformat(),
         )
-    team = random.Random(seed).sample(list(roles), team_size)
+    if config.initial_team is None:
+        team = paired_initial_team(roles, seed, team_size)
+    else:
+        by_id = {role.id: role for role in roles}
+        if len(set(config.initial_team)) != team_size or len(config.initial_team) != team_size or not set(config.initial_team) <= by_id.keys():
+            raise ValueError("initial_team must contain exactly team_size distinct expert IDs")
+        team = [by_id[role_id] for role_id in config.initial_team]
     selection = {
-        "method": "random_without_replacement",
+        "method": "random_without_replacement" if config.initial_team is None else "paired_fixed_roster",
         "seed": seed,
         "roles": [role.id for role in team],
         "team_size": team_size,
@@ -637,7 +668,9 @@ async def diagnose_vanilla(
         root_causes, aggregation = _aggregate_combination_votes(combinations, votes)
         calibration = None
         if config.calibration:
-            calibration = await _calibrate_combinations(task, combinations, llm, round_num)
+            calibration = await _calibrate_combinations(
+                task, combinations, llm, round_num, history=history,
+            )
             root_causes, aggregation = _aggregate_calibrated_combinations(
                 combinations, aggregation, calibration,
             )

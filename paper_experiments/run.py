@@ -11,6 +11,7 @@ Examples (from the AIOpsLab repository root):
 
 import argparse
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 
 from .common import (
@@ -74,7 +75,7 @@ async def main() -> None:
     )
     parser.add_argument(
         "--initial-team", nargs="+",
-        help="Ours static_initial: exact opening roles inherited from a paired Ours full trace",
+        help="Exact roster for Ours static_initial or a fixed-team comparison",
     )
     parser.add_argument(
         "--vanilla-seed", type=int, default=0,
@@ -87,6 +88,8 @@ async def main() -> None:
     )
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--memory-snapshot", type=Path, help="Initial memory copied independently into each repeat")
+    parser.add_argument("--online-memory", action="store_true", help="Append the episode's evidence and unverified diagnosis to its private memory copy")
+    parser.add_argument("--required-route-check", action="store_true", help="Reconcile a matched-branch Full prediction using observed deployment routing")
     parser.add_argument("--external-results", type=Path, help="Existing STRATUS/AOI output directory")
     parser.add_argument("--output-root", type=Path, help="Output base; a timestamped batch directory is added")
     args = parser.parse_args()
@@ -189,13 +192,17 @@ async def main() -> None:
         parser.error("vanilla_memory requires --memory-snapshot")
     if (
         args.method == "vanilla_mas" and args.memory_snapshot
-        and args.ablation != "vanilla_memory"
+        and args.ablation != "vanilla_memory" and not (args.online_memory and args.ablation == "vanilla_calibration")
     ):
         parser.error("For vanilla_mas, --memory-snapshot is only valid for vanilla_memory")
     if args.combination_adjudication and args.method != "ours":
         parser.error("--combination-adjudication is only supported for ours")
-    if args.initial_team and (args.method != "ours" or args.ablation != "static_initial"):
-        parser.error("--initial-team requires --method ours --ablation static_initial")
+    if args.online_memory and ((args.method, args.ablation) not in {("ours", "full"), ("vanilla_mas", "vanilla_memory"),
+                                                                    ("vanilla_mas", "vanilla_calibration")}
+                               or not episode or not args.memory_snapshot):
+        parser.error("--online-memory requires an eligible episode and --memory-snapshot")
+    if args.initial_team and (args.method, args.ablation) not in {("ours", "static_initial"), ("vanilla_mas", "vanilla")}:
+        parser.error("--initial-team requires a fixed-team condition")
     if args.method == "ours":
         config = config_for(
             args.ablation, max_rounds=args.max_rounds or 4, max_steps=max_steps,
@@ -211,6 +218,8 @@ async def main() -> None:
             max_team_size=max_team_size, tool_optimization=args.tool_optimization,
             epsilon=args.epsilon if args.epsilon is not None else 0.075,
         )
+        if args.initial_team:
+            config = replace(config, initial_team=tuple(args.initial_team))
     elif args.method in static_styles:
         config = ExperimentConfig(
             max_rounds=1, max_steps=max_steps, dynamic_team=False, max_team_size=max_team_size,
@@ -223,6 +232,8 @@ async def main() -> None:
         memory_snapshot=args.memory_snapshot, external_results=args.external_results,
         output_root=args.output_root, episode=episode, reasoning_effort=args.reasoning_effort,
         vanilla_seed=args.vanilla_seed,
+        **({"online_memory": True} if args.online_memory else {}),
+        **({"required_route_check": True} if args.required_route_check else {}),
     )
     print(
         f"\nDone: {summary['completed']}/{summary['runs']} completed; "

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from dataclasses import replace
 import json
+import os
+from urllib.parse import urlsplit
 
 from scenario_augmentation.dynamic_single.observations import ObservationBackend, scoped_roles as base_scoped_roles
 
+from .case_profile import MATCHED_BRANCH, active_profile
 from .design import PROTOCOL
 
 CALL_CHAIN = "inspect_call_chain"
@@ -37,6 +40,9 @@ class RCA60ObservationBackend(ObservationBackend):
         if ticket.get("protocol") != PROTOCOL:
             raise ValueError("RCA60ObservationBackend 只接受 rca60_controlled_v1")
         super().__init__(native, namespace, ticket, since=since)
+        self.opening_dependency_failure = None
+        self.opening_dependency_ambiguity = None
+        self.matched_branch = active_profile() == MATCHED_BRANCH
         self.tools = [tool for tool in self.tools if tool["function"]["name"] not in REMOVED_NATIVE_TOOLS]
         self.tools.append({
             "type": "function",
@@ -52,6 +58,44 @@ class RCA60ObservationBackend(ObservationBackend):
             },
         })
         self.actions = {tool["function"]["name"]: tool["function"]["description"] for tool in self.tools}
+
+    def brief(self, intake):
+        brief = super().brief(intake)
+        if self.matched_branch:
+            brief += "\n多个依赖异常时，请用调用观测和运行配置核实哪些异常会传播到报障入口。"
+        return brief
+
+    async def opening_observation(self, service):
+        opening = await super().opening_observation(service)
+        if os.environ.get("RCA60_OPENING_TRACE_FOLLOWUP") != "1":
+            return opening
+        for line in reversed(opening.get("excerpt", "").splitlines()):
+            start = line.find("{")
+            if start < 0:
+                continue
+            try:
+                event = json.loads(line[start:])
+            except json.JSONDecodeError:
+                continue
+            if (not isinstance(event, dict) or event.get("event") != "request_complete" or event.get("service") != service
+                    or type(event.get("status")) is not int):
+                continue
+            if self.matched_branch and event["status"] >= 400:
+                failed = sum(item["status"] == event["status"] for item in event.get("peer_statuses", []))
+                if failed >= 2:
+                    self.opening_dependency_ambiguity = service
+                break
+            peer_url = event.get("main_peer")
+            if not isinstance(peer_url, str):
+                break
+            try:
+                peer = urlsplit(peer_url).hostname
+            except ValueError:
+                break
+            if event["status"] >= 400 and peer in self.services:
+                self.opening_dependency_failure = {"reporter": service, "peer": peer, "status": event["status"]}
+            break
+        return opening
 
     def parameters_from_args(self, name, args):
         if name == CALL_CHAIN:
@@ -73,7 +117,12 @@ class RCA60ObservationBackend(ObservationBackend):
     async def _call_chain(self, selected_service):
         traces = {}
         for service in self.services:
-            output = await self._observe("inspect_logs", service)
+            try:
+                output = await self._observe("inspect_logs", service)
+            except ValueError as exc:
+                if not str(exc).startswith("No running pod for app="):
+                    raise
+                continue
             for line in output.splitlines():
                 start = line.find("{")
                 if start < 0:
@@ -129,6 +178,29 @@ class RCA60ObservationBackend(ObservationBackend):
         return f"pod={pod_name} container={container}\n{output}"
 
     async def _observe(self, name, service, view=None, peer=None):
+        if name == "inspect_logs" and self.matched_branch:
+            output = await super()._observe(name, service, view, peer)
+            lines = []
+            for line in output.splitlines():
+                prefix, delimiter, payload = line.partition("{")
+                if delimiter:
+                    try:
+                        event = json.loads(delimiter + payload)
+                    except json.JSONDecodeError:
+                        lines.append(line)
+                        continue
+                    if isinstance(event, dict):
+                        if event.get("event") == "request_complete":
+                            peers = [{"peer": item["peer"], "status": item["status"]}
+                                     for item in event.get("side_statuses", [])]
+                            if event.get("main_peer") and not event.get("error"):
+                                peers.append({"peer": event["main_peer"], "status": event["status"]})
+                            event["peer_statuses"] = sorted(peers, key=lambda item: item["peer"])
+                        for field in ("main_peer", "side_statuses", "main_next", "independent_nexts", "background_next"):
+                            event.pop(field, None)
+                        line = prefix + json.dumps(event, ensure_ascii=False)
+                lines.append(line)
+            return "\n".join(lines)
         if name == "inspect_config":
             if view == "service":
                 output = await self._kubectl("get", "service", service, "-o", "json")

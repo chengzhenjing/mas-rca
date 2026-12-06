@@ -33,6 +33,15 @@ class Role:
     tools: tuple[str, ...] | None = None
 
 
+def paired_initial_team(roles: list[Role], seed: int | str, team_size: int) -> list[Role]:
+    """Return the shared random opening team used by paired MAS conditions."""
+    import random
+
+    if not 1 <= team_size <= len(roles):
+        raise ValueError("paired initial team size must be between 1 and the expert-pool size")
+    return random.Random(seed).sample(list(roles), team_size)
+
+
 @dataclass(frozen=True)
 class ExperimentConfig:
     max_rounds: int = 4
@@ -303,6 +312,10 @@ class TrackedLLM:
     ):
         if self.temperature is not None:
             temperature = self.temperature
+        if json_mode and not any("json" in str(item.get("content", "")) for item in messages):
+            # Some compatible providers reject json_object unless this literal token
+            # appears in the prompt; apply one provider-neutral rule to every method.
+            messages = [*messages, {"role": "system", "content": "请只返回一个有效的 json 对象。"}]
         request = {
             "model": self.model,
             "messages": messages,
@@ -315,7 +328,10 @@ class TrackedLLM:
             request["reasoning_effort"] = effective_reasoning_effort
         if tools:
             request.update(tools=tools, tool_choice="auto")
-        if json_mode:
+        # The Token Plan Qwen 3.6 Flash endpoint treats JSON mode as a text
+        # response even when tools are available. Keep JSON mode for its final
+        # submissions and let the provider emit native tool calls during probes.
+        if json_mode and (not tools or self.model != "qwen3.6-flash"):
             request["response_format"] = {"type": "json_object"}
         started = time.monotonic()
         try:

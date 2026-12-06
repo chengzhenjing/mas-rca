@@ -133,7 +133,8 @@ class Prometheus:
         if result:
             print(f"Deleting PersistentVolumeClaim {pvc_name}")
             KubeCtl().exec_command(
-                f"kubectl delete pvc {pvc_name} -n {self.namespace} --wait=false", check=True
+                f"kubectl delete pvc {pvc_name} -n {self.namespace} --ignore-not-found --wait=false",
+                check=True,
             )
             print(f"Deletion requested for PersistentVolumeClaim {pvc_name}")
         else:

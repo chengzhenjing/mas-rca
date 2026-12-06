@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from .common import ExperimentConfig, Role, TrackedLLM
+from .common import ExperimentConfig, Role, TrackedLLM, paired_initial_team
 from .core import (
     _parse_expert_output, assess_workspace, build_workspace, calibrate_workspace,
     merge_workspace, run_expert, stop_or_adjust,
@@ -84,6 +84,20 @@ class FakeLLM:
         return self.responses.pop(0)
 
 
+class PairedInitialTeamTests(unittest.TestCase):
+    def test_full_and_vanilla_can_share_a_deterministic_opening_team(self):
+        roles = [APP, RUNTIME, Role("k8s", "Kubernetes"), Role("network", "网络"), Role("db", "数据库")]
+        full = paired_initial_team(roles, "seed:problem:1", 3)
+        vanilla = paired_initial_team(roles, "seed:problem:1", 3)
+        self.assertEqual([role.id for role in full], [role.id for role in vanilla])
+        self.assertEqual(len(full), 3)
+        self.assertEqual(len({role.id for role in full}), 3)
+
+    def test_invalid_opening_team_size_is_rejected(self):
+        with self.assertRaises(ValueError):
+            paired_initial_team([APP], "seed", 2)
+
+
 class TemperatureOverrideTests(unittest.IsolatedAsyncioTestCase):
     async def test_environment_temperature_overrides_every_call_and_is_recorded(self):
         class Completions:
@@ -107,6 +121,74 @@ class TemperatureOverrideTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(llm.temperature, 0.0)
         self.assertEqual([request["temperature"] for request in completions.requests], [0.0, 0.0])
         self.assertEqual([call["temperature"] for call in llm.calls], [0.0, 0.0])
+
+
+class JsonModeContractTests(unittest.IsolatedAsyncioTestCase):
+    async def test_qwen36_allows_native_tools_before_enforcing_json_submission(self):
+        class Completions:
+            def __init__(self):
+                self.requests = []
+
+            async def create(self, **request):
+                self.requests.append(request)
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=Message("{}"), finish_reason="stop")],
+                    usage=None,
+                )
+
+        completions = Completions()
+        client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+        llm = TrackedLLM("qwen", "qwen3.6-flash", client)
+        messages = [{"role": "user", "content": "Read the system state and submit JSON."}]
+        tools = [{"type": "function", "function": {"name": "probe"}}]
+        await llm.complete("probe", messages, tools=tools, json_mode=True)
+        await llm.complete("submit", messages, json_mode=True)
+
+        self.assertEqual(completions.requests[0]["tools"], tools)
+        self.assertNotIn("response_format", completions.requests[0])
+        self.assertEqual(completions.requests[1]["response_format"], {"type": "json_object"})
+
+    async def test_json_mode_adds_required_literal_for_every_method(self):
+        class Completions:
+            def __init__(self):
+                self.requests = []
+
+            async def create(self, **request):
+                self.requests.append(request)
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=Message("{}"), finish_reason="stop")],
+                    usage=None,
+                )
+
+        completions = Completions()
+        client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+        llm = TrackedLLM("qwen", "test-model", client)
+        original = [{"role": "system", "content": "只输出：{\"answer\":\"...\"}"}]
+        await llm.json("vanilla_vote", original)
+
+        sent = completions.requests[0]["messages"]
+        self.assertEqual(original, [{"role": "system", "content": "只输出：{\"answer\":\"...\"}"}])
+        self.assertTrue(any("json" in item["content"] for item in sent))
+        self.assertEqual(completions.requests[0]["response_format"], {"type": "json_object"})
+
+    async def test_existing_lowercase_json_marker_is_not_duplicated(self):
+        class Completions:
+            def __init__(self):
+                self.requests = []
+
+            async def create(self, **request):
+                self.requests.append(request)
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=Message("{}"), finish_reason="stop")],
+                    usage=None,
+                )
+
+        completions = Completions()
+        client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+        llm = TrackedLLM("qwen", "test-model", client)
+        messages = [{"role": "system", "content": "return json"}]
+        await llm.json("calibration", messages)
+        self.assertEqual(completions.requests[0]["messages"], messages)
 
 
 class ExpertOutputTests(unittest.IsolatedAsyncioTestCase):
@@ -555,6 +637,86 @@ class WorkspaceAssessmentTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CoordinationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_observed_opening_failure_routes_to_trace_expert_once(self):
+        logs = Role("logs", "日志", tools=("inspect_logs",))
+        config_expert = Role("config", "配置", tools=("inspect_config",))
+        trace = Role("traces", "调用链", tools=("inspect_call_chain",))
+        trace_gap = {**gap(), "tool": "inspect_call_chain", "args": ["frontend"]}
+        workspace = build_workspace({logs.id: {"candidates": [candidate(gaps=[trace_gap])]}})
+        workspace["candidates"][0]["gaps"][0]["opening_trace_round"] = 1
+        workspace["candidates"][0]["confidence"] = 0.9
+        config = ExperimentConfig(max_team_size=2)
+
+        decision, team, focus = await stop_or_adjust(
+            workspace, [logs, config_expert], [logs, config_expert, trace], 1,
+            FakeLLM([{"p_close": 0.0, "delta_p": 0.0}]), config, None, 0,
+        )
+        self.assertEqual(team, [config_expert, trace])
+        self.assertEqual(focus["owner"], trace.id)
+        self.assertTrue(decision["opening_trace_followup"])
+        self.assertEqual(decision["action"], "adjust")
+
+        decision, _, _ = await stop_or_adjust(
+            workspace, team, [logs, config_expert, trace], 2,
+            FakeLLM([{"p_close": 0.0, "delta_p": 0.0}]), config, None, 0,
+        )
+        self.assertEqual(decision["action"], "stop")
+        self.assertNotIn("opening_trace_followup", decision)
+
+    async def test_stop_estimate_repairs_negative_gain_and_continues_on_repeated_invalid_output(self):
+        workspace = build_workspace({APP.id: {"candidates": [candidate(gaps=[gap()])]}})
+        workspace["candidates"][0]["confidence"] = 0.9
+        invalid = {"p_close": 0.95, "delta_p": -0.1}
+        valid = {"p_close": 0.95, "delta_p": 0.0}
+        llm = FakeLLM([invalid, valid])
+        decision, _, _ = await stop_or_adjust(workspace, [APP], [APP], 1, llm, ExperimentConfig(), None, 0)
+        self.assertEqual(decision["action"], "stop")
+        self.assertTrue(decision["stop_estimate_repaired"])
+        self.assertEqual([call[0] for call in llm.calls], ["stop_adjust", "stop_adjust:repair"])
+
+        llm = FakeLLM([invalid, invalid])
+        decision, team, focus = await stop_or_adjust(workspace, [APP], [APP], 1, llm, ExperimentConfig(), None, 0)
+        self.assertEqual(decision["action"], "adjust")
+        self.assertTrue(decision["stop_estimate_invalid"])
+        self.assertEqual(team, [APP])
+        self.assertIsNone(focus)
+
+    async def test_high_confidence_low_gain_waits_for_new_focus_channel(self):
+        config_expert = Role("config", "配置", tools=("inspect_config",))
+        logs_expert = Role("logs", "日志", tools=("inspect_logs",))
+        runtime = Role("runtime", "运行状态", tools=("inspect_runtime",))
+        focus = {**gap(), "tool": "inspect_runtime", "args": ["geo", "listeners"]}
+        open_config = {**gap(), "tool": "inspect_config", "args": ["geo", "service"]}
+        workspace = build_workspace({config_expert.id: {"candidates": [
+            candidate(gaps=[focus, open_config]),
+        ]}})
+        workspace["candidates"][0]["confidence"] = 0.95
+        proposed = {
+            "p_close": 0.95, "delta_p": 0.05, "add_roles": [runtime.id],
+            "focus_gap_id": "c1:g1", "focus_owner": runtime.id,
+        }
+        team = [config_expert, logs_expert]
+        roles = [*team, runtime]
+        config = ExperimentConfig(max_team_size=2)
+
+        decision, next_team, next_focus = await stop_or_adjust(
+            workspace, team, roles, 1, FakeLLM([{**proposed, "remove_roles": [logs_expert.id]}]),
+            config, None, 0,
+        )
+        self.assertEqual(decision["action"], "adjust")
+        self.assertTrue(decision["new_channel_observation"])
+        self.assertEqual(next_team, [config_expert, runtime])
+        self.assertEqual(next_focus["owner"], runtime.id)
+
+        decision, next_team, next_focus = await stop_or_adjust(
+            workspace, team, roles, 1, FakeLLM([{**proposed, "remove_roles": [config_expert.id]}]),
+            config, None, 0,
+        )
+        self.assertEqual(decision["action"], "stop")
+        self.assertFalse(decision["new_channel_observation"])
+        self.assertEqual(next_team, team)
+        self.assertIsNone(next_focus)
+
     async def test_new_expert_receives_focus_gap(self):
         workspace = build_workspace({"app_service": {"candidates": [candidate(gaps=[gap()])]}})
         workspace["candidates"][0]["confidence"] = 0.7
@@ -727,6 +889,30 @@ class CoordinationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item["observations"] for item in second_payload["history"]], [["新证据"]])
         self.assertEqual(workspace["memory_calibration"]["reused_history_ids"], [])
         self.assertEqual(workspace["memory_calibration"]["reviewed_history_ids"], ["h1"])
+
+    async def test_new_current_evidence_reopens_negative_history_review(self):
+        first = build_workspace({APP.id: {"candidates": [candidate(gaps=[gap()])]}})
+        history = [{"id": "h1", "observed_evidence": {}, "ground_truth": {"entities": ["old-root"]}}]
+        llm = FakeLLM([
+            {
+                "history": [{"id": "h1", "applicable": False, "reason": "缺少配置证据"}],
+                "scores": [{"candidate_id": "c1", "confidence": 0.5, "reason": "证据不足"}],
+            },
+            {
+                "history": [{"id": "h1", "applicable": True, "reason": "配置证据支持相同机制"}],
+                "scores": [{"candidate_id": "c1", "confidence": 0.8, "reason": "当前证据与历史一致"}],
+            },
+        ])
+        await calibrate_workspace(first, history, llm)
+        current = build_workspace({APP.id: {"candidates": [
+            candidate(evidence=[WorkspaceAssessmentTests.evidence()]),
+        ]}})
+        second = merge_workspace(first, current)
+        await calibrate_workspace(second, history, llm)
+
+        self.assertEqual(second["memory_calibration"]["reviewed_history_ids"], ["h1"])
+        self.assertTrue(second["memory_calibration"]["history"][0]["applicable"])
+        self.assertEqual(second["candidates"][0]["confidence"], 0.8)
 
     async def test_applicable_history_is_not_reused(self):
         workspace = build_workspace({"app_service": {"candidates": [candidate()]}})
@@ -909,8 +1095,10 @@ class ContextOptimizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(reference["extracted_evidence_ids"], [])
         self.assertNotIn("output", reference)
         self.assertEqual(latest["output"], "SECOND_RAW_VISIBLE")
+        self.assertNotIn("prompt_output", latest)
         self.assertNotIn("FIRST_RAW_SECRET", str(prompt))
         self.assertEqual(result["tool_results"]["app_service:q1"]["output"], "FIRST_RAW_SECRET")
+        self.assertEqual(result["tool_results"]["app_service:q2"]["prompt_output"], "SECOND_RAW_VISIBLE")
         self.assertEqual(result["candidates"][0]["evidence"][0]["observation"], "FIRST_RAW_SECRET")
 
     async def test_latest_parallel_tool_batch_remains_verbatim_until_next_batch(self):

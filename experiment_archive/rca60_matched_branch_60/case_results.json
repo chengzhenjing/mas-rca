@@ -1,0 +1,7622 @@
+[
+  {
+    "case": "rca-640155",
+    "group": "g004",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 426.43040323257446,
+    "tokens": 452700,
+    "tool_calls": 75,
+    "initial_team": [
+      "config_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-640155",
+    "group": "g004",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 644.9303364753723,
+    "tokens": 571754,
+    "tool_calls": 82,
+    "initial_team": [
+      "config_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-640155",
+    "group": "g004",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 463.7789590358734,
+    "tokens": 418598,
+    "tool_calls": 60,
+    "initial_team": [
+      "config_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-640155",
+    "group": "g004",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 753.8405940532684,
+    "tokens": 596022,
+    "tool_calls": 59,
+    "initial_team": [
+      "config_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-640155",
+    "group": "g004",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 367.34003472328186,
+    "tokens": 2377023,
+    "tool_calls": 58,
+    "initial_team": [
+      "config_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-640155",
+    "group": "g004",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 619.1641292572021,
+    "tokens": 529924,
+    "tool_calls": 95,
+    "initial_team": [
+      "config_expert",
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-640155",
+    "group": "g004",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 744.8904972076416,
+    "tokens": 770568,
+    "tool_calls": 52,
+    "initial_team": [
+      "config_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-736003",
+    "group": "g004",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 427.04024171829224,
+    "tokens": 626941,
+    "tool_calls": 60,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-736003",
+    "group": "g004",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 362.3172698020935,
+    "tokens": 676871,
+    "tool_calls": 62,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-736003",
+    "group": "g004",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 602.6716418266296,
+    "tokens": 734871,
+    "tool_calls": 55,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-736003",
+    "group": "g004",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 629.937760591507,
+    "tokens": 813552,
+    "tool_calls": 59,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-736003",
+    "group": "g004",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 612.1846141815186,
+    "tokens": 1717273,
+    "tool_calls": 65,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-736003",
+    "group": "g004",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 431.1821541786194,
+    "tokens": 605787,
+    "tool_calls": 94,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-736003",
+    "group": "g004",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 834.6601402759552,
+    "tokens": 1289753,
+    "tool_calls": 53,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-868359",
+    "group": "g004",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 477.411700963974,
+    "tokens": 398034,
+    "tool_calls": 82,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-868359",
+    "group": "g004",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 493.9864902496338,
+    "tokens": 516465,
+    "tool_calls": 72,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-868359",
+    "group": "g004",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 403.1358196735382,
+    "tokens": 279470,
+    "tool_calls": 65,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-868359",
+    "group": "g004",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 494.1853802204132,
+    "tokens": 412861,
+    "tool_calls": 74,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-868359",
+    "group": "g004",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 374.82598066329956,
+    "tokens": 1198432,
+    "tool_calls": 73,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-868359",
+    "group": "g004",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 334.2094495296478,
+    "tokens": 406820,
+    "tool_calls": 98,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-868359",
+    "group": "g004",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 945.9552121162415,
+    "tokens": 874488,
+    "tool_calls": 67,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-274501",
+    "group": "g013",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 381.59227776527405,
+    "tokens": 478304,
+    "tool_calls": 45,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-274501",
+    "group": "g013",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 285.6473009586334,
+    "tokens": 512317,
+    "tool_calls": 57,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-274501",
+    "group": "g013",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 524.0834529399872,
+    "tokens": 368102,
+    "tool_calls": 42,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-274501",
+    "group": "g013",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 798.5755722522736,
+    "tokens": 604665,
+    "tool_calls": 53,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-274501",
+    "group": "g013",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 210.2494568824768,
+    "tokens": 429511,
+    "tool_calls": 49,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-274501",
+    "group": "g013",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 259.5370337963104,
+    "tokens": 391001,
+    "tool_calls": 61,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-274501",
+    "group": "g013",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 871.0745611190796,
+    "tokens": 1000694,
+    "tool_calls": 50,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-648520",
+    "group": "g013",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1012.5530862808228,
+    "tokens": 712125,
+    "tool_calls": 61,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-648520",
+    "group": "g013",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 677.7442741394043,
+    "tokens": 575895,
+    "tool_calls": 63,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-648520",
+    "group": "g013",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 841.3971431255341,
+    "tokens": 466177,
+    "tool_calls": 50,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-648520",
+    "group": "g013",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 853.372008562088,
+    "tokens": 891986,
+    "tool_calls": 63,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-648520",
+    "group": "g013",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 583.414309501648,
+    "tokens": 2843373,
+    "tool_calls": 51,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-648520",
+    "group": "g013",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 707.1586818695068,
+    "tokens": 669189,
+    "tool_calls": 81,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-648520",
+    "group": "g013",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1161.5905539989471,
+    "tokens": 1355832,
+    "tool_calls": 51,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-920137",
+    "group": "g013",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 196.09540152549744,
+    "tokens": 260789,
+    "tool_calls": 70,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-920137",
+    "group": "g013",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 237.2414984703064,
+    "tokens": 312896,
+    "tool_calls": 69,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-920137",
+    "group": "g013",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 1,
+    "TTA": 102.21934700012207,
+    "tokens": 77716,
+    "tool_calls": 16,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-920137",
+    "group": "g013",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 348.9615433216095,
+    "tokens": 491219,
+    "tool_calls": 77,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-920137",
+    "group": "g013",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 331.6331362724304,
+    "tokens": 2240554,
+    "tool_calls": 70,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-920137",
+    "group": "g013",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 286.3778154850006,
+    "tokens": 476973,
+    "tool_calls": 88,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-920137",
+    "group": "g013",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 919.7155401706696,
+    "tokens": 832449,
+    "tool_calls": 54,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-114643",
+    "group": "g037",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 293.89005064964294,
+    "tokens": 620398,
+    "tool_calls": 72,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-114643",
+    "group": "g037",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 479.64021849632263,
+    "tokens": 706349,
+    "tool_calls": 87,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-114643",
+    "group": "g037",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 541.3137481212616,
+    "tokens": 581240,
+    "tool_calls": 84,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-114643",
+    "group": "g037",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 547.2929131984711,
+    "tokens": 944024,
+    "tool_calls": 73,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-114643",
+    "group": "g037",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 400.9404921531677,
+    "tokens": 2485058,
+    "tool_calls": 91,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-114643",
+    "group": "g037",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 631.9632730484009,
+    "tokens": 827744,
+    "tool_calls": 121,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-114643",
+    "group": "g037",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 763.9751470088959,
+    "tokens": 897754,
+    "tool_calls": 67,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-166553",
+    "group": "g037",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 327.8058636188507,
+    "tokens": 631138,
+    "tool_calls": 72,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-166553",
+    "group": "g037",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1112.5224690437317,
+    "tokens": 659270,
+    "tool_calls": 91,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-166553",
+    "group": "g037",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 441.2465844154358,
+    "tokens": 555224,
+    "tool_calls": 64,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-166553",
+    "group": "g037",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1039.1707091331482,
+    "tokens": 1072662,
+    "tool_calls": 79,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-166553",
+    "group": "g037",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 530.6468632221222,
+    "tokens": 1812176,
+    "tool_calls": 69,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-166553",
+    "group": "g037",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 708.6935396194458,
+    "tokens": 989169,
+    "tool_calls": 108,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-166553",
+    "group": "g037",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1080.365969657898,
+    "tokens": 1356039,
+    "tool_calls": 71,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-884099",
+    "group": "g037",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 345.77808022499084,
+    "tokens": 416831,
+    "tool_calls": 85,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-884099",
+    "group": "g037",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 847.085107088089,
+    "tokens": 810299,
+    "tool_calls": 90,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-884099",
+    "group": "g037",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 459.8807713985443,
+    "tokens": 500524,
+    "tool_calls": 101,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-884099",
+    "group": "g037",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 557.463371515274,
+    "tokens": 632975,
+    "tool_calls": 65,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-884099",
+    "group": "g037",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 372.05555486679077,
+    "tokens": 1266759,
+    "tool_calls": 79,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-884099",
+    "group": "g037",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 633.6073529720306,
+    "tokens": 810926,
+    "tool_calls": 95,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-884099",
+    "group": "g037",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 783.2349443435669,
+    "tokens": 1074212,
+    "tool_calls": 63,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-430580",
+    "group": "g043",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 524.8001291751862,
+    "tokens": 448062,
+    "tool_calls": 56,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-430580",
+    "group": "g043",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 234.15317511558533,
+    "tokens": 323371,
+    "tool_calls": 57,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-430580",
+    "group": "g043",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 2,
+    "TTA": 178.42110443115234,
+    "tokens": 203461,
+    "tool_calls": 30,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-430580",
+    "group": "g043",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 912.587007522583,
+    "tokens": 556996,
+    "tool_calls": 46,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-430580",
+    "group": "g043",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 149.74991130828857,
+    "tokens": 956881,
+    "tool_calls": 44,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-430580",
+    "group": "g043",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 367.80462980270386,
+    "tokens": 510978,
+    "tool_calls": 59,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "config_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-430580",
+    "group": "g043",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 974.5604975223541,
+    "tokens": 1313621,
+    "tool_calls": 60,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-726863",
+    "group": "g043",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 442.1626012325287,
+    "tokens": 479933,
+    "tool_calls": 79,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-726863",
+    "group": "g043",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 371.6768887042999,
+    "tokens": 365963,
+    "tool_calls": 52,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-726863",
+    "group": "g043",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 654.6774396896362,
+    "tokens": 574787,
+    "tool_calls": 80,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-726863",
+    "group": "g043",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1104.3618292808533,
+    "tokens": 908183,
+    "tool_calls": 96,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-726863",
+    "group": "g043",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 695.5000438690186,
+    "tokens": 2495268,
+    "tool_calls": 67,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-726863",
+    "group": "g043",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 539.490626335144,
+    "tokens": 671747,
+    "tool_calls": 90,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-726863",
+    "group": "g043",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 869.7501723766327,
+    "tokens": 926430,
+    "tool_calls": 56,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-855930",
+    "group": "g043",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 182.892413854599,
+    "tokens": 263539,
+    "tool_calls": 53,
+    "initial_team": [
+      "config_expert",
+      "runtime_state_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-855930",
+    "group": "g043",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 357.28597474098206,
+    "tokens": 358683,
+    "tool_calls": 50,
+    "initial_team": [
+      "config_expert",
+      "runtime_state_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-855930",
+    "group": "g043",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 2,
+    "TTA": 213.54478120803833,
+    "tokens": 235779,
+    "tool_calls": 30,
+    "initial_team": [
+      "config_expert",
+      "runtime_state_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-855930",
+    "group": "g043",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 476.78661274909973,
+    "tokens": 569845,
+    "tool_calls": 64,
+    "initial_team": [
+      "config_expert",
+      "runtime_state_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-855930",
+    "group": "g043",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 424.03955459594727,
+    "tokens": 2308886,
+    "tool_calls": 60,
+    "initial_team": [
+      "config_expert",
+      "runtime_state_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-855930",
+    "group": "g043",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 484.6003177165985,
+    "tokens": 534427,
+    "tool_calls": 67,
+    "initial_team": [
+      "config_expert",
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-855930",
+    "group": "g043",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1021.5347785949707,
+    "tokens": 1238142,
+    "tool_calls": 51,
+    "initial_team": [
+      "config_expert",
+      "runtime_state_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-712143",
+    "group": "g017",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 340.57444047927856,
+    "tokens": 253533,
+    "tool_calls": 63,
+    "initial_team": [
+      "k8s_events_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-712143",
+    "group": "g017",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 452.10719203948975,
+    "tokens": 353734,
+    "tool_calls": 78,
+    "initial_team": [
+      "k8s_events_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-712143",
+    "group": "g017",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 2,
+    "TTA": 277.5240595340729,
+    "tokens": 146747,
+    "tool_calls": 34,
+    "initial_team": [
+      "k8s_events_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-712143",
+    "group": "g017",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 680.4215970039368,
+    "tokens": 516849,
+    "tool_calls": 73,
+    "initial_team": [
+      "k8s_events_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-712143",
+    "group": "g017",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 695.0489268302917,
+    "tokens": 1645399,
+    "tool_calls": 93,
+    "initial_team": [
+      "k8s_events_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-712143",
+    "group": "g017",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 772.911789894104,
+    "tokens": 510273,
+    "tool_calls": 124,
+    "initial_team": [
+      "k8s_events_expert",
+      "config_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-712143",
+    "group": "g017",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 804.3554837703705,
+    "tokens": 1096033,
+    "tool_calls": 52,
+    "initial_team": [
+      "k8s_events_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-717198",
+    "group": "g017",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 395.0173876285553,
+    "tokens": 423419,
+    "tool_calls": 77,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-717198",
+    "group": "g017",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 511.26151609420776,
+    "tokens": 530026,
+    "tool_calls": 98,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-717198",
+    "group": "g017",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 437.3486154079437,
+    "tokens": 427587,
+    "tool_calls": 56,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-717198",
+    "group": "g017",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 395.5254352092743,
+    "tokens": 679833,
+    "tool_calls": 78,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-717198",
+    "group": "g017",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1028.8710250854492,
+    "tokens": 1924211,
+    "tool_calls": 74,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-717198",
+    "group": "g017",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 450.6336336135864,
+    "tokens": 586201,
+    "tool_calls": 101,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-717198",
+    "group": "g017",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 738.3707437515259,
+    "tokens": 982730,
+    "tool_calls": 57,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-739697",
+    "group": "g017",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 385.02393984794617,
+    "tokens": 411572,
+    "tool_calls": 63,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-739697",
+    "group": "g017",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 708.6099488735199,
+    "tokens": 353196,
+    "tool_calls": 64,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-739697",
+    "group": "g017",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 407.494047164917,
+    "tokens": 312182,
+    "tool_calls": 58,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-739697",
+    "group": "g017",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 394.97743797302246,
+    "tokens": 460119,
+    "tool_calls": 68,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-739697",
+    "group": "g017",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 623.5518336296082,
+    "tokens": 1515850,
+    "tool_calls": 76,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-739697",
+    "group": "g017",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 497.12256956100464,
+    "tokens": 653008,
+    "tool_calls": 82,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-739697",
+    "group": "g017",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1009.3154792785645,
+    "tokens": 1226466,
+    "tool_calls": 56,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-170698",
+    "group": "g036",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 439.03268933296204,
+    "tokens": 548868,
+    "tool_calls": 114,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-170698",
+    "group": "g036",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 455.88361501693726,
+    "tokens": 462477,
+    "tool_calls": 95,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-170698",
+    "group": "g036",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 769.9999356269836,
+    "tokens": 526306,
+    "tool_calls": 109,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-170698",
+    "group": "g036",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 614.5309944152832,
+    "tokens": 800986,
+    "tool_calls": 91,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-170698",
+    "group": "g036",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 633.0740048885345,
+    "tokens": 2215066,
+    "tool_calls": 64,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-170698",
+    "group": "g036",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 331.97236919403076,
+    "tokens": 521570,
+    "tool_calls": 108,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-170698",
+    "group": "g036",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 1,
+    "TTA": 269.6952214241028,
+    "tokens": 245966,
+    "tool_calls": 33,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-542039",
+    "group": "g036",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 356.55461072921753,
+    "tokens": 454815,
+    "tool_calls": 59,
+    "initial_team": [
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-542039",
+    "group": "g036",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 374.7359149456024,
+    "tokens": 419221,
+    "tool_calls": 85,
+    "initial_team": [
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-542039",
+    "group": "g036",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 647.9752564430237,
+    "tokens": 703625,
+    "tool_calls": 76,
+    "initial_team": [
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-542039",
+    "group": "g036",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 492.9413809776306,
+    "tokens": 908977,
+    "tool_calls": 87,
+    "initial_team": [
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-542039",
+    "group": "g036",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 308.5922029018402,
+    "tokens": 3596724,
+    "tool_calls": 67,
+    "initial_team": [
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-542039",
+    "group": "g036",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 297.1860990524292,
+    "tokens": 624127,
+    "tool_calls": 98,
+    "initial_team": [
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-542039",
+    "group": "g036",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 831.7713272571564,
+    "tokens": 1055214,
+    "tool_calls": 52,
+    "initial_team": [
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-595105",
+    "group": "g036",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 543.8460805416107,
+    "tokens": 321845,
+    "tool_calls": 83,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-595105",
+    "group": "g036",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 887.7583179473877,
+    "tokens": 450061,
+    "tool_calls": 74,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-595105",
+    "group": "g036",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 470.20223784446716,
+    "tokens": 310414,
+    "tool_calls": 85,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-595105",
+    "group": "g036",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 931.2342879772186,
+    "tokens": 410775,
+    "tool_calls": 101,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-595105",
+    "group": "g036",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 759.2425954341888,
+    "tokens": 399632,
+    "tool_calls": 86,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-595105",
+    "group": "g036",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 622.5986769199371,
+    "tokens": 437215,
+    "tool_calls": 128,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-595105",
+    "group": "g036",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 940.4987359046936,
+    "tokens": 665416,
+    "tool_calls": 45,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-321383",
+    "group": "g018",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 463.71912574768066,
+    "tokens": 408386,
+    "tool_calls": 64,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-321383",
+    "group": "g018",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 668.8967394828796,
+    "tokens": 368574,
+    "tool_calls": 71,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-321383",
+    "group": "g018",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 589.6651699542999,
+    "tokens": 539401,
+    "tool_calls": 69,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-321383",
+    "group": "g018",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1382.7515313625336,
+    "tokens": 855602,
+    "tool_calls": 53,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-321383",
+    "group": "g018",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 306.0244081020355,
+    "tokens": 2217750,
+    "tool_calls": 51,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-321383",
+    "group": "g018",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 625.4049031734467,
+    "tokens": 552303,
+    "tool_calls": 88,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-321383",
+    "group": "g018",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1054.922003030777,
+    "tokens": 1276592,
+    "tool_calls": 58,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-674802",
+    "group": "g018",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 317.0387876033783,
+    "tokens": 533815,
+    "tool_calls": 76,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-674802",
+    "group": "g018",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 476.76439118385315,
+    "tokens": 605999,
+    "tool_calls": 109,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-674802",
+    "group": "g018",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 782.2734928131104,
+    "tokens": 580714,
+    "tool_calls": 74,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-674802",
+    "group": "g018",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 542.4406387805939,
+    "tokens": 873125,
+    "tool_calls": 75,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-674802",
+    "group": "g018",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 366.0815739631653,
+    "tokens": 3552582,
+    "tool_calls": 91,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-674802",
+    "group": "g018",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 525.3462994098663,
+    "tokens": 1002875,
+    "tool_calls": 111,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "config_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-674802",
+    "group": "g018",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1019.557368516922,
+    "tokens": 1027840,
+    "tool_calls": 59,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-962689",
+    "group": "g018",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 559.1182956695557,
+    "tokens": 351804,
+    "tool_calls": 58,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-962689",
+    "group": "g018",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 671.7151839733124,
+    "tokens": 513521,
+    "tool_calls": 101,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-962689",
+    "group": "g018",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 417.64862036705017,
+    "tokens": 382488,
+    "tool_calls": 61,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-962689",
+    "group": "g018",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 771.5006530284882,
+    "tokens": 487145,
+    "tool_calls": 65,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-962689",
+    "group": "g018",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 397.656201839447,
+    "tokens": 462098,
+    "tool_calls": 65,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-962689",
+    "group": "g018",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 462.1658236980438,
+    "tokens": 699158,
+    "tool_calls": 89,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-962689",
+    "group": "g018",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 879.0447793006897,
+    "tokens": 935734,
+    "tool_calls": 50,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-293689",
+    "group": "g059",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 363.6428966522217,
+    "tokens": 650596,
+    "tool_calls": 82,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-293689",
+    "group": "g059",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 398.6260311603546,
+    "tokens": 638457,
+    "tool_calls": 89,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-293689",
+    "group": "g059",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 389.77797746658325,
+    "tokens": 457721,
+    "tool_calls": 41,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-293689",
+    "group": "g059",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 967.2501926422119,
+    "tokens": 873933,
+    "tool_calls": 84,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-293689",
+    "group": "g059",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 483.9469735622406,
+    "tokens": 1113814,
+    "tool_calls": 67,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-293689",
+    "group": "g059",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 627.241593837738,
+    "tokens": 699927,
+    "tool_calls": 113,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-293689",
+    "group": "g059",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 930.5855982303619,
+    "tokens": 1063114,
+    "tool_calls": 46,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-843508",
+    "group": "g059",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 716.7569415569305,
+    "tokens": 750556,
+    "tool_calls": 95,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-843508",
+    "group": "g059",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 729.8741629123688,
+    "tokens": 515548,
+    "tool_calls": 84,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-843508",
+    "group": "g059",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 359.9788680076599,
+    "tokens": 525500,
+    "tool_calls": 65,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-843508",
+    "group": "g059",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1487.0252437591553,
+    "tokens": 1158285,
+    "tool_calls": 89,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-843508",
+    "group": "g059",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 528.322381734848,
+    "tokens": 2379286,
+    "tool_calls": 70,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-843508",
+    "group": "g059",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 366.14438104629517,
+    "tokens": 703929,
+    "tool_calls": 124,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-843508",
+    "group": "g059",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 904.8172597885132,
+    "tokens": 1286848,
+    "tool_calls": 59,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-919691",
+    "group": "g059",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 303.1319818496704,
+    "tokens": 329317,
+    "tool_calls": 65,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-919691",
+    "group": "g059",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 455.68182349205017,
+    "tokens": 406082,
+    "tool_calls": 75,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-919691",
+    "group": "g059",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 464.53928804397583,
+    "tokens": 339931,
+    "tool_calls": 92,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-919691",
+    "group": "g059",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 685.2147061824799,
+    "tokens": 458325,
+    "tool_calls": 73,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-919691",
+    "group": "g059",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 629.8131546974182,
+    "tokens": 801095,
+    "tool_calls": 73,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-919691",
+    "group": "g059",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 664.4411370754242,
+    "tokens": 722173,
+    "tool_calls": 116,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-919691",
+    "group": "g059",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 915.9464719295502,
+    "tokens": 1122392,
+    "tool_calls": 74,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-111052",
+    "group": "g028",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 317.0368859767914,
+    "tokens": 378579,
+    "tool_calls": 101,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-111052",
+    "group": "g028",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 372.95564794540405,
+    "tokens": 499933,
+    "tool_calls": 102,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-111052",
+    "group": "g028",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 2,
+    "TTA": 235.4706151485443,
+    "tokens": 152818,
+    "tool_calls": 39,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-111052",
+    "group": "g028",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 378.07235884666443,
+    "tokens": 475770,
+    "tool_calls": 106,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-111052",
+    "group": "g028",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 335.9635727405548,
+    "tokens": 1041387,
+    "tool_calls": 91,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-111052",
+    "group": "g028",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 441.93752360343933,
+    "tokens": 686794,
+    "tool_calls": 115,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-111052",
+    "group": "g028",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 858.1982238292694,
+    "tokens": 1081158,
+    "tool_calls": 60,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-409942",
+    "group": "g028",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 508.74404668807983,
+    "tokens": 722836,
+    "tool_calls": 66,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-409942",
+    "group": "g028",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 523.6191458702087,
+    "tokens": 640163,
+    "tool_calls": 93,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-409942",
+    "group": "g028",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 383.74618124961853,
+    "tokens": 693531,
+    "tool_calls": 68,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-409942",
+    "group": "g028",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 734.4382755756378,
+    "tokens": 890770,
+    "tool_calls": 84,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-409942",
+    "group": "g028",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 610.6096730232239,
+    "tokens": 864628,
+    "tool_calls": 101,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-409942",
+    "group": "g028",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 567.6944382190704,
+    "tokens": 776687,
+    "tool_calls": 102,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-409942",
+    "group": "g028",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 780.6670987606049,
+    "tokens": 957441,
+    "tool_calls": 59,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-620880",
+    "group": "g028",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 971.5621106624603,
+    "tokens": 464179,
+    "tool_calls": 87,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-620880",
+    "group": "g028",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 524.9143078327179,
+    "tokens": 531172,
+    "tool_calls": 89,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-620880",
+    "group": "g028",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 678.5614335536957,
+    "tokens": 501501,
+    "tool_calls": 84,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-620880",
+    "group": "g028",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1884.5879747867584,
+    "tokens": 846535,
+    "tool_calls": 94,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-620880",
+    "group": "g028",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 842.1347885131836,
+    "tokens": 741853,
+    "tool_calls": 95,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-620880",
+    "group": "g028",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 435.23028326034546,
+    "tokens": 682320,
+    "tool_calls": 84,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-620880",
+    "group": "g028",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 855.8968150615692,
+    "tokens": 1072189,
+    "tool_calls": 60,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-440371",
+    "group": "g039",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 540.7176158428192,
+    "tokens": 473329,
+    "tool_calls": 76,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-440371",
+    "group": "g039",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 502.1885097026825,
+    "tokens": 444026,
+    "tool_calls": 75,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-440371",
+    "group": "g039",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 531.513439655304,
+    "tokens": 509089,
+    "tool_calls": 77,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-440371",
+    "group": "g039",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1225.1753189563751,
+    "tokens": 845572,
+    "tool_calls": 75,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-440371",
+    "group": "g039",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1078.7884175777435,
+    "tokens": 2392453,
+    "tool_calls": 60,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-440371",
+    "group": "g039",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 634.7815008163452,
+    "tokens": 692710,
+    "tool_calls": 101,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-440371",
+    "group": "g039",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1086.3473484516144,
+    "tokens": 1065725,
+    "tool_calls": 63,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-491055",
+    "group": "g039",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 487.55463886260986,
+    "tokens": 426166,
+    "tool_calls": 82,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-491055",
+    "group": "g039",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 464.4917502403259,
+    "tokens": 540089,
+    "tool_calls": 100,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-491055",
+    "group": "g039",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 469.73765087127686,
+    "tokens": 445497,
+    "tool_calls": 81,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-491055",
+    "group": "g039",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 514.4223248958588,
+    "tokens": 833124,
+    "tool_calls": 71,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-491055",
+    "group": "g039",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 476.29911637306213,
+    "tokens": 2620111,
+    "tool_calls": 81,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-491055",
+    "group": "g039",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 456.1619803905487,
+    "tokens": 799558,
+    "tool_calls": 107,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-491055",
+    "group": "g039",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 787.8756520748138,
+    "tokens": 950379,
+    "tool_calls": 57,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-996941",
+    "group": "g039",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 482.1346426010132,
+    "tokens": 356046,
+    "tool_calls": 106,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-996941",
+    "group": "g039",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 340.6440818309784,
+    "tokens": 466860,
+    "tool_calls": 95,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-996941",
+    "group": "g039",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 400.35383677482605,
+    "tokens": 359404,
+    "tool_calls": 99,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-996941",
+    "group": "g039",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 622.076016664505,
+    "tokens": 493404,
+    "tool_calls": 92,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-996941",
+    "group": "g039",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 362.2275583744049,
+    "tokens": 1462301,
+    "tool_calls": 66,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-996941",
+    "group": "g039",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 367.2886037826538,
+    "tokens": 460490,
+    "tool_calls": 105,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-996941",
+    "group": "g039",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1038.6976165771484,
+    "tokens": 1001208,
+    "tool_calls": 71,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-206151",
+    "group": "g030",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 406.37191367149353,
+    "tokens": 441773,
+    "tool_calls": 79,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-206151",
+    "group": "g030",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 325.7001488208771,
+    "tokens": 458050,
+    "tool_calls": 95,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-206151",
+    "group": "g030",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 521.4164910316467,
+    "tokens": 460691,
+    "tool_calls": 73,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-206151",
+    "group": "g030",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1019.2747449874878,
+    "tokens": 628431,
+    "tool_calls": 65,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-206151",
+    "group": "g030",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 443.32756185531616,
+    "tokens": 2135856,
+    "tool_calls": 66,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-206151",
+    "group": "g030",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 371.5781617164612,
+    "tokens": 529835,
+    "tool_calls": 92,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-206151",
+    "group": "g030",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 938.7384912967682,
+    "tokens": 818805,
+    "tool_calls": 47,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-376368",
+    "group": "g030",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 302.0562708377838,
+    "tokens": 295601,
+    "tool_calls": 96,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-376368",
+    "group": "g030",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 386.61929726600647,
+    "tokens": 430993,
+    "tool_calls": 104,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-376368",
+    "group": "g030",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 426.80681133270264,
+    "tokens": 410923,
+    "tool_calls": 112,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-376368",
+    "group": "g030",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 439.62765622138977,
+    "tokens": 444382,
+    "tool_calls": 96,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-376368",
+    "group": "g030",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 306.4255232810974,
+    "tokens": 1149829,
+    "tool_calls": 99,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-376368",
+    "group": "g030",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 622.1871838569641,
+    "tokens": 688379,
+    "tool_calls": 96,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-376368",
+    "group": "g030",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 790.6975154876709,
+    "tokens": 813467,
+    "tool_calls": 62,
+    "initial_team": [
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-614302",
+    "group": "g030",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 569.1456153392792,
+    "tokens": 484109,
+    "tool_calls": 59,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-614302",
+    "group": "g030",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 532.0919239521027,
+    "tokens": 568494,
+    "tool_calls": 85,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-614302",
+    "group": "g030",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 919.478434085846,
+    "tokens": 654951,
+    "tool_calls": 64,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-614302",
+    "group": "g030",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 976.5311989784241,
+    "tokens": 666023,
+    "tool_calls": 62,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-614302",
+    "group": "g030",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 520.6420111656189,
+    "tokens": 1225000,
+    "tool_calls": 69,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-614302",
+    "group": "g030",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 423.101318359375,
+    "tokens": 544707,
+    "tool_calls": 107,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-614302",
+    "group": "g030",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 820.736275434494,
+    "tokens": 865324,
+    "tool_calls": 48,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-144333",
+    "group": "g005",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 565.1046576499939,
+    "tokens": 879086,
+    "tool_calls": 66,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-144333",
+    "group": "g005",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 368.84856271743774,
+    "tokens": 516012,
+    "tool_calls": 72,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-144333",
+    "group": "g005",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 402.48993158340454,
+    "tokens": 649164,
+    "tool_calls": 63,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-144333",
+    "group": "g005",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 569.6418540477753,
+    "tokens": 1087179,
+    "tool_calls": 87,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-144333",
+    "group": "g005",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 395.2419743537903,
+    "tokens": 2752307,
+    "tool_calls": 55,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-144333",
+    "group": "g005",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 296.6773455142975,
+    "tokens": 662001,
+    "tool_calls": 93,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-144333",
+    "group": "g005",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 977.6728925704956,
+    "tokens": 1418582,
+    "tool_calls": 52,
+    "initial_team": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-604865",
+    "group": "g005",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 614.0158758163452,
+    "tokens": 612886,
+    "tool_calls": 101,
+    "initial_team": [
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-604865",
+    "group": "g005",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 485.5159251689911,
+    "tokens": 430320,
+    "tool_calls": 72,
+    "initial_team": [
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-604865",
+    "group": "g005",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 383.48835039138794,
+    "tokens": 388206,
+    "tool_calls": 70,
+    "initial_team": [
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-604865",
+    "group": "g005",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1019.7270312309265,
+    "tokens": 689474,
+    "tool_calls": 75,
+    "initial_team": [
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-604865",
+    "group": "g005",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 392.0140473842621,
+    "tokens": 902591,
+    "tool_calls": 59,
+    "initial_team": [
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-604865",
+    "group": "g005",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 808.8006138801575,
+    "tokens": 892888,
+    "tool_calls": 113,
+    "initial_team": [
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-604865",
+    "group": "g005",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 878.2085945606232,
+    "tokens": 947842,
+    "tool_calls": 58,
+    "initial_team": [
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-971889",
+    "group": "g005",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": true,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 537.7891993522644,
+    "tokens": 402367,
+    "tool_calls": 62,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-971889",
+    "group": "g005",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 513.0575830936432,
+    "tokens": 567665,
+    "tool_calls": 106,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-971889",
+    "group": "g005",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 656.1639614105225,
+    "tokens": 495146,
+    "tool_calls": 74,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-971889",
+    "group": "g005",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 660.7985925674438,
+    "tokens": 604410,
+    "tool_calls": 86,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-971889",
+    "group": "g005",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 416.09159231185913,
+    "tokens": 1019151,
+    "tool_calls": 59,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-971889",
+    "group": "g005",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 508.74538588523865,
+    "tokens": 530826,
+    "tool_calls": 92,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-971889",
+    "group": "g005",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1035.3134064674377,
+    "tokens": 1197923,
+    "tool_calls": 65,
+    "initial_team": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-154156",
+    "group": "g040",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 479.89913415908813,
+    "tokens": 391906,
+    "tool_calls": 67,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-154156",
+    "group": "g040",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 731.036021232605,
+    "tokens": 433375,
+    "tool_calls": 86,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-154156",
+    "group": "g040",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 1,
+    "TTA": 143.19251799583435,
+    "tokens": 109947,
+    "tool_calls": 25,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-154156",
+    "group": "g040",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 833.4759199619293,
+    "tokens": 601573,
+    "tool_calls": 93,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-154156",
+    "group": "g040",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 684.0967235565186,
+    "tokens": 742346,
+    "tool_calls": 105,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-154156",
+    "group": "g040",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": true,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 465.08685994148254,
+    "tokens": 599239,
+    "tool_calls": 116,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-154156",
+    "group": "g040",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 976.2915341854095,
+    "tokens": 1004631,
+    "tool_calls": 58,
+    "initial_team": [
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-624260",
+    "group": "g040",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 370.5381004810333,
+    "tokens": 775684,
+    "tool_calls": 61,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-624260",
+    "group": "g040",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 275.0577301979065,
+    "tokens": 572322,
+    "tool_calls": 86,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-624260",
+    "group": "g040",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 578.7985475063324,
+    "tokens": 871967,
+    "tool_calls": 59,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-624260",
+    "group": "g040",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 655.0934836864471,
+    "tokens": 746812,
+    "tool_calls": 62,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-624260",
+    "group": "g040",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 420.4054811000824,
+    "tokens": 1434230,
+    "tool_calls": 51,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-624260",
+    "group": "g040",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 496.465411901474,
+    "tokens": 826042,
+    "tool_calls": 78,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-624260",
+    "group": "g040",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 953.2919223308563,
+    "tokens": 1476128,
+    "tool_calls": 50,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-800249",
+    "group": "g040",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 324.14922976493835,
+    "tokens": 365083,
+    "tool_calls": 61,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-800249",
+    "group": "g040",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 355.5345480442047,
+    "tokens": 375317,
+    "tool_calls": 63,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-800249",
+    "group": "g040",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 440.14518761634827,
+    "tokens": 303435,
+    "tool_calls": 41,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-800249",
+    "group": "g040",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 777.0858089923859,
+    "tokens": 721947,
+    "tool_calls": 65,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-800249",
+    "group": "g040",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 515.9015171527863,
+    "tokens": 3088269,
+    "tool_calls": 75,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-800249",
+    "group": "g040",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 541.2354464530945,
+    "tokens": 415486,
+    "tool_calls": 80,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-800249",
+    "group": "g040",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1010.1603174209595,
+    "tokens": 1271114,
+    "tool_calls": 69,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-272894",
+    "group": "g060",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 311.2358958721161,
+    "tokens": 324223,
+    "tool_calls": 59,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-272894",
+    "group": "g060",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 368.5624613761902,
+    "tokens": 310391,
+    "tool_calls": 54,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-272894",
+    "group": "g060",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 352.85361194610596,
+    "tokens": 340313,
+    "tool_calls": 48,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-272894",
+    "group": "g060",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 513.8535151481628,
+    "tokens": 348259,
+    "tool_calls": 49,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-272894",
+    "group": "g060",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 350.4336428642273,
+    "tokens": 415225,
+    "tool_calls": 55,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-272894",
+    "group": "g060",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 312.99454641342163,
+    "tokens": 432534,
+    "tool_calls": 74,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-272894",
+    "group": "g060",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 988.8947334289551,
+    "tokens": 1053268,
+    "tool_calls": 42,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-349156",
+    "group": "g060",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 968.0176689624786,
+    "tokens": 516744,
+    "tool_calls": 67,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-349156",
+    "group": "g060",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 626.38733959198,
+    "tokens": 473229,
+    "tool_calls": 71,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-349156",
+    "group": "g060",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 2,
+    "TTA": 384.5531277656555,
+    "tokens": 260623,
+    "tool_calls": 34,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-349156",
+    "group": "g060",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 708.9912149906158,
+    "tokens": 665693,
+    "tool_calls": 51,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-349156",
+    "group": "g060",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 536.6159801483154,
+    "tokens": 2146684,
+    "tool_calls": 62,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-349156",
+    "group": "g060",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 504.1441402435303,
+    "tokens": 600403,
+    "tool_calls": 84,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-349156",
+    "group": "g060",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1124.3488137722015,
+    "tokens": 1452050,
+    "tool_calls": 55,
+    "initial_team": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-566754",
+    "group": "g060",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 350.1310203075409,
+    "tokens": 550162,
+    "tool_calls": 70,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-566754",
+    "group": "g060",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 468.40000796318054,
+    "tokens": 522437,
+    "tool_calls": 61,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-566754",
+    "group": "g060",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 323.4788179397583,
+    "tokens": 474623,
+    "tool_calls": 61,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-566754",
+    "group": "g060",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 834.4444365501404,
+    "tokens": 768397,
+    "tool_calls": 68,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-566754",
+    "group": "g060",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 448.55274748802185,
+    "tokens": 2595839,
+    "tool_calls": 76,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-566754",
+    "group": "g060",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 323.77002573013306,
+    "tokens": 495722,
+    "tool_calls": 71,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-566754",
+    "group": "g060",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1010.8992722034454,
+    "tokens": 1048036,
+    "tool_calls": 68,
+    "initial_team": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-157711",
+    "group": "g009",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 354.14158964157104,
+    "tokens": 346672,
+    "tool_calls": 89,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-157711",
+    "group": "g009",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 403.041481256485,
+    "tokens": 399832,
+    "tool_calls": 91,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-157711",
+    "group": "g009",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 692.2041606903076,
+    "tokens": 325964,
+    "tool_calls": 86,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-157711",
+    "group": "g009",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 370.8535940647125,
+    "tokens": 287257,
+    "tool_calls": 78,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-157711",
+    "group": "g009",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 247.5903172492981,
+    "tokens": 307349,
+    "tool_calls": 86,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-157711",
+    "group": "g009",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 618.9581201076508,
+    "tokens": 442973,
+    "tool_calls": 109,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-157711",
+    "group": "g009",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 829.3082485198975,
+    "tokens": 1096925,
+    "tool_calls": 59,
+    "initial_team": [
+      "metrics_resource_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-239755",
+    "group": "g009",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 377.6540448665619,
+    "tokens": 467180,
+    "tool_calls": 84,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-239755",
+    "group": "g009",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 582.6330804824829,
+    "tokens": 579339,
+    "tool_calls": 71,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-239755",
+    "group": "g009",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 519.8620512485504,
+    "tokens": 414647,
+    "tool_calls": 69,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-239755",
+    "group": "g009",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 676.8746614456177,
+    "tokens": 579852,
+    "tool_calls": 77,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-239755",
+    "group": "g009",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 541.682933807373,
+    "tokens": 695699,
+    "tool_calls": 64,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-239755",
+    "group": "g009",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 581.3447749614716,
+    "tokens": 736421,
+    "tool_calls": 105,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-239755",
+    "group": "g009",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1177.3579194545746,
+    "tokens": 1402606,
+    "tool_calls": 60,
+    "initial_team": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-711956",
+    "group": "g009",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 593.2825539112091,
+    "tokens": 620969,
+    "tool_calls": 70,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-711956",
+    "group": "g009",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 564.2255353927612,
+    "tokens": 526830,
+    "tool_calls": 75,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-711956",
+    "group": "g009",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 474.30619645118713,
+    "tokens": 602696,
+    "tool_calls": 63,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-711956",
+    "group": "g009",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 909.0613512992859,
+    "tokens": 1076353,
+    "tool_calls": 75,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-711956",
+    "group": "g009",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 382.43259859085083,
+    "tokens": 2473458,
+    "tool_calls": 58,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-711956",
+    "group": "g009",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 654.387130022049,
+    "tokens": 741170,
+    "tool_calls": 93,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-711956",
+    "group": "g009",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 998.8471908569336,
+    "tokens": 1082949,
+    "tool_calls": 59,
+    "initial_team": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-307372",
+    "group": "g032",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 716.7368187904358,
+    "tokens": 540352,
+    "tool_calls": 103,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-307372",
+    "group": "g032",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 417.7675678730011,
+    "tokens": 503818,
+    "tool_calls": 107,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-307372",
+    "group": "g032",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 549.8639600276947,
+    "tokens": 638786,
+    "tool_calls": 101,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-307372",
+    "group": "g032",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1032.203632593155,
+    "tokens": 742477,
+    "tool_calls": 93,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-307372",
+    "group": "g032",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 387.3202688694,
+    "tokens": 1887650,
+    "tool_calls": 78,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-307372",
+    "group": "g032",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 296.01997685432434,
+    "tokens": 535876,
+    "tool_calls": 123,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-307372",
+    "group": "g032",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 741.7770409584045,
+    "tokens": 894343,
+    "tool_calls": 50,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-776474",
+    "group": "g032",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 514.6260826587677,
+    "tokens": 467813,
+    "tool_calls": 91,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-776474",
+    "group": "g032",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 730.3935482501984,
+    "tokens": 520426,
+    "tool_calls": 94,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-776474",
+    "group": "g032",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 398.73850679397583,
+    "tokens": 510921,
+    "tool_calls": 95,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-776474",
+    "group": "g032",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 751.5665295124054,
+    "tokens": 619986,
+    "tool_calls": 110,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-776474",
+    "group": "g032",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 300.3279218673706,
+    "tokens": 573605,
+    "tool_calls": 81,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-776474",
+    "group": "g032",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 674.836305141449,
+    "tokens": 660867,
+    "tool_calls": 119,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-776474",
+    "group": "g032",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1026.577936887741,
+    "tokens": 1192188,
+    "tool_calls": 64,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-961642",
+    "group": "g032",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1003.1082992553711,
+    "tokens": 406114,
+    "tool_calls": 75,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-961642",
+    "group": "g032",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 655.8637382984161,
+    "tokens": 476702,
+    "tool_calls": 93,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-961642",
+    "group": "g032",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 637.8189709186554,
+    "tokens": 376851,
+    "tool_calls": 88,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-961642",
+    "group": "g032",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 814.8503215312958,
+    "tokens": 620352,
+    "tool_calls": 91,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-961642",
+    "group": "g032",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 566.0582804679871,
+    "tokens": 2005969,
+    "tool_calls": 82,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-961642",
+    "group": "g032",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 651.2278409004211,
+    "tokens": 664787,
+    "tool_calls": 118,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-961642",
+    "group": "g032",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 968.7418909072876,
+    "tokens": 916973,
+    "tool_calls": 62,
+    "initial_team": [
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-166552",
+    "group": "g023",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 271.4612808227539,
+    "tokens": 558420,
+    "tool_calls": 54,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-166552",
+    "group": "g023",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 250.80739212036133,
+    "tokens": 404142,
+    "tool_calls": 63,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-166552",
+    "group": "g023",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 317.6606183052063,
+    "tokens": 554140,
+    "tool_calls": 52,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-166552",
+    "group": "g023",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 386.2404730319977,
+    "tokens": 699093,
+    "tool_calls": 54,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-166552",
+    "group": "g023",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 328.0350468158722,
+    "tokens": 1669193,
+    "tool_calls": 50,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-166552",
+    "group": "g023",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 293.6976640224457,
+    "tokens": 743974,
+    "tool_calls": 91,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-166552",
+    "group": "g023",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 786.1045460700989,
+    "tokens": 934847,
+    "tool_calls": 42,
+    "initial_team": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-407638",
+    "group": "g023",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 809.220983505249,
+    "tokens": 446505,
+    "tool_calls": 73,
+    "initial_team": [
+      "logs_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-407638",
+    "group": "g023",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 562.3902578353882,
+    "tokens": 599203,
+    "tool_calls": 91,
+    "initial_team": [
+      "logs_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-407638",
+    "group": "g023",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 881.4902858734131,
+    "tokens": 554348,
+    "tool_calls": 72,
+    "initial_team": [
+      "logs_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-407638",
+    "group": "g023",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1543.6736373901367,
+    "tokens": 527798,
+    "tool_calls": 77,
+    "initial_team": [
+      "logs_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-407638",
+    "group": "g023",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1106.5860407352448,
+    "tokens": 678250,
+    "tool_calls": 69,
+    "initial_team": [
+      "logs_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-407638",
+    "group": "g023",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 660.1976687908173,
+    "tokens": 856701,
+    "tool_calls": 92,
+    "initial_team": [
+      "logs_expert",
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-407638",
+    "group": "g023",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 789.039005279541,
+    "tokens": 744303,
+    "tool_calls": 41,
+    "initial_team": [
+      "logs_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-737746",
+    "group": "g023",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": true,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 481.3743450641632,
+    "tokens": 333268,
+    "tool_calls": 54,
+    "initial_team": [
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-737746",
+    "group": "g023",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 586.3659775257111,
+    "tokens": 463139,
+    "tool_calls": 86,
+    "initial_team": [
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-737746",
+    "group": "g023",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": true,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 664.6863553524017,
+    "tokens": 374876,
+    "tool_calls": 61,
+    "initial_team": [
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-737746",
+    "group": "g023",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 816.2159657478333,
+    "tokens": 563766,
+    "tool_calls": 58,
+    "initial_team": [
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-737746",
+    "group": "g023",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": true,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 766.9151582717896,
+    "tokens": 2109577,
+    "tool_calls": 57,
+    "initial_team": [
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-737746",
+    "group": "g023",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 486.8189859390259,
+    "tokens": 597656,
+    "tool_calls": 106,
+    "initial_team": [
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-737746",
+    "group": "g023",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 915.909309387207,
+    "tokens": 900351,
+    "tool_calls": 49,
+    "initial_team": [
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-153893",
+    "group": "g048",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 473.60142755508423,
+    "tokens": 449831,
+    "tool_calls": 71,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-153893",
+    "group": "g048",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 417.95361518859863,
+    "tokens": 473052,
+    "tool_calls": 65,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-153893",
+    "group": "g048",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 2,
+    "TTA": 314.65827202796936,
+    "tokens": 219236,
+    "tool_calls": 31,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-153893",
+    "group": "g048",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 786.4248638153076,
+    "tokens": 619388,
+    "tool_calls": 73,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-153893",
+    "group": "g048",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 773.1301462650299,
+    "tokens": 2841239,
+    "tool_calls": 67,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-153893",
+    "group": "g048",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 422.72067523002625,
+    "tokens": 515058,
+    "tool_calls": 88,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-153893",
+    "group": "g048",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1217.184425830841,
+    "tokens": 1208978,
+    "tool_calls": 79,
+    "initial_team": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-741561",
+    "group": "g048",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 383.490362405777,
+    "tokens": 545845,
+    "tool_calls": 61,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-741561",
+    "group": "g048",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 582.8615629673004,
+    "tokens": 692333,
+    "tool_calls": 71,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-741561",
+    "group": "g048",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 474.7325677871704,
+    "tokens": 625092,
+    "tool_calls": 75,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-741561",
+    "group": "g048",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 657.9191997051239,
+    "tokens": 808976,
+    "tool_calls": 84,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-741561",
+    "group": "g048",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 748.3430569171906,
+    "tokens": 2001708,
+    "tool_calls": 77,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-741561",
+    "group": "g048",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 548.0599522590637,
+    "tokens": 885745,
+    "tool_calls": 86,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-741561",
+    "group": "g048",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1033.857758283615,
+    "tokens": 1148014,
+    "tool_calls": 65,
+    "initial_team": [
+      "logs_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-768075",
+    "group": "g048",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 258.0694057941437,
+    "tokens": 479812,
+    "tool_calls": 63,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-768075",
+    "group": "g048",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 330.3472547531128,
+    "tokens": 399160,
+    "tool_calls": 58,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-768075",
+    "group": "g048",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 2,
+    "TTA": 268.1870882511139,
+    "tokens": 264212,
+    "tool_calls": 23,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-768075",
+    "group": "g048",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 624.5752670764923,
+    "tokens": 580495,
+    "tool_calls": 64,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-768075",
+    "group": "g048",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 495.2951982021332,
+    "tokens": 1879333,
+    "tool_calls": 51,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-768075",
+    "group": "g048",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 497.4555149078369,
+    "tokens": 515643,
+    "tool_calls": 116,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-768075",
+    "group": "g048",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 925.9329733848572,
+    "tokens": 858201,
+    "tool_calls": 48,
+    "initial_team": [
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-299273",
+    "group": "g034",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 397.3183434009552,
+    "tokens": 500627,
+    "tool_calls": 69,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-299273",
+    "group": "g034",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 563.7902865409851,
+    "tokens": 469546,
+    "tool_calls": 78,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-299273",
+    "group": "g034",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 739.5776023864746,
+    "tokens": 567986,
+    "tool_calls": 68,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-299273",
+    "group": "g034",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 776.5561282634735,
+    "tokens": 544562,
+    "tool_calls": 63,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-299273",
+    "group": "g034",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 637.2190551757812,
+    "tokens": 644739,
+    "tool_calls": 61,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-299273",
+    "group": "g034",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 746.5950698852539,
+    "tokens": 625010,
+    "tool_calls": 100,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-299273",
+    "group": "g034",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1011.7712397575378,
+    "tokens": 1037635,
+    "tool_calls": 53,
+    "initial_team": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-809751",
+    "group": "g034",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 626.4997274875641,
+    "tokens": 475090,
+    "tool_calls": 60,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-809751",
+    "group": "g034",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 632.8680775165558,
+    "tokens": 484388,
+    "tool_calls": 88,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-809751",
+    "group": "g034",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 879.2575373649597,
+    "tokens": 510206,
+    "tool_calls": 67,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-809751",
+    "group": "g034",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 978.7818696498871,
+    "tokens": 489151,
+    "tool_calls": 59,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-809751",
+    "group": "g034",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 449.4551320075989,
+    "tokens": 605998,
+    "tool_calls": 66,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-809751",
+    "group": "g034",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 812.4503691196442,
+    "tokens": 753034,
+    "tool_calls": 83,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-809751",
+    "group": "g034",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1067.4098563194275,
+    "tokens": 951480,
+    "tool_calls": 43,
+    "initial_team": [
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-850965",
+    "group": "g034",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 373.36679434776306,
+    "tokens": 335949,
+    "tool_calls": 99,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-850965",
+    "group": "g034",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 557.695814371109,
+    "tokens": 537466,
+    "tool_calls": 110,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-850965",
+    "group": "g034",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 358.3074507713318,
+    "tokens": 343409,
+    "tool_calls": 103,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-850965",
+    "group": "g034",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 615.3083682060242,
+    "tokens": 354954,
+    "tool_calls": 82,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-850965",
+    "group": "g034",
+    "arm": "vanilla_memory",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 284.208801984787,
+    "tokens": 435095,
+    "tool_calls": 100,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-850965",
+    "group": "g034",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 330.97965359687805,
+    "tokens": 407146,
+    "tool_calls": 113,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ]
+  },
+  {
+    "case": "rca-850965",
+    "group": "g034",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 963.3429684638977,
+    "tokens": 1183787,
+    "tool_calls": 55,
+    "initial_team": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ]
+  },
+  {
+    "case": "rca-516190",
+    "group": "g051",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 783.4496395587921,
+    "tokens": 661080,
+    "tool_calls": 62,
+    "initial_team": [
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-516190",
+    "group": "g051",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 490.94671750068665,
+    "tokens": 593765,
+    "tool_calls": 70,
+    "initial_team": [
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-516190",
+    "group": "g051",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 651.0949649810791,
+    "tokens": 598911,
+    "tool_calls": 57,
+    "initial_team": [
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-516190",
+    "group": "g051",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 725.0898678302765,
+    "tokens": 754346,
+    "tool_calls": 60,
+    "initial_team": [
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-516190",
+    "group": "g051",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": false,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 433.35693097114563,
+    "tokens": 1677575,
+    "tool_calls": 47,
+    "initial_team": [
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-516190",
+    "group": "g051",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 468.82346057891846,
+    "tokens": 753141,
+    "tool_calls": 110,
+    "initial_team": [
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ]
+  },
+  {
+    "case": "rca-516190",
+    "group": "g051",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 1126.4116628170013,
+    "tokens": 1194811,
+    "tool_calls": 61,
+    "initial_team": [
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-758833",
+    "group": "g051",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 226.49729251861572,
+    "tokens": 277183,
+    "tool_calls": 76,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-758833",
+    "group": "g051",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": false,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": false,
+    "rounds": 4,
+    "TTA": 494.25457215309143,
+    "tokens": 444237,
+    "tool_calls": 88,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-758833",
+    "group": "g051",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 3,
+    "TTA": 500.2252814769745,
+    "tokens": 306936,
+    "tool_calls": 76,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-758833",
+    "group": "g051",
+    "arm": "vanilla_calibration",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 446.4572186470032,
+    "tokens": 448696,
+    "tool_calls": 86,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-758833",
+    "group": "g051",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 264.43542528152466,
+    "tokens": 1616355,
+    "tool_calls": 64,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-758833",
+    "group": "g051",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 388.9250183105469,
+    "tokens": 727799,
+    "tool_calls": 108,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert"
+    ]
+  },
+  {
+    "case": "rca-758833",
+    "group": "g051",
+    "arm": "full",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 973.8508610725403,
+    "tokens": 1061167,
+    "tool_calls": 55,
+    "initial_team": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-931174",
+    "group": "g051",
+    "arm": "vanilla_fixed4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 379.62251257896423,
+    "tokens": 570456,
+    "tool_calls": 71,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-931174",
+    "group": "g051",
+    "arm": "vanilla_dynamic_team",
+    "pair_at_1": true,
+    "component_correct": true,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 943.5134210586548,
+    "tokens": 766623,
+    "tool_calls": 81,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-931174",
+    "group": "g051",
+    "arm": "vanilla_marginal_stop",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 287.3648283481598,
+    "tokens": 527939,
+    "tool_calls": 54,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-931174",
+    "group": "g051",
+    "arm": "vanilla_calibration",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 452.28805470466614,
+    "tokens": 747899,
+    "tool_calls": 73,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-931174",
+    "group": "g051",
+    "arm": "vanilla_memory",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 231.63615036010742,
+    "tokens": 678826,
+    "tool_calls": 78,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  },
+  {
+    "case": "rca-931174",
+    "group": "g051",
+    "arm": "vanilla_fixed4_experts4",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 267.17065715789795,
+    "tokens": 636051,
+    "tool_calls": 99,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  },
+  {
+    "case": "rca-931174",
+    "group": "g051",
+    "arm": "full",
+    "pair_at_1": false,
+    "component_correct": false,
+    "system_level_correct": true,
+    "fault_type_correct": true,
+    "rounds": 4,
+    "TTA": 926.0526452064514,
+    "tokens": 1196358,
+    "tool_calls": 53,
+    "initial_team": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert"
+    ]
+  }
+]

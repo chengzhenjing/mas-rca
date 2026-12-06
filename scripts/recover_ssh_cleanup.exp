@@ -1,0 +1,13 @@
+set timeout 30
+spawn ssh -o ConnectTimeout=20 -o ConnectionAttempts=1 root@192.168.51.245 {for c in kind aiops-b aiops-c aiops-d aiops-e aiops-f aiops-g aiops-h aiops-i aiops-j aiops-k aiops-l aiops-m aiops-n aiops-o aiops-p aiops-q aiops-r aiops-s aiops-t aiops-u aiops-v aiops-w aiops-x aiops-y aiops-z aiops-aa aiops-ab aiops-ac aiops-ad aiops-ae aiops-af; do KUBECONFIG=/home/aiopslab-test/AIOpsLab/.parallel/$c.kubeconfig kubectl delete namespace test-hotel-reservation --ignore-not-found --wait=false --request-timeout=5s; done; echo CLEANUP_FINISHED; uptime; df -h /home; free -h; for w in worker-a worker-b worker-q worker-af; do echo ---$w---; tail -40 /home/aiopslab-test/parallel-smoke-32/$w/smoke.log; done}
+set pid [exp_pid]
+expect {
+  -re "(?i)password:" { send -- "$env(REMOTE_PASSWORD)\r" }
+  eof { catch wait result; exit [lindex $result 3] }
+  timeout { exec kill -KILL $pid; exit 124 }
+}
+set timeout 300
+expect {
+  eof { catch wait result; exit [lindex $result 3] }
+  timeout { exec kill -KILL $pid; exit 124 }
+}

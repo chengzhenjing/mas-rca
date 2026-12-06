@@ -40,11 +40,13 @@ class IndependentLLM:
         self.dual_roles = set(dual_roles)
         self.stages = []
         self.diagnosis_inputs = {}
+        self.diagnosis_systems = {}
 
     async def complete(self, stage, messages, **kwargs):
         self.stages.append(stage)
         assert stage.startswith("vanilla_expert:")
         self.diagnosis_inputs[stage] = messages[1]["content"]
+        self.diagnosis_systems[stage] = messages[0]["content"]
         role = stage.split(":")[1]
         roots = [root("a-service"), root("b-service")] if role in self.dual_roles else [root("a-service")]
         return Message(json.dumps({"root_causes": roots}))
@@ -90,6 +92,12 @@ def test_random_team_size_is_configurable_and_seed_reproducible():
         assert len(first["votes"]) == size
         assert [item["component"]["name"] for item in first["root_causes"]] == ["a-service"]
         assert all(stage.startswith(("vanilla_expert:", "vanilla_vote:")) for stage in llm.stages)
+        assert all(
+            "系统层级按根因机制所在的架构层判定" in prompt
+            and "Service端口与选择器" in prompt
+            and "故障类型按根因机制而非表面症状判定" in prompt
+            for prompt in llm.diagnosis_systems.values()
+        )
 
 
 def test_complete_dual_root_combination_wins_without_cross_combination_mixing():
@@ -286,6 +294,30 @@ def test_marginal_stop_addition_stops_on_one_low_gain_round_with_fixed_team():
     assert not any(stage.startswith("vanilla_adjust_team:") for stage in llm.stages)
 
 
+def test_marginal_stop_defers_low_gain_while_uncertain_with_positive_value():
+    class UncertainLLM(IndependentLLM):
+        async def complete(self, stage, messages, **kwargs):
+            self.stages.append(stage)
+            item = root()
+            item["confidence"] = 0.4
+            return Message(json.dumps({"root_causes": [item]}))
+
+        async def json(self, stage, messages, **kwargs):
+            if stage.startswith("vanilla_marginal_stop:"):
+                return {"p_close": 0.1, "delta_p": 0.01, "reason": "small positive gain"}
+            return await super().json(stage, messages, **kwargs)
+
+    outcome = asyncio.run(diagnose_vanilla(
+        "task", NAMESPACE, Backend(), roles(3), UncertainLLM(),
+        vanilla_config_for("vanilla_marginal_stop", max_rounds=2, max_steps=2), seed=9,
+    ))
+    assert len(outcome["rounds"]) == 2
+    decision = outcome["rounds"][0]["decision"]
+    assert decision["action"] == "continue"
+    assert decision["low_gain_stop_deferred"] is True
+    assert decision["confidence"] == 0.4
+
+
 def test_memory_addition_retrieves_history_but_requires_current_evidence():
     class Memory:
         def __init__(self):
@@ -344,6 +376,36 @@ def test_calibration_addition_can_change_winner_without_memory_or_team_adjustmen
     assert outcome["prediction"]["confidence"] == 0.99
     assert outcome["rounds"][0]["history_ids"] == []
     assert not any(stage.startswith("vanilla_adjust_team:") for stage in llm.stages)
+
+
+def test_online_calibration_history_is_only_visible_to_the_calibrator():
+    class Memory:
+        def retrieve(self, **kwargs):
+            return [{"id": "earlier-case", "ground_truth": None,
+                     "unverified_prediction": {"fault_type": "Code Defect"}}]
+
+    class CalibrationLLM(IndependentLLM):
+        async def json(self, stage, messages, **kwargs):
+            if stage.startswith("vanilla_calibration:"):
+                payload = json.loads(messages[1]["content"])
+                assert payload["prior_cases"] == [
+                    {"id": "earlier-case", "observations": [],
+                     "unverified_prediction": {"fault_type": "Code Defect"}},
+                ]
+                return {"scores": [
+                    {"combination_id": item["combination_id"], "confidence": 0.6, "reason": "current evidence"}
+                    for item in payload["combinations"]
+                ]}
+            return await super().json(stage, messages, **kwargs)
+
+    llm = CalibrationLLM()
+    outcome = asyncio.run(diagnose_vanilla(
+        "task", NAMESPACE, Backend(), roles(3), llm,
+        vanilla_config_for("vanilla_calibration", max_steps=2), Memory(),
+        calibration_history=True,
+    ))
+    assert outcome["rounds"][0]["history_ids"] == ["earlier-case"]
+    assert all("earlier-case" not in content for content in llm.diagnosis_inputs.values())
 
 
 def test_cli_constructs_additive_vanilla_instead_of_ours(monkeypatch):

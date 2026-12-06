@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "plan_sha256": "f187285086332747b63dee3672da08aa006061ac8eaa97bf4f19974b0584527c",
+  "case_profile": "matched_branch_v1",
+  "opening_trace_followup": true,
+  "selection_rule": "Retain the accepted 12. Select 16 additional topology groups by fault-family coverage and path depth, before observing study outputs. Include all three source incidents per group. Add a separate two-hop non-blocking branch wherever the source topology lacks one. Each batch and each memory-enabled condition starts from the same frozen archive.",
+  "development_groups": [
+    "g007",
+    "g044"
+  ],
+  "confirmation_groups": [
+    "g004",
+    "g013",
+    "g037",
+    "g043",
+    "g017",
+    "g036",
+    "g018",
+    "g059",
+    "g028",
+    "g039",
+    "g030",
+    "g005",
+    "g040",
+    "g060",
+    "g009",
+    "g032",
+    "g023",
+    "g048",
+    "g034",
+    "g051"
+  ],
+  "confirmation_batches": [
+    [
+      "g004",
+      "g013",
+      "g037",
+      "g043"
+    ],
+    [
+      "g017",
+      "g036",
+      "g018",
+      "g059"
+    ],
+    [
+      "g028",
+      "g039",
+      "g030",
+      "g005"
+    ],
+    [
+      "g040",
+      "g060",
+      "g009",
+      "g032"
+    ],
+    [
+      "g023",
+      "g048",
+      "g034",
+      "g051"
+    ]
+  ]
+}

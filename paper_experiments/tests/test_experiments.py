@@ -7,7 +7,8 @@ import pytest
 from paper_experiments.baselines import external_prediction
 from paper_experiments.common import ExperimentConfig, Role, config_for
 from paper_experiments.core import (
-    MemoryStore, build_workspace, candidate_key, diagnose, ranked, select_team, stop_or_adjust,
+    MemoryStore, assess_workspace, build_workspace, calibrate_workspace, candidate_key, diagnose,
+    ranked, select_team, stop_or_adjust,
 )
 from paper_experiments.runner import _cleanup, make_result, run_external_problem, write_summary
 
@@ -273,6 +274,36 @@ def test_no_history_skips_calibration_llm_call():
     assert "memory_calibration" not in llm.stages
 
 
+def test_port_semantics_and_history_applicability_reach_assessment_prompts():
+    class PromptLLM:
+        def __init__(self):
+            self.system_prompts = {}
+
+        async def json(self, stage, messages, **kwargs):
+            self.system_prompts[stage] = messages[0]["content"]
+            return {
+                "history": [{"id": "past", "applicable": False, "reason": "different mechanism"}],
+                "scores": [{"candidate_id": "c1", "confidence": 0.5, "reason": "uncertain"}],
+            }
+
+    llm = PromptLLM()
+    workspace = build_workspace({"k8s": {"candidates": [candidate()]}})
+    asyncio.run(assess_workspace(workspace, llm))
+    asyncio.run(calibrate_workspace(workspace, [{
+        "id": "past", "observed_evidence": {},
+        "ground_truth": {"component": None, "system_level": "Virtualization", "fault_type": "Misconfiguration"},
+    }], llm))
+
+    for stage in ("workspace_assessment", "memory_calibration"):
+        prompt = llm.system_prompts[stage]
+        assert "Service.targetPort 被改错对应 Service/Virtualization" in prompt
+        assert "Deployment 容器 PORT、containerPort 和探针端口共同改变对应 Deployment/Application" in prompt
+        assert "上游Deployment不是Dependency Problem根因" in prompt
+    assert "历史只有在变更对象、字段和故障机制一致时才适用" in llm.system_prompts["memory_calibration"]
+    assert "相同的connection refused、端口不一致等表面症状" in llm.system_prompts["memory_calibration"]
+    assert "不得仅依据历史类比反转当前证据支持的候选排序" in llm.system_prompts["memory_calibration"]
+
+
 def test_delta_stops_on_first_low_gain_round_even_when_top1_changes():
     workspace = {"candidates": [candidate()]}
     workspace["candidates"][0].update(id="c1", confidence=0.7)
@@ -285,6 +316,140 @@ def test_delta_stops_on_first_low_gain_round_even_when_top1_changes():
     assert decision["action"] == "stop"
     assert decision["same_top1"] is False
     assert decision["low_gain_streak"] == 1
+
+
+def test_delta_defers_low_gain_stop_for_uncertain_actionable_diagnosis():
+    item = candidate(confidence=0.3)
+    item.update(id="c1", gaps=[{
+        "id": "c1:g1", "missing_observation": "config", "tool": "inspect_config",
+        "args": ["payment"], "decision_impact": "discriminate config from code", "agents": ["k8s"],
+    }])
+
+    class LowGainLLM:
+        async def json(self, stage, messages, **kwargs):
+            return {
+                "p_close": 0.1, "delta_p": 0.05, "add_roles": [], "remove_roles": [],
+                "focus_gap_id": "c1:g1", "focus_owner": "k8s", "reason": "small positive gain",
+            }
+
+    team = [Role("k8s", "Kubernetes")]
+    decision, _, focus = asyncio.run(stop_or_adjust(
+        {"candidates": [item]}, team, team, 1, LowGainLLM(),
+        ExperimentConfig(max_rounds=3, use_memory=False), None, 0,
+    ))
+    assert decision["action"] == "adjust"
+    assert decision["low_gain_stop_deferred"] is True
+    assert decision["delta_hat"] == pytest.approx(0.005)
+    assert focus["id"] == "c1:g1"
+
+
+def test_delta_defers_once_after_real_team_adjustment():
+    item = candidate(confidence=0.95)
+    item.update(id="c1", gaps=[{
+        "id": "c1:g1", "missing_observation": "config", "tool": "inspect_config",
+        "args": ["payment"], "decision_impact": "discriminate config from code", "agents": ["k8s"],
+    }])
+
+    class LowGainLLM:
+        async def json(self, stage, messages, **kwargs):
+            return {
+                "p_close": 0.1, "delta_p": 0.05, "add_roles": [], "remove_roles": [],
+                "focus_gap_id": "c1:g1", "focus_owner": "k8s", "reason": "small positive gain",
+            }
+
+    team = [Role("k8s", "Kubernetes")]
+    args = ({"candidates": [item]}, team, team, 2, LowGainLLM(),
+            ExperimentConfig(max_rounds=4, use_memory=False), item, 0)
+    decision, _, _ = asyncio.run(stop_or_adjust(*args, previous_team_adjusted=True))
+    assert decision["action"] == "adjust"
+    assert decision["post_adjustment_observation"] is True
+    assert "post-adjustment" in decision["reason"]
+    decision, _, _ = asyncio.run(stop_or_adjust(*args, previous_team_adjusted=False))
+    assert decision["action"] == "stop"
+    assert decision["post_adjustment_observation"] is False
+
+
+def test_adjust_retains_only_config_channel_while_config_gap_is_open():
+    item = candidate(confidence=0.15)
+    item.update(id="c1", gaps=[{
+        "id": "c1:g1", "missing_observation": "Service selector and pod labels",
+        "tool": "inspect_config", "args": ["payment"],
+        "decision_impact": "distinguish Service misconfiguration from runtime failure",
+        "agents": ["config"],
+    }, {
+        "id": "c1:g2", "missing_observation": "Payment pod state",
+        "tool": "inspect_runtime", "args": ["payment", "pods"],
+        "decision_impact": "distinguish runtime failure from Service misconfiguration",
+        "agents": ["events"],
+    }])
+    roles = [
+        Role("config", "Declared configuration", ("inspect_config",)),
+        Role("events", "Kubernetes events", ("inspect_events",)),
+        Role("traces", "Call topology", ("inspect_call_chain",)),
+        Role("runtime", "Runtime state", ("inspect_runtime",)),
+    ]
+
+    class ReplaceConfigLLM:
+        async def json(self, stage, messages, **kwargs):
+            assert "证据或缺口已指向另一个下游服务" in messages[0]["content"]
+            assert "当前团队缺少配置取证能力时必须引入对应角色" in messages[0]["content"]
+            return {
+                "p_close": 0.5, "delta_p": 0.5, "add_roles": ["runtime"],
+                "remove_roles": ["config"], "focus_gap_id": "c1:g2",
+                "focus_owner": "runtime", "reason": "replace config with runtime",
+            }
+
+    decision, next_team, focus = asyncio.run(stop_or_adjust(
+        {"candidates": [item]}, roles[:3], roles, 2, ReplaceConfigLLM(),
+        ExperimentConfig(max_rounds=4, use_memory=False), None, 0,
+    ))
+
+    assert [role.id for role in next_team] == ["config", "events", "traces"]
+    assert decision["requested_remove_roles"] == ["config"]
+    assert decision["remove_roles"] == []
+    assert decision["retained_config_roles"] == ["config"]
+    assert decision["add_roles"] == []
+    assert decision["skipped_add_roles"] == ["runtime"]
+    assert decision["requested_focus_gap_id"] == "c1:g2"
+    assert decision["focus_redirected"] is True
+    assert decision["focus_owner_reassigned"] is True
+    assert focus["id"] == "c1:g1"
+    assert focus["owner"] == "config"
+
+
+def test_adjust_can_replace_redundant_config_channel():
+    item = candidate(confidence=0.5)
+    item.update(id="c1", gaps=[{
+        "id": "c1:g1", "missing_observation": "Declared Service configuration",
+        "tool": "inspect_config", "args": ["payment"],
+        "decision_impact": "check the remaining configuration hypothesis",
+        "agents": ["config_b"],
+    }])
+    roles = [
+        Role("config_a", "Service configuration", ("inspect_config",)),
+        Role("config_b", "Deployment configuration", ("inspect_config",)),
+        Role("events", "Kubernetes events", ("inspect_events",)),
+        Role("runtime", "Runtime state", ("inspect_runtime",)),
+    ]
+
+    class ReplaceRedundantConfigLLM:
+        async def json(self, stage, messages, **kwargs):
+            return {
+                "p_close": 0.5, "delta_p": 0.5, "add_roles": ["runtime"],
+                "remove_roles": ["config_a"], "focus_gap_id": "c1:g1",
+                "focus_owner": "config_b", "reason": "retain one complementary config channel",
+            }
+
+    decision, next_team, focus = asyncio.run(stop_or_adjust(
+        {"candidates": [item]}, roles[:3], roles, 2, ReplaceRedundantConfigLLM(),
+        ExperimentConfig(max_rounds=4, use_memory=False), None, 0,
+    ))
+
+    assert [role.id for role in next_team] == ["config_b", "events", "runtime"]
+    assert decision["retained_config_roles"] == []
+    assert decision["remove_roles"] == ["config_a"]
+    assert decision["add_roles"] == ["runtime"]
+    assert focus["owner"] == "config_b"
 
 
 def test_episode_truth_override_scores_stable_fault_deployment():

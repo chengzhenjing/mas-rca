@@ -64,6 +64,7 @@ class PrometheusTest(unittest.TestCase):
 
         delete_command = kubectl.return_value.exec_command.call_args_list[1].args[0]
         self.assertIn('--wait=false', delete_command)
+        self.assertIn('--ignore-not-found', delete_command)
         self.assertNotIn('--timeout=', delete_command)
 
     @patch('aiopslab.service.telemetry.prometheus.time.sleep')

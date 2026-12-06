@@ -1,0 +1,707 @@
+{
+  "split": "confirmation",
+  "model": "qwen3.8-flash",
+  "expected": 420,
+  "runner_counts": {
+    "completed": 420
+  },
+  "valid": 420,
+  "all_arms_paired_cases": [
+    "rca-640155",
+    "rca-736003",
+    "rca-868359",
+    "rca-274501",
+    "rca-648520",
+    "rca-920137",
+    "rca-114643",
+    "rca-166553",
+    "rca-884099",
+    "rca-430580",
+    "rca-726863",
+    "rca-855930",
+    "rca-712143",
+    "rca-717198",
+    "rca-739697",
+    "rca-170698",
+    "rca-542039",
+    "rca-595105",
+    "rca-321383",
+    "rca-674802",
+    "rca-962689",
+    "rca-293689",
+    "rca-843508",
+    "rca-919691",
+    "rca-111052",
+    "rca-409942",
+    "rca-620880",
+    "rca-440371",
+    "rca-491055",
+    "rca-996941",
+    "rca-206151",
+    "rca-376368",
+    "rca-614302",
+    "rca-144333",
+    "rca-604865",
+    "rca-971889",
+    "rca-154156",
+    "rca-624260",
+    "rca-800249",
+    "rca-272894",
+    "rca-349156",
+    "rca-566754",
+    "rca-157711",
+    "rca-239755",
+    "rca-711956",
+    "rca-307372",
+    "rca-776474",
+    "rca-961642",
+    "rca-166552",
+    "rca-407638",
+    "rca-737746",
+    "rca-153893",
+    "rca-741561",
+    "rca-768075",
+    "rca-299273",
+    "rca-809751",
+    "rca-850965",
+    "rca-516190",
+    "rca-758833",
+    "rca-931174"
+  ],
+  "problems": {},
+  "per_arm": {
+    "vanilla_fixed4": {
+      "n": 60,
+      "exact": 18,
+      "mean_score": 70.55555555555554,
+      "mean_minutes": 7.875454293025864,
+      "mean_tokens": 476187.4166666667,
+      "mean_rounds": 4
+    },
+    "vanilla_dynamic_team": {
+      "n": 60,
+      "exact": 22,
+      "mean_score": 77.77777777777777,
+      "mean_minutes": 8.563747426205213,
+      "mean_tokens": 502031.3,
+      "mean_rounds": 4
+    },
+    "vanilla_marginal_stop": {
+      "n": 60,
+      "exact": 14,
+      "mean_score": 66.66666666666666,
+      "mean_minutes": 8.134190002348687,
+      "mean_tokens": 444125.8333333333,
+      "mean_rounds": 3.55
+    },
+    "vanilla_calibration": {
+      "n": 60,
+      "exact": 21,
+      "mean_score": 71.1111111111111,
+      "mean_minutes": 12.66516892592112,
+      "mean_tokens": 673368.3333333334,
+      "mean_rounds": 4
+    },
+    "vanilla_memory": {
+      "n": 60,
+      "exact": 12,
+      "mean_score": 70.0,
+      "mean_minutes": 8.303501563337115,
+      "mean_tokens": 1624439.65,
+      "mean_rounds": 4
+    },
+    "vanilla_fixed4_experts4": {
+      "n": 60,
+      "exact": 23,
+      "mean_score": 77.77777777777777,
+      "mean_minutes": 8.395974413288965,
+      "mean_tokens": 637551.95,
+      "mean_rounds": 4
+    },
+    "full": {
+      "n": 60,
+      "exact": 42,
+      "mean_score": 90.0,
+      "mean_minutes": 15.461834024985631,
+      "mean_tokens": 1056925.2166666666,
+      "mean_rounds": 3.8666666666666667
+    }
+  },
+  "common_cases_per_arm": {
+    "vanilla_fixed4": {
+      "n": 60,
+      "exact": 18,
+      "mean_score": 70.55555555555554,
+      "mean_minutes": 7.875454293025864,
+      "mean_tokens": 476187.4166666667,
+      "mean_rounds": 4
+    },
+    "vanilla_dynamic_team": {
+      "n": 60,
+      "exact": 22,
+      "mean_score": 77.77777777777777,
+      "mean_minutes": 8.563747426205213,
+      "mean_tokens": 502031.3,
+      "mean_rounds": 4
+    },
+    "vanilla_marginal_stop": {
+      "n": 60,
+      "exact": 14,
+      "mean_score": 66.66666666666666,
+      "mean_minutes": 8.134190002348687,
+      "mean_tokens": 444125.8333333333,
+      "mean_rounds": 3.55
+    },
+    "vanilla_calibration": {
+      "n": 60,
+      "exact": 21,
+      "mean_score": 71.1111111111111,
+      "mean_minutes": 12.66516892592112,
+      "mean_tokens": 673368.3333333334,
+      "mean_rounds": 4
+    },
+    "vanilla_memory": {
+      "n": 60,
+      "exact": 12,
+      "mean_score": 70.0,
+      "mean_minutes": 8.303501563337115,
+      "mean_tokens": 1624439.65,
+      "mean_rounds": 4
+    },
+    "vanilla_fixed4_experts4": {
+      "n": 60,
+      "exact": 23,
+      "mean_score": 77.77777777777777,
+      "mean_minutes": 8.395974413288965,
+      "mean_tokens": 637551.95,
+      "mean_rounds": 4
+    },
+    "full": {
+      "n": 60,
+      "exact": 42,
+      "mean_score": 90.0,
+      "mean_minutes": 15.461834024985631,
+      "mean_tokens": 1056925.2166666666,
+      "mean_rounds": 3.8666666666666667
+    }
+  },
+  "baseline_arm": "vanilla_fixed4",
+  "paired_vs_fixed4": {
+    "vanilla_dynamic_team": {
+      "n": 60,
+      "wins": 9,
+      "ties": 46,
+      "losses": 5,
+      "mean_score_delta": 7.222222222222222
+    },
+    "vanilla_marginal_stop": {
+      "n": 60,
+      "wins": 7,
+      "ties": 42,
+      "losses": 11,
+      "mean_score_delta": -3.8888888888888893
+    },
+    "vanilla_calibration": {
+      "n": 60,
+      "wins": 9,
+      "ties": 45,
+      "losses": 6,
+      "mean_score_delta": 0.5555555555555561
+    },
+    "vanilla_memory": {
+      "n": 60,
+      "wins": 6,
+      "ties": 42,
+      "losses": 12,
+      "mean_score_delta": -0.5555555555555569
+    },
+    "vanilla_fixed4_experts4": {
+      "n": 60,
+      "wins": 13,
+      "ties": 39,
+      "losses": 8,
+      "mean_score_delta": 7.222222222222222
+    },
+    "full": {
+      "n": 60,
+      "wins": 28,
+      "ties": 28,
+      "losses": 4,
+      "mean_score_delta": 19.444444444444446
+    }
+  },
+  "online_memory_case_order": [
+    "rca-274501",
+    "rca-868359",
+    "rca-884099",
+    "rca-430580",
+    "rca-114643",
+    "rca-648520",
+    "rca-855930",
+    "rca-920137",
+    "rca-640155",
+    "rca-726863",
+    "rca-166553",
+    "rca-736003",
+    "rca-595105",
+    "rca-962689",
+    "rca-739697",
+    "rca-717198",
+    "rca-674802",
+    "rca-542039",
+    "rca-321383",
+    "rca-170698",
+    "rca-843508",
+    "rca-712143",
+    "rca-919691",
+    "rca-293689",
+    "rca-409942",
+    "rca-620880",
+    "rca-604865",
+    "rca-614302",
+    "rca-491055",
+    "rca-440371",
+    "rca-206151",
+    "rca-144333",
+    "rca-996941",
+    "rca-971889",
+    "rca-376368",
+    "rca-111052",
+    "rca-157711",
+    "rca-776474",
+    "rca-272894",
+    "rca-239755",
+    "rca-154156",
+    "rca-624260",
+    "rca-566754",
+    "rca-307372",
+    "rca-711956",
+    "rca-800249",
+    "rca-349156",
+    "rca-961642",
+    "rca-931174",
+    "rca-850965",
+    "rca-809751",
+    "rca-299273",
+    "rca-407638",
+    "rca-516190",
+    "rca-768075",
+    "rca-737746",
+    "rca-758833",
+    "rca-741561",
+    "rca-166552",
+    "rca-153893"
+  ],
+  "per_batch": [
+    {
+      "cases": [
+        "rca-274501",
+        "rca-868359",
+        "rca-884099",
+        "rca-430580",
+        "rca-114643",
+        "rca-648520",
+        "rca-855930",
+        "rca-920137",
+        "rca-640155",
+        "rca-726863",
+        "rca-166553",
+        "rca-736003"
+      ],
+      "per_arm": {
+        "vanilla_fixed4": {
+          "n": 12,
+          "exact": 3,
+          "mean_score": 69.44444444444444,
+          "mean_minutes": 6.997850347558657,
+          "mean_tokens": 482399.5,
+          "mean_rounds": 4
+        },
+        "vanilla_dynamic_team": {
+          "n": 12,
+          "exact": 3,
+          "mean_score": 75.0,
+          "mean_minutes": 8.478098615672854,
+          "mean_tokens": 532511.0833333334,
+          "mean_rounds": 4
+        },
+        "vanilla_marginal_stop": {
+          "n": 12,
+          "exact": 2,
+          "mean_score": 63.888888888888886,
+          "mean_minutes": 7.536626101202435,
+          "mean_tokens": 416329.0833333333,
+          "mean_rounds": 3.25
+        },
+        "vanilla_calibration": {
+          "n": 12,
+          "exact": 4,
+          "mean_score": 72.22222222222221,
+          "mean_minutes": 11.82852125333415,
+          "mean_tokens": 707915.8333333334,
+          "mean_rounds": 4
+        },
+        "vanilla_memory": {
+          "n": 12,
+          "exact": 2,
+          "mean_score": 66.66666666666666,
+          "mean_minutes": 7.017472155888876,
+          "mean_tokens": 1844266.1666666667,
+          "mean_rounds": 4
+        },
+        "vanilla_fixed4_experts4": {
+          "n": 12,
+          "exact": 4,
+          "mean_score": 77.77777777777777,
+          "mean_minutes": 8.338595838348072,
+          "mean_tokens": 618723.75,
+          "mean_rounds": 4
+        },
+        "full": {
+          "n": 12,
+          "exact": 10,
+          "mean_score": 94.44444444444444,
+          "mean_minutes": 15.237927797767851,
+          "mean_tokens": 1077498.5,
+          "mean_rounds": 3.8333333333333335
+        }
+      }
+    },
+    {
+      "cases": [
+        "rca-595105",
+        "rca-962689",
+        "rca-739697",
+        "rca-717198",
+        "rca-674802",
+        "rca-542039",
+        "rca-321383",
+        "rca-170698",
+        "rca-843508",
+        "rca-712143",
+        "rca-919691",
+        "rca-293689"
+      ],
+      "per_arm": {
+        "vanilla_fixed4": {
+          "n": 12,
+          "exact": 4,
+          "mean_score": 72.22222222222221,
+          "mean_minutes": 7.199246080054177,
+          "mean_tokens": 453210.5,
+          "mean_rounds": 4
+        },
+        "vanilla_dynamic_team": {
+          "n": 12,
+          "exact": 5,
+          "mean_score": 80.55555555555554,
+          "mean_minutes": 9.433215051558282,
+          "mean_tokens": 468074.6666666667,
+          "mean_rounds": 4
+        },
+        "vanilla_marginal_stop": {
+          "n": 12,
+          "exact": 4,
+          "mean_score": 69.44444444444444,
+          "mean_minutes": 8.353371623158456,
+          "mean_tokens": 437718,
+          "mean_rounds": 3.6666666666666665
+        },
+        "vanilla_calibration": {
+          "n": 12,
+          "exact": 6,
+          "mean_score": 77.77777777777777,
+          "mean_minutes": 12.980297360155317,
+          "mean_tokens": 706996.1666666666,
+          "mean_rounds": 4
+        },
+        "vanilla_memory": {
+          "n": 12,
+          "exact": 2,
+          "mean_score": 69.44444444444444,
+          "mean_minutes": 9.389201781484816,
+          "mean_tokens": 1818625.5833333333,
+          "mean_rounds": 4
+        },
+        "vanilla_fixed4_experts4": {
+          "n": 12,
+          "exact": 5,
+          "mean_score": 77.77777777777777,
+          "mean_minutes": 8.671068439549869,
+          "mean_tokens": 642729.9166666666,
+          "mean_rounds": 4
+        },
+        "full": {
+          "n": 12,
+          "exact": 9,
+          "mean_score": 91.66666666666666,
+          "mean_minutes": 14.304000655810038,
+          "mean_tokens": 998695.4166666666,
+          "mean_rounds": 3.75
+        }
+      }
+    },
+    {
+      "cases": [
+        "rca-409942",
+        "rca-620880",
+        "rca-604865",
+        "rca-614302",
+        "rca-491055",
+        "rca-440371",
+        "rca-206151",
+        "rca-144333",
+        "rca-996941",
+        "rca-971889",
+        "rca-376368",
+        "rca-111052"
+      ],
+      "per_arm": {
+        "vanilla_fixed4": {
+          "n": 12,
+          "exact": 5,
+          "mean_score": 72.22222222222221,
+          "mean_minutes": 8.753102046251296,
+          "mean_tokens": 494746.4166666667,
+          "mean_rounds": 4
+        },
+        "vanilla_dynamic_team": {
+          "n": 12,
+          "exact": 5,
+          "mean_score": 77.77777777777777,
+          "mean_minutes": 7.417565117279689,
+          "mean_tokens": 507814.75,
+          "mean_rounds": 4
+        },
+        "vanilla_marginal_stop": {
+          "n": 12,
+          "exact": 4,
+          "mean_score": 72.22222222222221,
+          "mean_minutes": 8.34614880151219,
+          "mean_tokens": 476743.4166666667,
+          "mean_rounds": 3.8333333333333335
+        },
+        "vanilla_calibration": {
+          "n": 12,
+          "exact": 5,
+          "mean_score": 75.0,
+          "mean_minutes": 13.95051853855451,
+          "mean_tokens": 708756.1666666666,
+          "mean_rounds": 4
+        },
+        "vanilla_memory": {
+          "n": 12,
+          "exact": 4,
+          "mean_score": 77.77777777777777,
+          "mean_minutes": 8.583008106880719,
+          "mean_tokens": 1525622.25,
+          "mean_rounds": 4
+        },
+        "vanilla_fixed4_experts4": {
+          "n": 12,
+          "exact": 5,
+          "mean_score": 80.55555555555554,
+          "mean_minutes": 8.241922693451246,
+          "mean_tokens": 662266.25,
+          "mean_rounds": 4
+        },
+        "full": {
+          "n": 12,
+          "exact": 8,
+          "mean_score": 88.88888888888889,
+          "mean_minutes": 15.068124903572931,
+          "mean_tokens": 1015836.9166666666,
+          "mean_rounds": 3.8333333333333335
+        }
+      }
+    },
+    {
+      "cases": [
+        "rca-157711",
+        "rca-776474",
+        "rca-272894",
+        "rca-239755",
+        "rca-154156",
+        "rca-624260",
+        "rca-566754",
+        "rca-307372",
+        "rca-711956",
+        "rca-800249",
+        "rca-349156",
+        "rca-961642"
+      ],
+      "per_arm": {
+        "vanilla_fixed4": {
+          "n": 12,
+          "exact": 3,
+          "mean_score": 69.44444444444444,
+          "mean_minutes": 8.838222831487656,
+          "mean_tokens": 481075.1666666667,
+          "mean_rounds": 4
+        },
+        "vanilla_dynamic_team": {
+          "n": 12,
+          "exact": 5,
+          "mean_score": 77.77777777777777,
+          "mean_minutes": 8.581809805499182,
+          "mean_tokens": 474501.5,
+          "mean_rounds": 4
+        },
+        "vanilla_marginal_stop": {
+          "n": 12,
+          "exact": 0,
+          "mean_score": 61.1111111111111,
+          "mean_minutes": 7.633077301250564,
+          "mean_tokens": 435897.75,
+          "mean_rounds": 3.4166666666666665
+        },
+        "vanilla_calibration": {
+          "n": 12,
+          "exact": 2,
+          "mean_score": 66.66666666666666,
+          "mean_minutes": 12.331047874689101,
+          "mean_tokens": 648246.5,
+          "mean_rounds": 4
+        },
+        "vanilla_memory": {
+          "n": 12,
+          "exact": 1,
+          "mean_score": 66.66666666666666,
+          "mean_minutes": 7.4741922405031,
+          "mean_tokens": 1530526.9166666667,
+          "mean_rounds": 4
+        },
+        "vanilla_fixed4_experts4": {
+          "n": 12,
+          "exact": 3,
+          "mean_score": 75.0,
+          "mean_minutes": 8.500653581486809,
+          "mean_tokens": 595960,
+          "mean_rounds": 4
+        },
+        "full": {
+          "n": 12,
+          "exact": 8,
+          "mean_score": 88.88888888888889,
+          "mean_minutes": 16.397912251287035,
+          "mean_tokens": 1157600.9166666667,
+          "mean_rounds": 3.9166666666666665
+        }
+      }
+    },
+    {
+      "cases": [
+        "rca-931174",
+        "rca-850965",
+        "rca-809751",
+        "rca-299273",
+        "rca-407638",
+        "rca-516190",
+        "rca-768075",
+        "rca-737746",
+        "rca-758833",
+        "rca-741561",
+        "rca-166552",
+        "rca-153893"
+      ],
+      "per_arm": {
+        "vanilla_fixed4": {
+          "n": 12,
+          "exact": 3,
+          "mean_score": 69.44444444444444,
+          "mean_minutes": 7.588850159777535,
+          "mean_tokens": 469505.5,
+          "mean_rounds": 4
+        },
+        "vanilla_dynamic_team": {
+          "n": 12,
+          "exact": 4,
+          "mean_score": 77.77777777777777,
+          "mean_minutes": 8.908048541016049,
+          "mean_tokens": 527254.5,
+          "mean_rounds": 4
+        },
+        "vanilla_marginal_stop": {
+          "n": 12,
+          "exact": 4,
+          "mean_score": 66.66666666666666,
+          "mean_minutes": 8.801726184619799,
+          "mean_tokens": 453940.9166666667,
+          "mean_rounds": 3.5833333333333335
+        },
+        "vanilla_calibration": {
+          "n": 12,
+          "exact": 4,
+          "mean_score": 63.888888888888886,
+          "mean_minutes": 12.235459602872531,
+          "mean_tokens": 594927,
+          "mean_rounds": 4
+        },
+        "vanilla_memory": {
+          "n": 12,
+          "exact": 3,
+          "mean_score": 69.44444444444444,
+          "mean_minutes": 9.053633531928062,
+          "mean_tokens": 1403157.3333333333,
+          "mean_rounds": 4
+        },
+        "vanilla_fixed4_experts4": {
+          "n": 12,
+          "exact": 6,
+          "mean_score": 77.77777777777777,
+          "mean_minutes": 8.227631513608825,
+          "mean_tokens": 668079.8333333334,
+          "mean_rounds": 4
+        },
+        "full": {
+          "n": 12,
+          "exact": 7,
+          "mean_score": 86.11111111111111,
+          "mean_minutes": 16.3012045164903,
+          "mean_tokens": 1034994.3333333334,
+          "mean_rounds": 4
+        }
+      }
+    }
+  ],
+  "paired_full": {
+    "vanilla_fixed4": {
+      "n": 60,
+      "wins": 28,
+      "ties": 28,
+      "losses": 4
+    },
+    "vanilla_dynamic_team": {
+      "n": 60,
+      "wins": 27,
+      "ties": 26,
+      "losses": 7
+    },
+    "vanilla_marginal_stop": {
+      "n": 60,
+      "wins": 32,
+      "ties": 24,
+      "losses": 4
+    },
+    "vanilla_calibration": {
+      "n": 60,
+      "wins": 26,
+      "ties": 29,
+      "losses": 5
+    },
+    "vanilla_memory": {
+      "n": 60,
+      "wins": 32,
+      "ties": 26,
+      "losses": 2
+    },
+    "vanilla_fixed4_experts4": {
+      "n": 60,
+      "wins": 25,
+      "ties": 29,
+      "losses": 6
+    }
+  },
+  "full_wins_every_exact_comparison": true,
+  "source_sha256": "c392ec7781faa251fa8b08d3e95218b752c18a6c2bb7afe5fcde94795e5b8688"
+}

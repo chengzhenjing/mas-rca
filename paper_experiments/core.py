@@ -28,6 +28,7 @@ FAULT_TYPE_GUIDELINES = """故障类型按根因机制而非表面症状判定�
 - Code Defect：配置正确时仍存在的程序逻辑或实现错误。崩溃堆栈只定位出错位置，不能单独证明硬编码或代码缺陷。
 - Authentication Issue：凭证、认证或授权失败；Network/Storage Issue：网络或存储机制故障。
 - Operation Error：有明确证据表明错误操作或发布行为直接导致事故；Dependency Problem：正常依赖服务自身发生故障。
+- 报障的上游服务仅因下游失败而返回错误时，上游Deployment不是Dependency Problem根因；应沿实际失败调用边定位下游机制。若下游Service配置或选择器错误，根因是该Service的Virtualization/Misconfiguration；只有故障确属实际依赖服务自身且未继续追溯到更下游机制时，才将该依赖对象归为Dependency Problem。
 未观察到某种证据不等于反证。类型仍不明确时保留竞争候选和决定性缺口，不得因缺少配置入口而推定Code Defect。
 易混类型的判定边界：
 - Authentication Issue 与 Network/Storage Issue：根因是权限、角色或凭证本身被撤销、缺失或配置错误时归Authentication Issue；根因是数据库或存储中的数据状态异常（如记录被删除、数据损坏、存储机制不可用）时归Network/Storage Issue，即使表面症状是认证或登录报错。判据是根因作用于权限配置还是数据状态，而不是报错文本中是否出现认证字样。
@@ -41,6 +42,7 @@ SYSTEM_LEVEL_GUIDELINES = """系统层级按根因机制所在的架构层判定
 - Operating System：操作系统内核、系统调用或OS级资源限制导致的故障。
 - Virtualization：Kubernetes等编排层的资源对象被直接修改或异常，包括Deployment副本数、Service端口与选择器、调度与节点绑定、PV/PVC等声明式资源的状态；即使症状表现为应用报错或不可用，只有实际生效机制是对编排资源对象的直接操纵才归此层。
 - Application：应用自身的代码、配置、数据与权限状态，包括应用配置错误、程序缺陷、应用内认证授权状态和业务数据异常。
+- Service targetPort 与应用监听端口不一致本身不能决定根因对象：Service.targetPort 被改错对应 Service/Virtualization；Deployment 容器 PORT、containerPort 和探针端口共同改变对应 Deployment/Application。缺少这些直接配置证据时必须保留竞争候选，不得仅凭端口不一致给出排他性高置信度。
 应用层症状（报错、超时、不可用）不能作为层级判据；先定位根因机制落在哪一层，再确定system_level。
 Chaos Mesh 故障注入的层级判定：
 - NetworkChaos、PodChaos、StressChaos、TimeChaos、DNSChaos 以及 Workflow 只是描述“向哪里注入什么故障”的控制面对象，不是根因结论。对象存在、创建成功或 AllInjected=True 只能说明注入意图已下发，不能单独决定 system_level。
@@ -459,7 +461,7 @@ class MemoryStore:
 
     def record(
         self, problem_id: str, *, context: dict, services: dict, started_at: str,
-        workspace: dict, ground_truth: dict,
+        workspace: dict, ground_truth: dict | None, prediction: dict | None = None,
     ) -> dict:
         observed = {
             f"e{index}": {"value": evidence["observation"], "source": evidence["source"]}
@@ -472,6 +474,8 @@ class MemoryStore:
             "started_at": started_at, "recorded_at": datetime.now(timezone.utc).isoformat(),
             "observed_evidence": observed, "ground_truth": ground_truth,
         }
+        if prediction is not None:
+            item["unverified_prediction"] = prediction
         self.records.append(item)
         dump(self.file, self.records)
         return item
@@ -742,6 +746,7 @@ async def run_expert(
     *, full_category_scores: bool = False,
     allowed_tools: set[str] | None = None, seed_records: dict | None = None,
     external_evidence: dict | None = None,
+    gap_tool_catalog: dict[str, set[str]] | None = None,
 ) -> dict:
     shared = ""
     if previous_workspace:
@@ -768,9 +773,18 @@ async def run_expert(
             )
     channel_note = ""
     if allowed_tools is not None:
+        catalog = {
+            tool: role_id
+            for role_id, tools in (gap_tool_catalog or {}).items()
+            for tool in sorted(tools)
+        }
         channel_note = (
             f"\n信道限制：你只能调用 {json.dumps(sorted(allowed_tools), ensure_ascii=False)}。"
             "不得尝试其他工具；需要其他信道的证据时在 gaps 中提出，由协调者分派给对应信道专家。"
+            "\n缺口可用工具及负责角色：" + json.dumps(catalog, ensure_ascii=False, sort_keys=True) + "。"
+            "tool必须按所需证据语义从该目录选择：声明配置用inspect_config，应用日志用inspect_logs，"
+            "对象与端点运行状态用inspect_runtime，K8s事件用inspect_events，资源指标用inspect_usage；"
+            "不得因为提出缺口的角色只有inspect_usage，就把日志或配置缺口标记为inspect_usage。"
         )
     focus = ""
     if focus_gap:
@@ -982,7 +996,8 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
             }
             records[source_id] = record
             prompt_record = {
-                key: copy.deepcopy(value) for key, value in record.items() if key != "output"
+                key: copy.deepcopy(value) for key, value in record.items()
+                if key not in {"output", "prompt_output"}
             }
             prompt_record["output"] = prompt_output
             messages.append({
@@ -1022,6 +1037,7 @@ async def collect_evidence(
             focus_gap=focus_gap if role.id == focus_owner else None,
             full_category_scores=full_category_scores,
             allowed_tools=(allowed_tools_by_role or {}).get(role.id),
+            gap_tool_catalog=allowed_tools_by_role,
             seed_records=seed_records,
             external_evidence=external_catalog,
         ) for role in team
@@ -1423,7 +1439,8 @@ def _calibration_history_payload(item: dict) -> dict:
     return {
         "id": item["id"],
         "observations": [node["value"] for node in item.get("observed_evidence", {}).values()],
-        "ground_truth": item["ground_truth"],
+        **({"unverified_prediction": item["unverified_prediction"]} if "unverified_prediction" in item
+           else {"ground_truth": item["ground_truth"]}),
     }
 
 
@@ -1435,8 +1452,13 @@ def _calibration_history_fingerprint(payload: dict) -> str:
 async def calibrate_workspace(
     workspace: dict, history: list[dict], llm: TrackedLLM,
 ) -> None:
-    """Reuse negative history reviews and recalibrate every candidate with low reasoning."""
+    """Reuse negative history reviews while their current evidence remains unchanged."""
     snapshot = copy.deepcopy(workspace)
+    candidate_fingerprints = sorted(
+        _assessment_fingerprint(workspace, candidate)
+        for candidate in workspace["candidates"]
+    )
+    evidence_fingerprint = hashlib.sha256("".join(candidate_fingerprints).encode()).hexdigest()
     history_payloads = [_calibration_history_payload(item) for item in history]
     fingerprints = {
         payload["id"]: _calibration_history_fingerprint(payload) for payload in history_payloads
@@ -1447,6 +1469,7 @@ async def calibrate_workspace(
         cached = previous_reviews.get(item["id"], {})
         review = cached.get("review", {})
         if (cached.get("fingerprint") == fingerprints[item["id"]]
+                and cached.get("evidence_fingerprint") == evidence_fingerprint
                 and review.get("id") == item["id"] and review.get("applicable") is False):
             reused_reviews[item["id"]] = copy.deepcopy(review)
         else:
@@ -1461,6 +1484,10 @@ async def calibrate_workspace(
             "你是独立复核与历史校准器。先用当前证据复核候选，再判断历史症状和证据模式是否适用。"
             "workspace.evidence是全局去重目录，workspace.candidates通过证据id引用；目录观测保留完整记录。"
             "历史根因不能替代本轮证据；无待审历史时仍独立复核。不得新增候选。"
+            "unverified_prediction 是未经确认的历史模型判断。"
+            "历史只有在变更对象、字段和故障机制一致时才适用；相同的connection refused、端口不一致等表面症状，"
+            "不足以把历史根因迁移到不同对象或层级。当前直接配置与运行证据优先于历史类比；"
+            "不得仅依据历史类比反转当前证据支持的候选排序，或把证据不足的候选提升为排他性高置信度。"
             "history只包含本轮待审历史，已缓存的不适用结论由程序合并；对输入的每条历史和所有候选都恰好输出一次，"
             "不得输出未输入的历史id。"
             f"故障类型遵循以下定义：{FAULT_TYPE_GUIDELINES}\n{SYSTEM_LEVEL_GUIDELINES}\n{EVIDENCE_SCORING_GUIDELINES}"
@@ -1501,7 +1528,9 @@ async def calibrate_workspace(
                 review = reviews[item["id"]]
                 if review["applicable"] is False:
                     review_cache[item["id"]] = {
-                        "fingerprint": fingerprints[item["id"]], "review": copy.deepcopy(review),
+                        "fingerprint": fingerprints[item["id"]],
+                        "evidence_fingerprint": evidence_fingerprint,
+                        "review": copy.deepcopy(review),
                     }
                 else:
                     review_cache.pop(item["id"], None)
@@ -1540,6 +1569,7 @@ async def stop_or_adjust(
     workspace: dict, team: list[Role], roles: list[Role], round_num: int,
     llm: TrackedLLM, config: ExperimentConfig, previous_top: dict | None, previous_streak: int,
     *, new_unique_evidence: int | None = None, expert_agreement: float | None = None,
+    previous_team_adjusted: bool = False,
 ) -> tuple[dict, list[Role], dict | None]:
     top = ranked(workspace)[0]
     same_top = previous_top is not None and candidate_key(top) == candidate_key(previous_top)
@@ -1566,6 +1596,12 @@ async def stop_or_adjust(
     gaps = _open_gaps(workspace)
     estimate = {"p_close": 0.0, "delta_p": 0.0, "add_roles": [], "remove_roles": [],
                 "focus_gap_id": None, "focus_owner": None, "reason": "no open gap"}
+    repaired_estimate = False
+    team_adjustable = config.dynamic_team and not config.freeze_team
+    opening_trace_gap = next((gap for gap in gaps if gap.get("opening_trace_round") == round_num), None)
+    opening_route_gap = next((gap for gap in gaps if gap.get("opening_route_round") == round_num), None)
+    opening_gap = opening_route_gap or opening_trace_gap
+    opening_owner = channel_owner_for_tool(roles, opening_gap["tool"]) if opening_gap and team_adjustable else None
     if gaps:
         available = [{
             "role_id": role.id, "description": role.description,
@@ -1581,14 +1617,21 @@ async def stop_or_adjust(
             decision_contract = (
                 "从现有专家池选择能增加关键证据的add_roles、已无贡献的remove_roles。"
                 "调整团队时应根据当前症状和竞争候选检查互补证据信道，包括症状来源、运行状态和声明配置；"
+                "当报障点或当前候选位于入口／上游服务，且尚未用证据定位实际失败的依赖边时，"
+                "应优先引入inspect_call_chain能力，不得仅反复采集该上游对象的配置和日志；"
+                "当证据或缺口已指向另一个下游服务时，应把调查焦点迁移到该对象，并核对其Service/Deployment配置、"
+                "Service/Endpoints与运行状态；当前团队缺少配置取证能力时必须引入对应角色，"
+                "不得继续仅围绕上游报错服务重复日志或运行状态取证；"
                 "存在配置类竞争解释且当前团队缺少对应配置取证能力时，必须引入能够取得该证据的角色。"
+                "配置竞争解释未被直接配置证据排除时，不得移除当前唯一的配置取证角色；"
+                "其他候选的低置信度或症状减弱不等于配置假设已被排除。"
                 "不得仅保留多个分析同类症状的角色。若焦点缺口的tool不在当前团队能力中，"
                 "必须通过add_roles引入具备该工具的角色；达到max_team_size时同时remove一个对当前候选贡献最低的角色。"
                 "不得以现有团队还能执行其他调查为由保留缺失关键能力的团队。不得创建角色。只返回JSON："
                 '{"p_close":0.0,"delta_p":0.0,"add_roles":[],"remove_roles":[],'
                 '"focus_gap_id":"c1:g1","focus_owner":"role_id","reason":"..."}。'
             )
-        data = await llm.json("stop_adjust", [
+        messages = [
             {"role": "system", "content": (
                 "你是缺口驱动的Stop/Adjust决策器。估计下一轮补齐最高价值缺口的p_close和delta_p（均0到1）。"
                 "focus_gap_id必须来自输入。focus_owner是调整后团队中负责补齐焦点缺口的角色；"
@@ -1602,35 +1645,71 @@ async def stop_or_adjust(
                 "current_team": [role.id for role in team], "available_roles": available,
                 "max_team_size": config.max_team_size,
             }, ensure_ascii=False)},
-        ], max_tokens=2048)
+        ]
+        data = await llm.json("stop_adjust", messages, max_tokens=2048)
         estimate.update(data)
-    probability(estimate["p_close"])
-    probability(estimate["delta_p"])
+        try:
+            probability(estimate["p_close"])
+            probability(estimate["delta_p"])
+        except ValueError:
+            revised = await llm.json("stop_adjust:repair", [
+                *messages,
+                {"role": "assistant", "content": json.dumps(data, ensure_ascii=False)},
+                {"role": "user", "content": (
+                    "上次输出的概率或边际收益超出范围。请给同一取证计划重新输出完整JSON。"
+                    "p_close 和 delta_p 必须是0到1之间的JSON数字，不能是字符串。"
+                    "delta_p 表示预期正向改善，预期不变或变差时填0。"
+                )},
+            ], max_tokens=2048, temperature=0.0)
+            estimate.update(revised)
+            try:
+                probability(estimate["p_close"])
+                probability(estimate["delta_p"])
+            except ValueError:
+                return {
+                    "action": "adjust", "reason": "invalid marginal-gain estimate after repair",
+                    "stop_estimate_invalid": True,
+                }, team, None
+            repaired_estimate = True
+    if opening_owner is not None:
+        estimate.update(focus_gap_id=opening_gap["id"], focus_owner=opening_owner.id)
+        if opening_owner not in team:
+            eligible = [role for role in team if "inspect_config" not in (role.tools or ())] or team
+            assigned = set(top.get("agents", []))
+            replaced = min(eligible, key=lambda role: role.id in assigned)
+            estimate["add_roles"] = [opening_owner.id]
+            estimate["remove_roles"] = [replaced.id] if len(team) >= config.max_team_size else []
+        else:
+            estimate["remove_roles"] = [role_id for role_id in estimate.get("remove_roles", []) or []
+                                        if role_id != opening_owner.id]
     expected = estimate["p_close"] * estimate["delta_p"]
     actual = max(0.0, confidence - previous_top["confidence"]) if same_top and previous_top else None
     delta = 0.5 * actual + 0.5 * expected if actual is not None else expected
     low_gain = delta < config.epsilon
     streak = (previous_streak + 1) if low_gain else 0
-    decision = {
-        "action": "adjust", "delta_hat": delta, "expected_gain": expected,
-        "actual_gain": actual, "same_top1": same_top, "low_gain_streak": streak,
-        "reason": estimate.get("reason", ""),
-    }
-    if low_gain and not config.force_rounds:
-        decision.update(action="stop", reason="single low-gain round: delta_hat < epsilon")
-        return decision, team, None
-    if config.force_rounds:
-        decision["early_stop_suppressed"] = True
-
     by_id = {role.id: role for role in roles}
     add = estimate.get("add_roles") or []
     remove = estimate.get("remove_roles") or []
-    if any(role_id not in by_id for role_id in add + remove):
-        raise ValueError("Stop/Adjust selected an unknown role")
+    requested_remove = list(remove)
+    current_ids = [role.id for role in team]
+    focus_id = estimate.get("focus_gap_id")
+    requested_gap = next((gap for gap in gaps if gap["id"] == focus_id), None)
+
+    def capable(role_id: str, gap: dict) -> bool:
+        role = by_id.get(role_id)
+        return role is not None and (role.tools is None or gap.get("tool") in role.tools)
+
+    retained_config_roles = []
+    if team_adjustable and any(gap.get("tool") == "inspect_config" for gap in gaps):
+        # Preserve one configuration channel while a configuration gap is open.
+        config_members = [role.id for role in team if "inspect_config" in (role.tools or ())]
+        if config_members and all(role_id in remove for role_id in config_members):
+            retained_config_roles = config_members[:1]
+            remove = [role_id for role_id in remove if role_id not in retained_config_roles]
     added, skipped, truncated = [], [], []
-    team_adjustable = config.dynamic_team and not config.freeze_team
+    next_ids = current_ids
     if team_adjustable and not config.channel_experts:
-        remaining_ids = [role.id for role in team if role.id not in remove]
+        remaining_ids = [role_id for role_id in current_ids if role_id not in remove]
         next_ids = remaining_ids[:config.max_team_size]
         truncated = remaining_ids[len(next_ids):]
         for role_id in add:
@@ -1641,33 +1720,94 @@ async def stop_or_adjust(
                 continue
             next_ids.append(role_id)
             added.append(role_id)
-        next_team = [by_id[role_id] for role_id in next_ids] or team[:config.max_team_size]
-    else:
-        next_ids = [role.id for role in team]
-        next_team = team
+
+    # Give an actionable gap one observation window when the proposed expert can
+    # open a channel the current team lacks. High confidence in an indirect
+    # symptom can otherwise stop the investigation before its direct check.
+    channel_defer = bool(
+        requested_gap and expected > 0
+        and not any(capable(role_id, requested_gap) for role_id in current_ids)
+        and any(capable(role_id, requested_gap) for role_id in added)
+    )
+    uncertainty_defer = confidence < config.tau and expected > 0
+    adjustment_defer = previous_team_adjusted and bool(gaps)
+    defer_low_gain = low_gain and (opening_owner is not None or channel_defer or uncertainty_defer or adjustment_defer)
+    decision = {
+        "action": "adjust", "delta_hat": delta, "expected_gain": expected,
+        "actual_gain": actual, "same_top1": same_top, "low_gain_streak": streak,
+        "confidence": confidence, "low_gain_stop_deferred": defer_low_gain,
+        "post_adjustment_observation": adjustment_defer,
+        "new_channel_observation": low_gain and channel_defer,
+        "reason": estimate.get("reason", ""),
+    }
+    if repaired_estimate:
+        decision["stop_estimate_repaired"] = True
+    if opening_owner is not None:
+        decision["opening_route_followup" if opening_route_gap else "opening_trace_followup"] = True
+    if defer_low_gain:
+        decision["reason"] = (
+            "low-gain stop deferred: identify which observed failing dependency gates the entry request"
+            if opening_route_gap and opening_owner is not None else
+            "low-gain stop deferred: trace the observed failure across the opening dependency"
+            if opening_owner is not None else
+            "low-gain stop deferred: proposed expert can investigate the focus through a new channel"
+            if channel_defer else
+            "low-gain stop deferred: one post-adjustment observation window"
+            if adjustment_defer else
+            "low-gain stop deferred: confidence < tau and expected_gain > 0"
+        )
+    if low_gain and not defer_low_gain and not config.force_rounds:
+        decision.update(action="stop", reason="single low-gain round: delta_hat < epsilon")
+        return decision, team, None
+    if config.force_rounds:
+        decision["early_stop_suppressed"] = True
+
+    if any(role_id not in by_id for role_id in add + remove):
+        raise ValueError("Stop/Adjust selected an unknown role")
+    next_team = [by_id[role_id] for role_id in next_ids] or team[:config.max_team_size]
     decision.update(
         requested_add_roles=add if team_adjustable else [],
+        requested_remove_roles=requested_remove if team_adjustable else [],
         add_roles=added if team_adjustable else [],
         remove_roles=remove if team_adjustable else [],
+        retained_config_roles=retained_config_roles if team_adjustable else [],
         skipped_add_roles=skipped if team_adjustable else [],
         truncated_roles=truncated if team_adjustable else [],
         max_team_size=config.max_team_size,
         team_frozen=config.freeze_team,
     )
-    focus_id = estimate.get("focus_gap_id")
-    if focus_id is not None and focus_id not in {gap["id"] for gap in gaps}:
+    if focus_id is not None and requested_gap is None:
         raise ValueError("Unknown focus gap")
-    focus = next((gap for gap in gaps if gap["id"] == focus_id), gaps[0] if gaps else None)
+    requested_focus = requested_gap or (gaps[0] if gaps else None)
+    decision.update(
+        requested_focus_gap_id=requested_focus.get("id") if requested_focus else None,
+        requested_focus_owner=estimate.get("focus_owner"),
+        focus_redirected=False,
+        focus_owner_reassigned=False,
+    )
+
+    # A skipped addition can make the requested focus impossible to execute.
+    # Redirect to an open gap supported by the adjusted team instead of assigning
+    # work to a role that lacks its tool (for example, events owning runtime).
+    focus = requested_focus
+    if focus is not None and not any(capable(role_id, focus) for role_id in next_ids):
+        focus = next(
+            (gap for gap in gaps if any(capable(role_id, gap) for role_id in next_ids)),
+            None,
+        )
+        decision["focus_redirected"] = focus is not None
+        if focus is not None:
+            decision["focus_redirect_reason"] = "requested focus tool is unavailable after team adjustment"
     if focus is not None:
-        owner = estimate.get("focus_owner")
-        if owner not in next_ids:
-            owner = None
-        if owner is None and team_adjustable and added:
-            owner = added[0]
+        requested_owner = estimate.get("focus_owner")
+        candidates = [requested_owner, *added, *(focus.get("agents") or []), *next_ids]
+        owner = next((
+            role_id for role_id in candidates
+            if role_id in next_ids and capable(role_id, focus)
+        ), None)
         if owner is None:
-            owner = next((role for role in focus.get("agents", []) if role in next_ids), next_team[0].id)
-        if owner not in next_ids:
-            raise ValueError("Focus owner must belong to the adjusted team")
+            raise ValueError("No adjusted team member can execute the focus gap")
+        decision["focus_owner_reassigned"] = owner != requested_owner
         focus["owner"] = owner
         decision["focus_owner"] = owner
     return decision, next_team, focus
@@ -1910,6 +2050,11 @@ async def diagnose(
         if config.channel_experts or getattr(backend, "scoped_observations", False) else None
     )
     rounds, previous_workspace, previous_top, focus_gap = [], None, None, None
+    opening_failure = getattr(backend, "opening_dependency_failure", None)
+    opening_ambiguity = getattr(backend, "opening_dependency_ambiguity", None)
+    opening_route_checked = False
+    opening_trace_requested = False
+    opening_trace_seen = False
     low_gain_streak = 0
     for round_num in range(1, config.max_rounds + 1):
         current_team_ids = {role.id for role in team}
@@ -1947,6 +2092,38 @@ async def diagnose(
                 "method": "disabled",
                 "reason": "no_history" if config.calibration else "calibration_disabled",
             }
+        if opening_ambiguity and not opening_route_checked and config.dynamic_team and not config.freeze_team:
+            opening_route_checked = any(
+                record["ok"] and record["source"]["tool"] == "inspect_config"
+                and record["source"]["parameters"] == {"service": opening_ambiguity, "view": "deployment"}
+                for output in outputs.values() for record in output["tool_results"].values()
+            )
+            if not opening_route_checked and round_num < config.max_rounds:
+                top = ranked(workspace)[0]
+                top["gaps"].append({
+                    "id": f"{top['id']}:opening-route", "opening_route_round": round_num,
+                    "tool": "inspect_config", "args": [opening_ambiguity, "deployment"], "agents": [],
+                    "missing_observation": f"读取 {opening_ambiguity} 的 Deployment，核实多条失败依赖中哪些决定入口响应。",
+                    "decision_impact": "将真实传播的故障与同时出现但不阻塞入口的失败区分。",
+                })
+                opening_route_checked = True
+        if opening_failure and not opening_trace_requested and config.dynamic_team and not config.freeze_team:
+            top = ranked(workspace)[0]
+            reporter = opening_failure["reporter"]
+            opening_trace_seen = opening_trace_seen or any(
+                record["ok"] and record["source"]["tool"] == "inspect_call_chain"
+                and record["source"]["parameters"].get("service") == reporter
+                for output in outputs.values() for record in output["tool_results"].values()
+            )
+            if (not opening_trace_seen and round_num < config.max_rounds
+                    and top["component"]["name"] in {reporter, opening_failure["peer"]}):
+                top["gaps"].append({
+                    "id": f"{top['id']}:opening-trace", "opening_trace_round": round_num,
+                    "tool": "inspect_call_chain", "args": [reporter], "agents": [],
+                    "missing_observation": f"从 {reporter} 沿入口失败的请求追踪依赖调用，直到定位首个局部失败。",
+                    "decision_impact": "区分上游仅传播下游错误和上游组件本身的故障。",
+                })
+                opening_trace_requested = True
         round_record = {
             "round": round_num, "team": [role.id for role in team], "errors": errors,
             "answer": copy.deepcopy(ranked(workspace)[0]),
@@ -1991,6 +2168,14 @@ async def diagnose(
             decision, next_team, next_gap = await stop_or_adjust(
                 workspace, team, roles, round_num, llm, config, previous_top, low_gain_streak,
                 new_unique_evidence=new_unique_evidence, expert_agreement=agreement["rate"],
+                previous_team_adjusted=bool(
+                    rounds
+                    and (rounds[-1].get("decision") or {}).get("action") != "stop"
+                    and (
+                        (rounds[-1].get("decision") or {}).get("add_roles")
+                        or (rounds[-1].get("decision") or {}).get("remove_roles")
+                    )
+                ),
             )
         except Exception as exc:
             round_record["decision"] = {

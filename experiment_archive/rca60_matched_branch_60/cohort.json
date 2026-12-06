@@ -1,0 +1,617 @@
+{
+  "split": "confirmation",
+  "design_path": "scenario_augmentation/rca60/case_sets/matched_branch_60/design.json",
+  "design_sha256": "bcc876243a793742ff3eac84d84438fb4f2c9c463dba297d4aae4fa69586ffc7",
+  "groups": [
+    "g004",
+    "g013",
+    "g037",
+    "g043",
+    "g017",
+    "g036",
+    "g018",
+    "g059",
+    "g028",
+    "g039",
+    "g030",
+    "g005",
+    "g040",
+    "g060",
+    "g009",
+    "g032",
+    "g023",
+    "g048",
+    "g034",
+    "g051"
+  ],
+  "cases": [
+    "rca-640155",
+    "rca-736003",
+    "rca-868359",
+    "rca-274501",
+    "rca-648520",
+    "rca-920137",
+    "rca-114643",
+    "rca-166553",
+    "rca-884099",
+    "rca-430580",
+    "rca-726863",
+    "rca-855930",
+    "rca-712143",
+    "rca-717198",
+    "rca-739697",
+    "rca-170698",
+    "rca-542039",
+    "rca-595105",
+    "rca-321383",
+    "rca-674802",
+    "rca-962689",
+    "rca-293689",
+    "rca-843508",
+    "rca-919691",
+    "rca-111052",
+    "rca-409942",
+    "rca-620880",
+    "rca-440371",
+    "rca-491055",
+    "rca-996941",
+    "rca-206151",
+    "rca-376368",
+    "rca-614302",
+    "rca-144333",
+    "rca-604865",
+    "rca-971889",
+    "rca-154156",
+    "rca-624260",
+    "rca-800249",
+    "rca-272894",
+    "rca-349156",
+    "rca-566754",
+    "rca-157711",
+    "rca-239755",
+    "rca-711956",
+    "rca-307372",
+    "rca-776474",
+    "rca-961642",
+    "rca-166552",
+    "rca-407638",
+    "rca-737746",
+    "rca-153893",
+    "rca-741561",
+    "rca-768075",
+    "rca-299273",
+    "rca-809751",
+    "rca-850965",
+    "rca-516190",
+    "rca-758833",
+    "rca-931174"
+  ],
+  "arms": [
+    "vanilla_fixed4",
+    "vanilla_dynamic_team",
+    "vanilla_marginal_stop",
+    "vanilla_calibration",
+    "vanilla_memory",
+    "vanilla_fixed4_experts4",
+    "full"
+  ],
+  "model": "qwen3.8-flash",
+  "memory_sha256": "0e5ceb29cdbbd9a298e4e0fc42158ef7b4145672ce81c588c387ea72683247b2",
+  "opening_rosters": {},
+  "background_negative_control": false,
+  "opening_trace_followup": true,
+  "code_sha256": {
+    "paper_experiments/common.py": "137e40d38d86853602b2c6606f2c068e339bcf98c5d7e0c98642d16d1b652767",
+    "paper_experiments/core.py": "436809d6aed1a160cdf61111a6feabd319c6a37fb3242a46af7abf6b20bda89a",
+    "paper_experiments/runner.py": "ab87c7ca8b8acad71c6545bb032759d65ca28d93ca4e52cdc075f4a980a163c1",
+    "paper_experiments/vanilla_mas.py": "e4cc4effa4e8faec90832ec9f70f922c0f59190700a3ebda9bd0966e124940b2",
+    "scenario_augmentation/rca60/observations.py": "685219774fce35e0372358505489a80475c24ddd2afad0afda2a56448e2df89d",
+    "scenario_augmentation/rca60/problem.py": "a4eb763b66a21185f078cf7f7e5d03b6e6dd9ff59bb0aa77d3312b2cc77eaa4a",
+    "scenario_augmentation/rca60/runtime.py": "dca7e1fa914dc68b2f10085b35ae10eb4f20c7bceaee445be543f8a09db0f8fa",
+    "scenario_augmentation/rca60/case_profile.py": "ad763f52d1fda11089a675522f37c3ef71f5471a941ef13a0af79252756b81e9",
+    "scenario_augmentation/rca60/episode.py": "fb9ec1cbf67325a4dcc9efe58a870cdf913581611aa3feee25960dd523a166dc",
+    "scenario_augmentation/rca60/manifests.py": "ac6237d0df612b650884b20f18b21ba487797f6d673248f1529fce7dd48f5fea",
+    ".parallel/run_rca60_mechanism_study.py": "a688aa10e00d9e729eeb9ffcd7a51764945e89b3d70ed088dc963eab9b71fb54",
+    ".parallel/run_rca60_g001_additive.py": "ab0779fc6be7dfedc9c5e56883ca8ebfa3caee166e2cf4aec894a7c94d85ce67",
+    ".parallel/summarize_rca60_mechanism_study.py": "7a9fa9f3c0d8648f2cba8df2cc81a059b6c717f4e52562b86c2dd3a758c5cb22",
+    "paper_experiments/run.py": "88202cfa5f2264fae8aad1df9d54759e98dd9bb72c843e9f6339022939719e6d"
+  },
+  "case_profile": "matched_branch_v1",
+  "baseline_arm": "vanilla_fixed4",
+  "online_memory_case_order": [
+    "rca-274501",
+    "rca-868359",
+    "rca-884099",
+    "rca-430580",
+    "rca-114643",
+    "rca-648520",
+    "rca-855930",
+    "rca-920137",
+    "rca-640155",
+    "rca-726863",
+    "rca-166553",
+    "rca-736003",
+    "rca-595105",
+    "rca-962689",
+    "rca-739697",
+    "rca-717198",
+    "rca-674802",
+    "rca-542039",
+    "rca-321383",
+    "rca-170698",
+    "rca-843508",
+    "rca-712143",
+    "rca-919691",
+    "rca-293689",
+    "rca-409942",
+    "rca-620880",
+    "rca-604865",
+    "rca-614302",
+    "rca-491055",
+    "rca-440371",
+    "rca-206151",
+    "rca-144333",
+    "rca-996941",
+    "rca-971889",
+    "rca-376368",
+    "rca-111052",
+    "rca-157711",
+    "rca-776474",
+    "rca-272894",
+    "rca-239755",
+    "rca-154156",
+    "rca-624260",
+    "rca-566754",
+    "rca-307372",
+    "rca-711956",
+    "rca-800249",
+    "rca-349156",
+    "rca-961642",
+    "rca-931174",
+    "rca-850965",
+    "rca-809751",
+    "rca-299273",
+    "rca-407638",
+    "rca-516190",
+    "rca-768075",
+    "rca-737746",
+    "rca-758833",
+    "rca-741561",
+    "rca-166552",
+    "rca-153893"
+  ],
+  "memory_blocks": [
+    [
+      "rca-274501",
+      "rca-868359",
+      "rca-884099",
+      "rca-430580",
+      "rca-114643",
+      "rca-648520",
+      "rca-855930",
+      "rca-920137",
+      "rca-640155",
+      "rca-726863",
+      "rca-166553",
+      "rca-736003"
+    ],
+    [
+      "rca-595105",
+      "rca-962689",
+      "rca-739697",
+      "rca-717198",
+      "rca-674802",
+      "rca-542039",
+      "rca-321383",
+      "rca-170698",
+      "rca-843508",
+      "rca-712143",
+      "rca-919691",
+      "rca-293689"
+    ],
+    [
+      "rca-409942",
+      "rca-620880",
+      "rca-604865",
+      "rca-614302",
+      "rca-491055",
+      "rca-440371",
+      "rca-206151",
+      "rca-144333",
+      "rca-996941",
+      "rca-971889",
+      "rca-376368",
+      "rca-111052"
+    ],
+    [
+      "rca-157711",
+      "rca-776474",
+      "rca-272894",
+      "rca-239755",
+      "rca-154156",
+      "rca-624260",
+      "rca-566754",
+      "rca-307372",
+      "rca-711956",
+      "rca-800249",
+      "rca-349156",
+      "rca-961642"
+    ],
+    [
+      "rca-931174",
+      "rca-850965",
+      "rca-809751",
+      "rca-299273",
+      "rca-407638",
+      "rca-516190",
+      "rca-768075",
+      "rca-737746",
+      "rca-758833",
+      "rca-741561",
+      "rca-166552",
+      "rca-153893"
+    ]
+  ],
+  "four_expert_rosters": {
+    "rca-640155": [
+      "config_expert",
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ],
+    "rca-736003": [
+      "logs_expert",
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ],
+    "rca-868359": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-274501": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ],
+    "rca-648520": [
+      "k8s_events_expert",
+      "logs_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ],
+    "rca-920137": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ],
+    "rca-114643": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ],
+    "rca-166553": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ],
+    "rca-884099": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ],
+    "rca-430580": [
+      "logs_expert",
+      "k8s_events_expert",
+      "config_expert",
+      "traces_topology_expert"
+    ],
+    "rca-726863": [
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-855930": [
+      "config_expert",
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ],
+    "rca-712143": [
+      "k8s_events_expert",
+      "config_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert"
+    ],
+    "rca-717198": [
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-739697": [
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert",
+      "logs_expert"
+    ],
+    "rca-170698": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ],
+    "rca-542039": [
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ],
+    "rca-595105": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ],
+    "rca-321383": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ],
+    "rca-674802": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "config_expert",
+      "traces_topology_expert"
+    ],
+    "rca-962689": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ],
+    "rca-293689": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-843508": [
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "k8s_events_expert"
+    ],
+    "rca-919691": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert"
+    ],
+    "rca-111052": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "traces_topology_expert"
+    ],
+    "rca-409942": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-620880": [
+      "traces_topology_expert",
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert"
+    ],
+    "rca-440371": [
+      "config_expert",
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-491055": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert"
+    ],
+    "rca-996941": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ],
+    "rca-206151": [
+      "metrics_resource_expert",
+      "config_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ],
+    "rca-376368": [
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "logs_expert"
+    ],
+    "rca-614302": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "config_expert"
+    ],
+    "rca-144333": [
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-604865": [
+      "metrics_resource_expert",
+      "runtime_state_expert",
+      "traces_topology_expert",
+      "logs_expert"
+    ],
+    "rca-971889": [
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert"
+    ],
+    "rca-154156": [
+      "traces_topology_expert",
+      "config_expert",
+      "runtime_state_expert",
+      "k8s_events_expert"
+    ],
+    "rca-624260": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ],
+    "rca-800249": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-272894": [
+      "runtime_state_expert",
+      "logs_expert",
+      "k8s_events_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-349156": [
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "metrics_resource_expert"
+    ],
+    "rca-566754": [
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ],
+    "rca-157711": [
+      "metrics_resource_expert",
+      "config_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ],
+    "rca-239755": [
+      "k8s_events_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ],
+    "rca-711956": [
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ],
+    "rca-307372": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "k8s_events_expert"
+    ],
+    "rca-776474": [
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert",
+      "k8s_events_expert"
+    ],
+    "rca-961642": [
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ],
+    "rca-166552": [
+      "traces_topology_expert",
+      "metrics_resource_expert",
+      "logs_expert",
+      "config_expert"
+    ],
+    "rca-407638": [
+      "logs_expert",
+      "config_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ],
+    "rca-737746": [
+      "metrics_resource_expert",
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert"
+    ],
+    "rca-153893": [
+      "traces_topology_expert",
+      "runtime_state_expert",
+      "metrics_resource_expert",
+      "config_expert"
+    ],
+    "rca-741561": [
+      "logs_expert",
+      "runtime_state_expert",
+      "k8s_events_expert",
+      "traces_topology_expert"
+    ],
+    "rca-768075": [
+      "logs_expert",
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert"
+    ],
+    "rca-299273": [
+      "metrics_resource_expert",
+      "k8s_events_expert",
+      "traces_topology_expert",
+      "runtime_state_expert"
+    ],
+    "rca-809751": [
+      "k8s_events_expert",
+      "logs_expert",
+      "metrics_resource_expert",
+      "traces_topology_expert"
+    ],
+    "rca-850965": [
+      "runtime_state_expert",
+      "config_expert",
+      "metrics_resource_expert",
+      "k8s_events_expert"
+    ],
+    "rca-516190": [
+      "metrics_resource_expert",
+      "traces_topology_expert",
+      "logs_expert",
+      "runtime_state_expert"
+    ],
+    "rca-758833": [
+      "k8s_events_expert",
+      "runtime_state_expert",
+      "config_expert",
+      "logs_expert"
+    ],
+    "rca-931174": [
+      "runtime_state_expert",
+      "logs_expert",
+      "traces_topology_expert",
+      "config_expert"
+    ]
+  }
+}

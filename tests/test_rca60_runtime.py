@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+from pathlib import Path
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import yaml
 
@@ -149,6 +152,40 @@ class RCA60RuntimeTest(unittest.TestCase):
                 patches = [args for args, _ in fake.commands if args[2] == "patch"]
                 self.assertEqual(len(patches), 1)
 
+    def test_background_negative_control_stays_visible_without_driving_the_entry_failure(self):
+        from aiopslab.orchestrator.problems.registry import ProblemRegistry
+
+        row = next(row for row in self.rows if row["group_id"] == "g026")
+
+        class BackgroundControlKubectl(FakeKubectl):
+            def run(self, args, *, check=True):
+                if args[2] == "apply":
+                    resources = list(yaml.safe_load_all(Path(args[-1]).read_text(encoding="utf-8")))
+                    control = next(resource for resource in resources if resource["kind"] == "Deployment"
+                                   and resource["metadata"]["name"] == "background-1")
+                    variables = RCA60Runtime._container(control)["env"]
+                    self.background_status = int(next(x["value"] for x in variables if x["name"] == "RCA_BUSINESS_ERROR"))
+                if args[2] == "exec":
+                    return self._result(json.dumps({
+                        "probe": "frontend_business", "trace_id": "fake-trace", "status": self.status,
+                        "body": {"side": [{"peer": "http://background-1:8080/work", "kind": "background",
+                                           "status": self.background_status}]},
+                    }))
+                return super().run(args, check=check)
+
+        fake = BackgroundControlKubectl(row)
+        with patch.dict(os.environ, {"RCA60_BACKGROUND_NEGATIVE_CONTROL": "1"}):
+            runtime = RCA60Runtime(row, executor=fake, poll_seconds=0, timeout_seconds=0.01)
+            summary = ProblemRegistry().get_problem_instance(row["problem_id"]).app.get_app_summary()
+        self.assertNotIn("main chain", summary)
+        baseline = runtime.deploy()
+        injected = runtime.inject()["injected"]
+        recovered = runtime.recover()["verification"]
+        self.assertEqual([phase["entry_probe"]["status"] for phase in (baseline, injected, recovered)], [200, 503, 200])
+        for phase in (baseline, injected, recovered):
+            self.assertEqual(phase["entry_probe"]["negative_control"]["statuses"], [500])
+            self.assertTrue(phase["passed"])
+
     def test_patch_shapes_preserve_required_pod_states(self):
         readiness = fault_patch(self.by_mechanism["readiness_probe_failure"])[1]
         env = readiness["spec"]["template"]["spec"]["containers"][0]["env"]
@@ -157,6 +194,15 @@ class RCA60RuntimeTest(unittest.TestCase):
         container = process["spec"]["template"]["spec"]["containers"][0]
         self.assertEqual(container["readinessProbe"]["httpGet"]["port"], 18080)
         self.assertEqual(container["livenessProbe"]["httpGet"]["port"], 18080)
+        resources = manifest_for_episode(self.by_mechanism["process_listen_port"])
+        baseline_deployment = next(
+            resource for resource in resources
+            if resource["kind"] == "Deployment" and resource["metadata"]["name"] == "payment"
+        )
+        baseline_container = baseline_deployment["spec"]["template"]["spec"]["containers"][0]
+        merged_ports = baseline_container["ports"] + container["ports"]
+        self.assertEqual(len({port["name"] for port in merged_ports}), len(merged_ports))
+        self.assertIn(18080, [port["containerPort"] for port in merged_ports])
         target = fault_patch(self.by_mechanism["service_target_port"])[1]
         self.assertEqual(target["spec"]["ports"][0]["port"], 8080)
         self.assertEqual(target["spec"]["ports"][0]["targetPort"], 18080)

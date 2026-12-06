@@ -8,12 +8,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Protocol
 
+import yaml
+
+from .case_profile import MATCHED_BRANCH, active_profile, profile_episode
 from .design import DEFAULT_OUTPUT, SUPPORTED_MECHANISMS, load_episode
+from .manifests import manifest_for_episode
 
 EPISODE_ANNOTATION = "rca60.aiopslab.io/episode"
 FAULT_PORT = 18080
@@ -45,16 +51,17 @@ def _env_patch(name: str, value: str) -> dict[str, Any]:
     return {"name": name, "value": value}
 
 
-def fault_patch(row: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+def fault_patch(row: dict[str, Any], *, target: str | None = None) -> tuple[str, dict[str, Any]]:
     """Return the single resource patch for one of the seven selected mechanisms."""
     mechanism = row["faults"][0]["mechanism"]
     if mechanism not in SUPPORTED_MECHANISMS:
         raise ValueError(f"RCA60 未实现故障机制，拒绝替换执行：{mechanism}")
-    metadata = {"annotations": {EPISODE_ANNOTATION: row["episode_id"]}}
+    service_name = target or row["ground_truth"]["component"]["name"]
+    metadata = {} if target else {"annotations": {EPISODE_ANNOTATION: row["episode_id"]}}
     if mechanism == "service_target_port":
         return "service", {"metadata": metadata, "spec": {"ports": [{"name": "http", "port": BASE_PORT, "targetPort": FAULT_PORT, "protocol": "TCP"}]}}
     if mechanism == "service_selector":
-        return "service", {"metadata": metadata, "spec": {"selector": {"app": "payment-missing"}}}
+        return "service", {"metadata": metadata, "spec": {"selector": {"app": f"{service_name}-missing"}}}
     if mechanism == "scale_to_zero":
         return "deployment", {"metadata": metadata, "spec": {"replicas": 0}}
     env_name, env_value = {
@@ -69,7 +76,10 @@ def fault_patch(row: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     if mechanism == "process_listen_port":
         # Move both probes with the process so the Pod remains Ready while Service/8080 fails.
         container.update({
-            "ports": [{"name": "http", "containerPort": FAULT_PORT, "protocol": "TCP"}],
+            # Strategic-merge patches key container ports by containerPort.  Keep
+            # a distinct name because the baseline 8080 port is already "http";
+            # reusing that name for the appended 18080 port is invalid in K8s.
+            "ports": [{"name": "http-fault", "containerPort": FAULT_PORT, "protocol": "TCP"}],
             "readinessProbe": {"httpGet": {"path": "/ready", "port": FAULT_PORT}},
             "livenessProbe": {"httpGet": {"path": "/healthz", "port": FAULT_PORT}},
         })
@@ -98,10 +108,20 @@ class RCA60Runtime:
         self.namespace = row["namespace"]
         self.mechanism = row["faults"][0]["mechanism"]
         self.kind = row["ground_truth"]["component"]["kind"].lower()
+        self.target = row["ground_truth"]["component"]["name"]
         self.executor = executor or SubprocessExecutor()
         self.manifest_path = manifest_path or DEFAULT_OUTPUT / "manifests" / f"{row['group_id']}.yaml"
         self.poll_seconds = poll_seconds
         self.timeout_seconds = timeout_seconds
+        self.negative_control_service = None
+        self.matched_branch = row.get("case_profile") == MATCHED_BRANCH
+        if self.matched_branch:
+            self.negative_control_service = row["topology"]["background_chain"][0]
+        if os.environ.get("RCA60_BACKGROUND_NEGATIVE_CONTROL") == "1":
+            background = row["topology"]["background_chain"]
+            if not background or background[0] in row["topology"]["main_chain"]:
+                raise ValueError("The background negative control requires a separate background branch")
+            self.negative_control_service = background[0]
         self._injected = False
 
     def _run(self, *args: str, check: bool = True) -> Completed:
@@ -109,20 +129,20 @@ class RCA60Runtime:
 
     def _resource(self, kind: str | None = None, *, missing_ok: bool = False) -> dict[str, Any] | None:
         kind = kind or self.kind
-        result = self._run("get", kind, "payment", "-n", self.namespace, "-o", "json", check=False)
+        result = self._run("get", kind, self.target, "-n", self.namespace, "-o", "json", check=False)
         if result.returncode:
             message = f"{result.stderr}\n{result.stdout}"
             if missing_ok and ("notfound" in message.lower().replace(" ", "") or "not found" in message.lower()):
                 return None
-            raise RuntimeError(f"读取 {kind}/payment 失败：{message.strip()}")
+            raise RuntimeError(f"读取 {kind}/{self.target} 失败：{message.strip()}")
         return json.loads(result.stdout)
 
     def _pods(self) -> list[dict[str, Any]]:
-        result = self._run("get", "pods", "-l", "app=payment", "-n", self.namespace, "-o", "json")
+        result = self._run("get", "pods", "-l", f"app={self.target}", "-n", self.namespace, "-o", "json")
         return json.loads(result.stdout).get("items", [])
 
     def _endpoints(self) -> dict[str, Any]:
-        result = self._run("get", "endpoints", "payment", "-n", self.namespace, "-o", "json")
+        result = self._run("get", "endpoints", self.target, "-n", self.namespace, "-o", "json")
         return json.loads(result.stdout)
 
     def active_episode(self, *, missing_ok: bool = False) -> str | None:
@@ -204,7 +224,7 @@ class RCA60Runtime:
         if mechanism == "service_target_port":
             checks.update(target_port_fault=target_port == FAULT_PORT, pod_ready=bool(ready_pods), process_port_unchanged=env("PORT") == str(BASE_PORT), endpoint_port_fault=FAULT_PORT in endpoint_ports)
         elif mechanism == "service_selector":
-            checks.update(selector_fault=service.get("spec", {}).get("selector", {}).get("app") == "payment-missing", pod_ready=bool(ready_pods), no_ready_endpoint=not ready_addresses)
+            checks.update(selector_fault=service.get("spec", {}).get("selector", {}).get("app") == f"{self.target}-missing", pod_ready=bool(ready_pods), no_ready_endpoint=not ready_addresses)
         elif mechanism == "scale_to_zero":
             checks.update(replicas_zero=deployment.get("spec", {}).get("replicas") == 0, no_pod=not pods, no_ready_endpoint=not ready_addresses)
         elif mechanism == "readiness_probe_failure":
@@ -226,14 +246,23 @@ class RCA60Runtime:
             active = self.active_episode()
             checks = {"no_active_episode": active is None}
         probe = self.probe()
-        expected_statuses = {500, 503, 422} if phase == "injected" else {200}
+        matched_status = {"business_http_500": 500, "api_contract_v1_v2": 422}.get(self.mechanism, 503)
+        expected_statuses = ({matched_status} if self.matched_branch else {500, 503, 422}) if phase == "injected" else {200}
         checks["entry_probe_expected_status"] = probe.get("status") in expected_statuses
+        entry = {"trace_id": probe.get("trace_id"), "status": probe.get("status")}
+        if self.negative_control_service:
+            peer = f"http://{self.negative_control_service}:{BASE_PORT}/work"
+            background = [item.get("status") for item in (probe.get("body") or {}).get("side", [])
+                          if item.get("kind") == "background" and item.get("peer") == peer]
+            expected_background = matched_status if self.matched_branch else 500
+            checks["negative_control_is_observable"] = background == [expected_background]
+            entry["negative_control"] = {"service": self.negative_control_service, "statuses": background}
         return {
             "episode_id": self.episode_id,
             "phase": phase,
             "passed": all(checks.values()),
             "checks": checks,
-            "entry_probe": {"trace_id": probe.get("trace_id"), "status": probe.get("status")},
+            "entry_probe": entry,
         }
 
     def wait_verified(self, phase: str) -> dict[str, Any]:
@@ -247,17 +276,52 @@ class RCA60Runtime:
                 raise RuntimeError(f"RCA60 {phase} 验证超时：{json.dumps(latest, ensure_ascii=False)}")
             time.sleep(self.poll_seconds)
 
+    def _apply_manifest(self) -> None:
+        if self.matched_branch:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".yaml") as handle:
+                yaml.safe_dump_all(manifest_for_episode(self.row), handle, sort_keys=False)
+                handle.flush()
+                self._run("apply", "-f", handle.name)
+            return
+        if self.negative_control_service is None:
+            self._run("apply", "-f", str(self.manifest_path))
+            return
+        manifests = list(yaml.safe_load_all(self.manifest_path.read_text(encoding="utf-8")))
+        controls = [item for item in manifests if item and item.get("kind") == "Deployment"
+                    and item.get("metadata", {}).get("name") == self.negative_control_service]
+        if len(controls) != 1:
+            raise ValueError("The background negative control must identify one deployment")
+        variables = self._container(controls[0]).get("env", [])
+        error = [item for item in variables if item.get("name") == "RCA_BUSINESS_ERROR"]
+        if len(error) != 1:
+            raise ValueError("The background negative control must expose one business error setting")
+        error[0]["value"] = "500"
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".yaml") as handle:
+            yaml.safe_dump_all(manifests, handle, sort_keys=False)
+            handle.flush()
+            self._run("apply", "-f", handle.name)
+
+    def _wait_for_baseline_resources(self) -> None:
+        self._run("wait", "--for=condition=Available", "deployments", "--all", "-n", self.namespace, "--timeout=180s")
+        if self.matched_branch:
+            target = self.row["topology"]["background_chain"][-1]
+            kind, patch = fault_patch(self.row, target=target)
+            self._patch_fault(kind, target, patch)
+
+    def _patch_fault(self, kind: str, target: str, patch: dict) -> None:
+        self._run("patch", kind, target, "-n", self.namespace, "--type", "strategic", "--patch", json.dumps(patch, ensure_ascii=False))
+
     def deploy(self) -> dict[str, Any]:
         self._assert_inactive(missing_ok=True)
-        self._run("apply", "-f", str(self.manifest_path))
-        self._run("wait", "--for=condition=Available", "deployments", "--all", "-n", self.namespace, "--timeout=180s")
+        self._apply_manifest()
+        self._wait_for_baseline_resources()
         return self.wait_verified("baseline")
 
     def inject(self) -> dict[str, Any]:
         self._assert_inactive()
         baseline = self.wait_verified("baseline")
         kind, patch = fault_patch(self.row)
-        self._run("patch", kind, "payment", "-n", self.namespace, "--type", "strategic", "--patch", json.dumps(patch, ensure_ascii=False))
+        self._patch_fault(kind, self.target, patch)
         self._injected = True
         try:
             verification = self.wait_verified("injected")
@@ -272,10 +336,10 @@ class RCA60Runtime:
             raise RuntimeError(f"拒绝恢复其他 episode：{active}")
         if active is None and not self._injected:
             return {"episode_id": self.episode_id, "status": "already_recovered", "passed": True}
-        self._run("apply", "-f", str(self.manifest_path))
+        self._apply_manifest()
         for kind in ("service", "deployment"):
-            self._run("annotate", kind, "payment", "-n", self.namespace, f"{EPISODE_ANNOTATION}-", "--overwrite")
-        self._run("wait", "--for=condition=Available", "deployments", "--all", "-n", self.namespace, "--timeout=180s")
+            self._run("annotate", kind, self.target, "-n", self.namespace, f"{EPISODE_ANNOTATION}-", "--overwrite")
+        self._wait_for_baseline_resources()
         verification = self.wait_verified("recovered")
         self._injected = False
         return {"episode_id": self.episode_id, "status": "recovered", "verification": verification, "passed": verification["passed"]}
@@ -297,7 +361,7 @@ def main() -> int:
     action.add_argument("--delete", action="store_true")
     args = parser.parse_args()
     try:
-        row = load_episode(args.plan, args.episode_id)
+        row = profile_episode(load_episode(args.plan, args.episode_id), active_profile())
         runtime = RCA60Runtime(row)
         if args.deploy:
             result = runtime.deploy()
