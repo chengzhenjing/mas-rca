@@ -115,6 +115,7 @@ class RCA60Runtime:
         self.timeout_seconds = timeout_seconds
         self.negative_control_service = None
         self.matched_branch = row.get("case_profile") == MATCHED_BRANCH
+        self.healthy_background = self.matched_branch and os.environ.get("RCA60_HEALTHY_BACKGROUND") == "1"
         if self.matched_branch:
             self.negative_control_service = row["topology"]["background_chain"][0]
         if os.environ.get("RCA60_BACKGROUND_NEGATIVE_CONTROL") == "1":
@@ -254,7 +255,7 @@ class RCA60Runtime:
             peer = f"http://{self.negative_control_service}:{BASE_PORT}/work"
             background = [item.get("status") for item in (probe.get("body") or {}).get("side", [])
                           if item.get("kind") == "background" and item.get("peer") == peer]
-            expected_background = matched_status if self.matched_branch else 500
+            expected_background = 200 if self.healthy_background else matched_status if self.matched_branch else 500
             checks["negative_control_is_observable"] = background == [expected_background]
             entry["negative_control"] = {"service": self.negative_control_service, "statuses": background}
         return {
@@ -303,7 +304,7 @@ class RCA60Runtime:
 
     def _wait_for_baseline_resources(self) -> None:
         self._run("wait", "--for=condition=Available", "deployments", "--all", "-n", self.namespace, "--timeout=180s")
-        if self.matched_branch:
+        if self.matched_branch and not self.healthy_background:
             target = self.row["topology"]["background_chain"][-1]
             kind, patch = fault_patch(self.row, target=target)
             self._patch_fault(kind, target, patch)

@@ -195,6 +195,7 @@ def main() -> int:
         }
     pending = [job for job in jobs() if f"{job['case']}:{job['arm']}" not in runs]
     decision_report = os.environ.get("RCA60_EARLY_DECISION_REPORT")
+    watch_all_arms = os.environ.get("RCA60_STOP_ON_CERTIFIED_RANKING") == "1"
     certified = False
     save({
         "started_at": started_at, "updated_at": now(), "mode": "vanilla_plus_one",
@@ -212,15 +213,16 @@ def main() -> int:
     first_start = {cluster: started + index * stagger for index, (cluster, _) in enumerate(CLUSTERS)}
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(CLUSTERS)) as pool:
         while pending or running:
-            if decision_report and pending and ARMS == ("full",) and Path(decision_report).is_file():
+            if decision_report and pending and (ARMS == ("full",) or watch_all_arms) and Path(decision_report).is_file():
                 proof = json.loads(Path(decision_report).read_text(encoding="utf-8"))
                 margins = proof.get("vs_full", {})
-                certified = (proof.get("revised_full_run") == RUN_NAME and len(margins) == 6
+                run_field = "revised_full_run" if ARMS == ("full",) else "run_name"
+                certified = (proof.get(run_field) == RUN_NAME and len(margins) == 6
                              and proof.get("expected_runs") == 7 * len(CASES)
                              and proof.get("eligible_for_early_conclusion") is True
                              and all(pair["final_margin_min"] > 0 for pair in margins.values()))
                 if certified:
-                    print(f"Final ranking certified; skipped {len(pending)} pending Full runs.", flush=True)
+                    print(f"Final ranking certified; skipped {len(pending)} pending runs.", flush=True)
                     pending.clear()
             while pending and available:
                 ready_index = next((i for i, job in enumerate(pending)

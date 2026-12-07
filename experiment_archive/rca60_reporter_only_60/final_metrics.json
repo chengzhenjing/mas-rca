@@ -1,0 +1,69 @@
+{
+  "run": "rca60_reporter_only_60_v1",
+  "model": "qwen3.8-flash",
+  "design_sha256": "7ca20e2476f1bec0d6ee7b168c12bbb1d817c512fad87dffbd6ed8022e4639f5",
+  "definitions": {
+    "success_rate": "Fraction with the exact root component, system level and fault type",
+    "mean_diagnosis_seconds": "Mean diagnosis duration (TTA), in seconds",
+    "mean_llm_tokens": "Mean sum of model input and output tokens per case",
+    "mean_rounds": "Mean number of diagnostic rounds completed per case"
+  },
+  "per_arm": {
+    "vanilla_fixed4": {
+      "cases": 60,
+      "correct": 35,
+      "success_rate": 0.5833333333333334,
+      "mean_diagnosis_seconds": 295.65447690486906,
+      "mean_llm_tokens": 356327.36666666664,
+      "mean_rounds": 4
+    },
+    "vanilla_dynamic_team": {
+      "cases": 60,
+      "correct": 54,
+      "success_rate": 0.9,
+      "mean_diagnosis_seconds": 364.92586949666344,
+      "mean_llm_tokens": 368799.18333333335,
+      "mean_rounds": 4
+    },
+    "vanilla_marginal_stop": {
+      "cases": 60,
+      "correct": 34,
+      "success_rate": 0.5666666666666667,
+      "mean_diagnosis_seconds": 307.03037556409834,
+      "mean_llm_tokens": 305008.05,
+      "mean_rounds": 3.2666666666666666
+    },
+    "vanilla_calibration": {
+      "cases": 60,
+      "correct": 36,
+      "success_rate": 0.6,
+      "mean_diagnosis_seconds": 490.10255523522693,
+      "mean_llm_tokens": 429277.35,
+      "mean_rounds": 4
+    },
+    "vanilla_memory": {
+      "cases": 60,
+      "correct": 35,
+      "success_rate": 0.5833333333333334,
+      "mean_diagnosis_seconds": 314.7284800887108,
+      "mean_llm_tokens": 695143.9166666666,
+      "mean_rounds": 4
+    },
+    "vanilla_fixed4_experts4": {
+      "cases": 60,
+      "correct": 48,
+      "success_rate": 0.8,
+      "mean_diagnosis_seconds": 351.5514087557793,
+      "mean_llm_tokens": 487016.01666666666,
+      "mean_rounds": 4
+    },
+    "full": {
+      "cases": 60,
+      "correct": 56,
+      "success_rate": 0.9333333333333333,
+      "mean_diagnosis_seconds": 808.4698676745097,
+      "mean_llm_tokens": 846218.4166666666,
+      "mean_rounds": 3.783333333333333
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "counts": {
+    "runs": 420,
+    "masked_log_attempts": 3833,
+    "trace_queries": 2962,
+    "trace_log_origins": 26472,
+    "invalid_log_requests": 2
+  },
+  "violations": []
+}

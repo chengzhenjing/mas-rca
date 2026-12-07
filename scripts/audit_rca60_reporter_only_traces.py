@@ -1,0 +1,88 @@
+"""Check that completed RCA60 model calls received only reporter logs."""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import re
+
+
+MASK_REJECTION = "application logs are unavailable under the observation scope"
+NATIVE_OBSERVATIONS = {"exec_shell", "get_logs", "get_traces", "read_traces", "get_metrics", "read_metrics"}
+TRACE_ORIGIN = re.compile(r'"_log_service"\s*:\s*"([^"\\]+)"')
+NONEMPTY_TRACE = re.compile(r'"trace_count"\s*:\s*[1-9]')
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def tool_outputs(trace):
+    seen = set()
+    for call in trace["llm_calls"]:
+        for message in call["messages"]:
+            content = message.get("content")
+            if message.get("role") != "tool" or not isinstance(content, str) or content in seen:
+                continue
+            seen.add(content)
+            try:
+                record = json.loads(content)
+            except ValueError:
+                continue
+            if isinstance(record, dict):
+                source = record.get("source") or record
+                yield source.get("tool"), source.get("parameters", {}).get("service"), record
+
+
+def audit(work, manifest):
+    visibility = {
+        case["episode_id"]: set(case["visible_application_logs"])
+        for case in read_json(manifest)["cases"]
+    }
+    state = read_json(work / "status.json")
+    cohort = read_json(work / "cohort.json")
+    if set(cohort["cases"]) != set(visibility) or cohort["observation_scope"] != "reporter_only":
+        raise ValueError("The run is not the reporter-only cohort in the case manifest")
+
+    counts, violations = Counter(), []
+    for key, run in state["runs"].items():
+        if run["status"] != "completed":
+            continue
+        visible = visibility[run["case"]]
+        trace = read_json(Path(run["trace_path"]))
+        counts["runs"] += 1
+        for tool, target, record in tool_outputs(trace):
+            output = record.get("output", "")
+            if tool in NATIVE_OBSERVATIONS:
+                violations.append((key, tool, "unscoped observation"))
+            elif tool == "inspect_logs" and target not in visible:
+                if target is None and record.get("ok") is False and output.startswith("[ERROR]"):
+                    counts["invalid_log_requests"] += 1
+                    continue
+                counts["masked_log_attempts"] += 1
+                if MASK_REJECTION not in output or record.get("ok") is not False:
+                    violations.append((key, tool, "missing mask rejection"))
+            elif tool == "inspect_call_chain":
+                counts["trace_queries"] += 1
+                # Tool output may be trimmed before delivery to the model.
+                origins = TRACE_ORIGIN.findall(output)
+                counts["trace_log_origins"] += len(origins)
+                if set(origins) - visible or (target not in visible and NONEMPTY_TRACE.search(output)):
+                    violations.append((key, tool, "non-reporter trace evidence"))
+    return {"counts": dict(counts), "violations": violations}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("work", type=Path)
+    parser.add_argument("cases", type=Path)
+    args = parser.parse_args()
+    report = audit(args.work, args.cases)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 1 if report["violations"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -123,6 +123,7 @@ def main():
             if variant_work:
                 scored = compare_variant(scored, scoring.summarize(variant_work), lock, variant_lock)
             result = review(scored, lock)
+            result["run_name"] = work.name
             if variant_work:
                 result["revised_full_run"] = variant_work.name
                 result["reused_full_traces"] = sum(

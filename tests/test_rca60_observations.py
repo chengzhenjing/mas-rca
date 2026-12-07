@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -67,6 +68,31 @@ class RCA60ObservationTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await backend.execute(CALL_CHAIN, {"service": "not-in-scope"})
 
+    async def test_reporter_only_hides_downstream_logs_and_spans(self):
+        with patch.dict("os.environ", {"RCA60_REPORTER_LOGS_ONLY": "1"}):
+            backend = self.backend()
+
+        downstream = next(service for service in backend.services if service != "frontend")
+
+        async def pods(service):
+            self.assertEqual(service, "frontend")
+            return [{"metadata": {"name": "frontend-pod"}, "status": {"phase": "Running"},
+                     "spec": {"containers": [{"name": "chain"}]}}]
+
+        async def kubectl(*args):
+            self.assertEqual(args[:2], ("logs", "frontend-pod"))
+            return '{"event":"request_complete","service":"frontend","trace_id":"t","status":503}'
+
+        backend._pods = pods
+        backend._kubectl = kubectl
+        hidden = await backend.execute("inspect_logs", {"service": downstream})
+        self.assertIn("unavailable", hidden)
+        chain = json.loads(await backend.execute(CALL_CHAIN, {"service": "frontend"}))
+        self.assertEqual(chain["trace_count"], 1)
+        self.assertEqual([event["service"] for event in chain["traces"][0]["events"]], ["frontend"])
+        hidden_chain = json.loads(await backend.execute(CALL_CHAIN, {"service": downstream}))
+        self.assertEqual(hidden_chain["trace_count"], 0)
+
     async def test_native_trace_exports_are_not_faked(self):
         backend = self.backend()
         self.assertIn(CALL_CHAIN, backend.actions)
@@ -77,6 +103,39 @@ class RCA60ObservationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(roles[1].tools, ("inspect_usage",))
         self.assertNotIn("get_traces", roles[0].description)
         self.assertNotIn("get_metrics", roles[1].description)
+
+
+    async def test_telemetry_gap_preserves_live_state_and_selected_config(self):
+        with patch.dict("os.environ", {"RCA60_TELEMETRY_GAP": "1"}):
+            backend = self.backend()
+
+        async def kubectl(*args):
+            if args[1] == "deployment":
+                return json.dumps({"spec": {"template": {"spec": {"containers": [{
+                    "name": "chain",
+                    "ports": [{"containerPort": 18080}],
+                    "env": [{"name": "MAIN_NEXT", "value": "http://payment"},
+                            {"name": "PORT", "value": "18081"},
+                            {"name": "RCA_ACCEPT_VERSION", "value": "v2"}],
+                }]}}}})
+            if args[1] == "service":
+                return json.dumps({"spec": {"selector": {"app": "payment"}, "ports": [{"port": 8080}]}})
+            self.assertEqual(args[1], "endpoints")
+            return json.dumps({"subsets": []})
+        backend._kubectl = kubectl
+
+        self.assertIn("unavailable", (await backend.opening_observation("frontend"))["excerpt"])
+        self.assertIn("unavailable", await backend.execute(CALL_CHAIN, {"service": "frontend"}))
+        for target in backend.services:
+            self.assertIn("unavailable", await backend.execute("inspect_logs", {"service": target}))
+        deployment = json.loads(await backend.execute("inspect_config", {"service": "frontend", "view": "deployment"}))
+        self.assertEqual(deployment["containers"][0]["env"], [{"name": "RCA_ACCEPT_VERSION", "value": "v2"}])
+        self.assertEqual(deployment["containers"][0]["ports"], [{"containerPort": 18080}])
+        service = json.loads(await backend.execute("inspect_config", {"service": "frontend", "view": "service"}))
+        self.assertNotIn("selector", service)
+        self.assertEqual(service["ports"], [{"port": 8080}])
+        endpoints = json.loads(await backend.execute("inspect_runtime", {"service": "frontend", "view": "endpoints"}))
+        self.assertEqual(endpoints["subsets"], [])
 
 
 if __name__ == "__main__":

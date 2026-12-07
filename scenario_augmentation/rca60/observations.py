@@ -14,6 +14,8 @@ from .design import PROTOCOL
 
 CALL_CHAIN = "inspect_call_chain"
 REMOVED_NATIVE_TOOLS = {"get_traces", "read_traces", "get_metrics", "read_metrics"}
+TELEMETRY_GAP_BRIEF = "遥测缺失：业务日志和调用链不可用，部署配置中的调用路由和监听端口变量及 Service 选择器不可见。"
+TELEMETRY_GAP_ENV_FIELDS = {"MAIN_NEXT", "INDEPENDENT_NEXTS", "BACKGROUND_NEXT", "PORT"}
 
 
 def scoped_roles(roles):
@@ -43,6 +45,13 @@ class RCA60ObservationBackend(ObservationBackend):
         self.opening_dependency_failure = None
         self.opening_dependency_ambiguity = None
         self.matched_branch = active_profile() == MATCHED_BRANCH
+        self.telemetry_gap = os.environ.get("RCA60_TELEMETRY_GAP") == "1"
+        self.visible_logs = (
+            (ticket["reporting_service"],)
+            if os.environ.get("RCA60_REPORTER_LOGS_ONLY") == "1" else tuple(self.services)
+        )
+        if self.telemetry_gap:
+            self.visible_logs = ()
         self.tools = [tool for tool in self.tools if tool["function"]["name"] not in REMOVED_NATIVE_TOOLS]
         self.tools.append({
             "type": "function",
@@ -61,6 +70,10 @@ class RCA60ObservationBackend(ObservationBackend):
 
     def brief(self, intake):
         brief = super().brief(intake)
+        if self.telemetry_gap:
+            brief += "\n" + TELEMETRY_GAP_BRIEF
+        elif len(self.visible_logs) < len(self.services):
+            brief += "\n业务日志及由日志聚合的调用观测仅覆盖报障服务。其余服务的运行状态和部署配置仍可查询。"
         if self.matched_branch:
             brief += "\n多个依赖异常时，请用调用观测和运行配置核实哪些异常会传播到报障入口。"
         return brief
@@ -111,12 +124,14 @@ class RCA60ObservationBackend(ObservationBackend):
     async def execute(self, name, parameters):
         if name == CALL_CHAIN:
             self._validate_call_chain(parameters.get("service"))
+            if self.telemetry_gap:
+                return "[ERROR] Call chains are unavailable under the observation scope."
             return await self._call_chain(parameters["service"])
         return await super().execute(name, parameters)
 
     async def _call_chain(self, selected_service):
         traces = {}
-        for service in self.services:
+        for service in self.visible_logs:
             try:
                 output = await self._observe("inspect_logs", service)
             except ValueError as exc:
@@ -178,6 +193,8 @@ class RCA60ObservationBackend(ObservationBackend):
         return f"pod={pod_name} container={container}\n{output}"
 
     async def _observe(self, name, service, view=None, peer=None):
+        if name == "inspect_logs" and service not in self.visible_logs:
+            return "[ERROR] This service's application logs are unavailable under the observation scope."
         if name == "inspect_logs" and self.matched_branch:
             output = await super()._observe(name, service, view, peer)
             lines = []
@@ -205,15 +222,21 @@ class RCA60ObservationBackend(ObservationBackend):
             if view == "service":
                 output = await self._kubectl("get", "service", service, "-o", "json")
                 resource = json.loads(output)
-                return json.dumps({
-                    "kind": "Service", "name": service,
-                    "selector": resource.get("spec", {}).get("selector"),
-                    "ports": resource.get("spec", {}).get("ports"),
-                }, ensure_ascii=False)
+                config = {"kind": "Service", "name": service}
+                if not self.telemetry_gap:
+                    config["selector"] = resource.get("spec", {}).get("selector")
+                config["ports"] = resource.get("spec", {}).get("ports")
+                return json.dumps(config, ensure_ascii=False)
             output = await self._kubectl("get", "deployment", service, "-o", "json")
             resource = json.loads(output)
             spec = resource.get("spec", {})
             containers = spec.get("template", {}).get("spec", {}).get("containers", []) or []
+            visible_env_fields = {
+                "PORT", "MAIN_NEXT", "INDEPENDENT_NEXTS", "BACKGROUND_NEXT",
+                "RCA_FORCE_NOT_READY", "RCA_BUSINESS_ERROR", "RCA_ACCEPT_VERSION",
+            }
+            if self.telemetry_gap:
+                visible_env_fields -= TELEMETRY_GAP_ENV_FIELDS
             return json.dumps({
                 "kind": "Deployment", "name": service,
                 "desired_replicas": spec.get("replicas"),
@@ -223,10 +246,8 @@ class RCA60ObservationBackend(ObservationBackend):
                 "containers": [{
                     "name": container.get("name"),
                     "ports": container.get("ports"),
-                    "env": [item for item in container.get("env", []) or [] if item.get("name") in {
-                        "PORT", "MAIN_NEXT", "INDEPENDENT_NEXTS", "BACKGROUND_NEXT",
-                        "RCA_FORCE_NOT_READY", "RCA_BUSINESS_ERROR", "RCA_ACCEPT_VERSION",
-                    }],
+                    "env": [item for item in container.get("env", []) or []
+                            if item.get("name") in visible_env_fields],
                     "readinessProbe": container.get("readinessProbe"),
                     "livenessProbe": container.get("livenessProbe"),
                 } for container in containers],

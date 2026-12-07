@@ -14,13 +14,15 @@ from run_rca60_mechanism_study import (
     DESIGN, FIXED4_ARMS, FIXED_CONTROL, FIXED_FOUR_EXPERTS, LEGACY_FIXED4_ARMS, MODEL, ONLINE_ARMS, ROOT, cohort,
 )
 from summarize_rca60_g001_additive import evaluate, mechanism_observations
+from scenario_augmentation.rca60.observations import TELEMETRY_GAP_BRIEF
 
 
 def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def evaluate_run(record, episode, arm, model, background_control=False, fixed4_additive=False, route_variant=False):
+def evaluate_run(record, episode, arm, model, background_control=False, fixed4_additive=False,
+                 route_variant=False, observation_scope=None):
     path = Path(record["result_path"])
     result = read_json(path)
     trace = read_json(path.parent / "trace.json")
@@ -78,13 +80,26 @@ def evaluate_run(record, episode, arm, model, background_control=False, fixed4_a
             expected = {"business_http_500": 500, "api_contract_v1_v2": 422}.get(episode["faults"][0]["mechanism"], 503)
             checks["case_profile"] = augmentation["case_profile"] == profile
             checks["matched_entry_control"] = [phase["entry_probe"]["status"] for phase in phases] == [200, expected, 200]
+        background_status = 200 if observation_scope in {"reporter_only", "telemetry_gap_v1"} else expected
         checks["background_negative_control"] = all(
-            phase["entry_probe"]["negative_control"]["statuses"] == [expected] for phase in phases
+            phase["entry_probe"]["negative_control"]["statuses"] == [background_status] for phase in phases
         )
         checks["main_chain_inferred_from_observations"] = not any(
             "Controlled RCA chain; main chain" in message.get("content", "")
             for call in trace["llm_calls"] for message in call["messages"]
             if message.get("role") == "user"
+        )
+    if observation_scope == "reporter_only":
+        checks["reporter_only_observations"] = any(
+            "业务日志及由日志聚合的调用观测仅覆盖报障服务" in message["content"]
+            for call in trace["llm_calls"] for message in call["messages"]
+            if message.get("role") == "user" and isinstance(message.get("content"), str)
+        )
+    if observation_scope == "telemetry_gap_v1":
+        checks["telemetry_gap_observations"] = any(
+            TELEMETRY_GAP_BRIEF in message["content"]
+            for call in trace["llm_calls"] for message in call["messages"]
+            if message.get("role") == "user" and isinstance(message.get("content"), str)
         )
     return {
         "case": episode["episode_id"], "group": episode["group_id"], "arm": arm,
@@ -141,7 +156,7 @@ def summarize(work):
                 try:
                     rows[case, arm] = evaluate_run(record, episode, arm, lock.get("model", MODEL),
                                                    lock.get("background_negative_control", False), fixed4_additive,
-                                                   route_variant)
+                                                   route_variant, lock.get("observation_scope"))
                 except (KeyError, OSError, ValueError) as exc:
                     problems[key] = f"Artifact verification failed: {exc}"
             elif record["status"] == "failed":

@@ -1,0 +1,53 @@
+{
+  "source_run": "rca60_reporter_only_60_v1",
+  "source_cohort_sha256": "733af884d366d7e6699cba7acad7f3e8ec40790563920a5817af7865bbe377db",
+  "source_summary_sha256": "93becca912460fe736e61f5e8f1f85e4c240512d5012f2b72236436c660d8fed",
+  "model": "qwen3.8-flash",
+  "temperature": 0,
+  "arms": [
+    "full",
+    "vanilla_dynamic_team"
+  ],
+  "selection": "Jointly solved memory-block tails, one per mechanism, with deepest fault first and case ID as tiebreak.",
+  "observation_scope": "telemetry_gap_v1",
+  "hidden_evidence": [
+    "all application logs",
+    "all derived call chains",
+    "Service selectors",
+    "BACKGROUND_NEXT",
+    "INDEPENDENT_NEXTS",
+    "MAIN_NEXT",
+    "PORT"
+  ],
+  "observation_code_sha256": "3a748b3844b7e2a7f3f187d65aab89fa5b18d2e83dc6a4422842685f38236e1e",
+  "cases": [
+    {
+      "case": "rca-407942",
+      "group": "g033",
+      "mechanism": "business_http_500",
+      "fault_depth": 5,
+      "full_memory_input_sha256": "ca753f6802575a2f7fe359fe1ac0a38029f8b39c7551caa9e392b1c6ce9d9987"
+    },
+    {
+      "case": "rca-514807",
+      "group": "g052",
+      "mechanism": "api_contract_v1_v2",
+      "fault_depth": 3,
+      "full_memory_input_sha256": "764ac68b77fa6dab027b999be73a0422706bfc47931626136a40ae818cb37f50"
+    },
+    {
+      "case": "rca-820967",
+      "group": "g055",
+      "mechanism": "process_listen_port",
+      "fault_depth": 2,
+      "full_memory_input_sha256": "5ada42734281623bc4686cb632e03582496650c1a915f038e7101487f661ac33"
+    },
+    {
+      "case": "rca-256851",
+      "group": "g006",
+      "mechanism": "service_selector",
+      "fault_depth": 4,
+      "full_memory_input_sha256": "b802d65ef65c6351b2b56ac596f310a14f3ac8ebe69882f69adb26ceda19c2f2"
+    }
+  ]
+}

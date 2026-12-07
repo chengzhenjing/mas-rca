@@ -87,6 +87,10 @@ def opening_rosters(design: dict, episodes: list[dict]) -> dict:
 
 
 def configure(args, episodes, openings, design, memory_blocks, four_expert_rosters):
+    if "observation_scope" in design:
+        if design["observation_scope"] != "reporter_only" or design.get("case_profile") != "matched_branch_v1":
+            raise ValueError("Reporter-only scope requires the matched-branch runtime profile")
+        os.environ.update(RCA60_REPORTER_LOGS_ONLY="1", RCA60_HEALTHY_BACKGROUND="1")
     os.environ.update(
         RCA60_RUN_NAME=args.run_name,
         RCA60_CASES=",".join(row["episode_id"] for row in episodes),
@@ -254,6 +258,9 @@ def main() -> int:
             for path in ("scenario_augmentation/rca60/case_profile.py", "scenario_augmentation/rca60/episode.py",
                          "scenario_augmentation/rca60/manifests.py"):
                 payload["code_sha256"][path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+        if design.get("observation_scope") == "reporter_only":
+            payload["observation_scope"] = "reporter_only"
+            payload["background_status"] = 200
         if args.fixed4_additive:
             payload["baseline_arm"] = FIXED_CONTROL
             payload["online_memory_case_order"] = [case for block in memory_blocks for case in block]

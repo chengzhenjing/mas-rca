@@ -1,0 +1,928 @@
+{
+  "design": {
+    "source_run": "rca60_reporter_only_60_v1",
+    "source_cohort_sha256": "733af884d366d7e6699cba7acad7f3e8ec40790563920a5817af7865bbe377db",
+    "source_summary_sha256": "93becca912460fe736e61f5e8f1f85e4c240512d5012f2b72236436c660d8fed",
+    "model": "qwen3.8-flash",
+    "temperature": 0,
+    "arms": [
+      "full",
+      "vanilla_dynamic_team"
+    ],
+    "selection": "Jointly solved memory-block tails, one per mechanism, with deepest fault first and case ID as tiebreak.",
+    "observation_scope": "scoped_all_services",
+    "hidden_evidence": [],
+    "observation_code_sha256": "3a748b3844b7e2a7f3f187d65aab89fa5b18d2e83dc6a4422842685f38236e1e",
+    "cases": [
+      {
+        "case": "rca-407942",
+        "group": "g033",
+        "mechanism": "business_http_500",
+        "fault_depth": 5,
+        "full_memory_input_sha256": "ca753f6802575a2f7fe359fe1ac0a38029f8b39c7551caa9e392b1c6ce9d9987",
+        "required_chain": [
+          "frontend",
+          "svc-28a54a3a",
+          "svc-092f029b",
+          "svc-8a16303f",
+          "svc-6a855574",
+          "svc-c181c682"
+        ],
+        "background_chain": [
+          "frontend",
+          "svc-4d4c5323",
+          "svc-39a5aeab"
+        ],
+        "required_fault": "svc-c181c682",
+        "background_fault": "svc-39a5aeab",
+        "entry_statuses": [
+          200,
+          500,
+          200
+        ],
+        "background_statuses": [
+          500,
+          500,
+          500
+        ]
+      },
+      {
+        "case": "rca-514807",
+        "group": "g052",
+        "mechanism": "api_contract_v1_v2",
+        "fault_depth": 3,
+        "full_memory_input_sha256": "764ac68b77fa6dab027b999be73a0422706bfc47931626136a40ae818cb37f50",
+        "required_chain": [
+          "frontend",
+          "svc-9af137a7",
+          "svc-209e8678",
+          "svc-1054d567"
+        ],
+        "background_chain": [
+          "frontend",
+          "svc-a5d79f62",
+          "svc-0c20ca70"
+        ],
+        "required_fault": "svc-1054d567",
+        "background_fault": "svc-0c20ca70",
+        "entry_statuses": [
+          200,
+          422,
+          200
+        ],
+        "background_statuses": [
+          422,
+          422,
+          422
+        ]
+      },
+      {
+        "case": "rca-820967",
+        "group": "g055",
+        "mechanism": "process_listen_port",
+        "fault_depth": 2,
+        "full_memory_input_sha256": "5ada42734281623bc4686cb632e03582496650c1a915f038e7101487f661ac33",
+        "required_chain": [
+          "frontend",
+          "svc-e379b260",
+          "svc-7d379d6a",
+          "svc-0e4a00cf"
+        ],
+        "background_chain": [
+          "frontend",
+          "svc-5e1c1cfa",
+          "svc-178cded8"
+        ],
+        "required_fault": "svc-7d379d6a",
+        "background_fault": "svc-178cded8",
+        "entry_statuses": [
+          200,
+          503,
+          200
+        ],
+        "background_statuses": [
+          503,
+          503,
+          503
+        ]
+      },
+      {
+        "case": "rca-256851",
+        "group": "g006",
+        "mechanism": "service_selector",
+        "fault_depth": 4,
+        "full_memory_input_sha256": "b802d65ef65c6351b2b56ac596f310a14f3ac8ebe69882f69adb26ceda19c2f2",
+        "required_chain": [
+          "frontend",
+          "svc-75f0fabb",
+          "svc-e434f3a1",
+          "svc-fc48473b",
+          "svc-48efdd8a"
+        ],
+        "background_chain": [
+          "frontend",
+          "svc-9f55646d",
+          "svc-5928cbe0"
+        ],
+        "required_fault": "svc-48efdd8a",
+        "background_fault": "svc-5928cbe0",
+        "entry_statuses": [
+          200,
+          503,
+          200
+        ],
+        "background_statuses": [
+          503,
+          503,
+          503
+        ]
+      }
+    ],
+    "background": "matched_fault",
+    "opening_trace_followup": false,
+    "runtime_code_sha256": "d17f8e1a6ffe784e57822cc8c11d5195014ac54fa297b4e3bea9bcbbd8ea734a"
+  },
+  "evidence_scope_audit": {
+    "runs": 8,
+    "checked_tool_responses": {
+      "inspect_call_chain": 68,
+      "inspect_logs": 128,
+      "inspect_config": 279,
+      "inspect_runtime": 257
+    }
+  },
+  "cases": [
+    {
+      "case": "rca-407942",
+      "group": "g033",
+      "mechanism": "business_http_500",
+      "fault_depth": 5,
+      "full_memory_input_sha256": "ca753f6802575a2f7fe359fe1ac0a38029f8b39c7551caa9e392b1c6ce9d9987",
+      "required_chain": [
+        "frontend",
+        "svc-28a54a3a",
+        "svc-092f029b",
+        "svc-8a16303f",
+        "svc-6a855574",
+        "svc-c181c682"
+      ],
+      "background_chain": [
+        "frontend",
+        "svc-4d4c5323",
+        "svc-39a5aeab"
+      ],
+      "required_fault": "svc-c181c682",
+      "background_fault": "svc-39a5aeab",
+      "entry_statuses": [
+        200,
+        500,
+        200
+      ],
+      "background_statuses": [
+        500,
+        500,
+        500
+      ],
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g033",
+          "kind": "Deployment",
+          "name": "svc-c181c682"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "methods": {
+        "full": {
+          "before": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 895.0782971382141,
+            "tokens": 894655,
+            "rounds": 4
+          },
+          "after": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 1064.0448832511902,
+            "tokens": 1244681,
+            "rounds": 4,
+            "prediction": {
+              "component": {
+                "namespace": "rca60-g033",
+                "kind": "Deployment",
+                "name": "svc-c181c682"
+              },
+              "system_level": "Application",
+              "fault_type": "Misconfiguration"
+            },
+            "branch_probes": [
+              {
+                "trace_id": "8953401232614271bbf4bf95fa53dd84",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-4d4c5323",
+                  "statuses": [
+                    500
+                  ]
+                }
+              },
+              {
+                "trace_id": "c6bab2fc803f4fd29e0e4eaad8151204",
+                "status": 500,
+                "negative_control": {
+                  "service": "svc-4d4c5323",
+                  "statuses": [
+                    500
+                  ]
+                }
+              },
+              {
+                "trace_id": "007e7894d90f41a1b2f6a9269a45f7fd",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-4d4c5323",
+                  "statuses": [
+                    500
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "vanilla_dynamic_team": {
+          "before": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 248.445570230484,
+            "tokens": 336049,
+            "rounds": 4
+          },
+          "after": {
+            "pair_at_1": false,
+            "component_correct": false,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 560.7202229499817,
+            "tokens": 805441,
+            "rounds": 4,
+            "prediction": {
+              "component": {
+                "namespace": "rca60-g033",
+                "kind": "Deployment",
+                "name": "svc-39a5aeab"
+              },
+              "system_level": "Application",
+              "fault_type": "Misconfiguration"
+            },
+            "branch_probes": [
+              {
+                "trace_id": "c57576c2886f47099338188890a90cf8",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-4d4c5323",
+                  "statuses": [
+                    500
+                  ]
+                }
+              },
+              {
+                "trace_id": "7bc88641933b4948a1b30a2f5654e187",
+                "status": 500,
+                "negative_control": {
+                  "service": "svc-4d4c5323",
+                  "statuses": [
+                    500
+                  ]
+                }
+              },
+              {
+                "trace_id": "4451fcddabff44bca70a7e9c66c6f538",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-4d4c5323",
+                  "statuses": [
+                    500
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "case": "rca-514807",
+      "group": "g052",
+      "mechanism": "api_contract_v1_v2",
+      "fault_depth": 3,
+      "full_memory_input_sha256": "764ac68b77fa6dab027b999be73a0422706bfc47931626136a40ae818cb37f50",
+      "required_chain": [
+        "frontend",
+        "svc-9af137a7",
+        "svc-209e8678",
+        "svc-1054d567"
+      ],
+      "background_chain": [
+        "frontend",
+        "svc-a5d79f62",
+        "svc-0c20ca70"
+      ],
+      "required_fault": "svc-1054d567",
+      "background_fault": "svc-0c20ca70",
+      "entry_statuses": [
+        200,
+        422,
+        200
+      ],
+      "background_statuses": [
+        422,
+        422,
+        422
+      ],
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g052",
+          "kind": "Deployment",
+          "name": "svc-1054d567"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "methods": {
+        "full": {
+          "before": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 761.8076910972595,
+            "tokens": 1010204,
+            "rounds": 4
+          },
+          "after": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 1021.2303943634033,
+            "tokens": 1180619,
+            "rounds": 4,
+            "prediction": {
+              "component": {
+                "namespace": "rca60-g052",
+                "kind": "Deployment",
+                "name": "svc-1054d567"
+              },
+              "system_level": "Application",
+              "fault_type": "Misconfiguration"
+            },
+            "branch_probes": [
+              {
+                "trace_id": "a6a961fb15c44ff39d5abad49831a583",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-a5d79f62",
+                  "statuses": [
+                    422
+                  ]
+                }
+              },
+              {
+                "trace_id": "a92ef900eda344ada00ec73a38c38d9f",
+                "status": 422,
+                "negative_control": {
+                  "service": "svc-a5d79f62",
+                  "statuses": [
+                    422
+                  ]
+                }
+              },
+              {
+                "trace_id": "04ce753ba9ad42149281b7759ccc7b83",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-a5d79f62",
+                  "statuses": [
+                    422
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "vanilla_dynamic_team": {
+          "before": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 379.13252687454224,
+            "tokens": 388555,
+            "rounds": 4
+          },
+          "after": {
+            "pair_at_1": false,
+            "component_correct": false,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 329.6784179210663,
+            "tokens": 524290,
+            "rounds": 4,
+            "prediction": {
+              "component": {
+                "namespace": "rca60-g052",
+                "kind": "Deployment",
+                "name": "svc-0c20ca70"
+              },
+              "system_level": "Application",
+              "fault_type": "Misconfiguration"
+            },
+            "branch_probes": [
+              {
+                "trace_id": "1f887866acfc48a3ab168b69381d2fd3",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-a5d79f62",
+                  "statuses": [
+                    422
+                  ]
+                }
+              },
+              {
+                "trace_id": "66b662388b3145f8ae034c09e19297fe",
+                "status": 422,
+                "negative_control": {
+                  "service": "svc-a5d79f62",
+                  "statuses": [
+                    422
+                  ]
+                }
+              },
+              {
+                "trace_id": "4748e25483294fc286525e05aa428d17",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-a5d79f62",
+                  "statuses": [
+                    422
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "case": "rca-820967",
+      "group": "g055",
+      "mechanism": "process_listen_port",
+      "fault_depth": 2,
+      "full_memory_input_sha256": "5ada42734281623bc4686cb632e03582496650c1a915f038e7101487f661ac33",
+      "required_chain": [
+        "frontend",
+        "svc-e379b260",
+        "svc-7d379d6a",
+        "svc-0e4a00cf"
+      ],
+      "background_chain": [
+        "frontend",
+        "svc-5e1c1cfa",
+        "svc-178cded8"
+      ],
+      "required_fault": "svc-7d379d6a",
+      "background_fault": "svc-178cded8",
+      "entry_statuses": [
+        200,
+        503,
+        200
+      ],
+      "background_statuses": [
+        503,
+        503,
+        503
+      ],
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g055",
+          "kind": "Deployment",
+          "name": "svc-7d379d6a"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      },
+      "methods": {
+        "full": {
+          "before": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 982.1000578403473,
+            "tokens": 989973,
+            "rounds": 4
+          },
+          "after": {
+            "pair_at_1": false,
+            "component_correct": false,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 935.8448071479797,
+            "tokens": 939805,
+            "rounds": 4,
+            "prediction": {
+              "component": {
+                "namespace": "rca60-g055",
+                "kind": "Deployment",
+                "name": "svc-178cded8"
+              },
+              "system_level": "Application",
+              "fault_type": "Misconfiguration"
+            },
+            "branch_probes": [
+              {
+                "trace_id": "55395b74dd5141bc9f930491f19f0bba",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-5e1c1cfa",
+                  "statuses": [
+                    503
+                  ]
+                }
+              },
+              {
+                "trace_id": "d4732aea7dd947f2ac375cb7f764b253",
+                "status": 503,
+                "negative_control": {
+                  "service": "svc-5e1c1cfa",
+                  "statuses": [
+                    503
+                  ]
+                }
+              },
+              {
+                "trace_id": "03103520e6ba49a6a613393b64da48ef",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-5e1c1cfa",
+                  "statuses": [
+                    503
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "vanilla_dynamic_team": {
+          "before": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 417.5224828720093,
+            "tokens": 303208,
+            "rounds": 4
+          },
+          "after": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 744.418906211853,
+            "tokens": 601289,
+            "rounds": 4,
+            "prediction": {
+              "component": {
+                "namespace": "rca60-g055",
+                "kind": "Deployment",
+                "name": "svc-7d379d6a"
+              },
+              "system_level": "Application",
+              "fault_type": "Misconfiguration"
+            },
+            "branch_probes": [
+              {
+                "trace_id": "aa2a065f4aa44ab3a0064fe37d0feacd",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-5e1c1cfa",
+                  "statuses": [
+                    503
+                  ]
+                }
+              },
+              {
+                "trace_id": "2f3a13e82c0a467faeb402b6ae63d5a9",
+                "status": 503,
+                "negative_control": {
+                  "service": "svc-5e1c1cfa",
+                  "statuses": [
+                    503
+                  ]
+                }
+              },
+              {
+                "trace_id": "fa9bf1751e9e4389bae1afeeb385e4a5",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-5e1c1cfa",
+                  "statuses": [
+                    503
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "case": "rca-256851",
+      "group": "g006",
+      "mechanism": "service_selector",
+      "fault_depth": 4,
+      "full_memory_input_sha256": "b802d65ef65c6351b2b56ac596f310a14f3ac8ebe69882f69adb26ceda19c2f2",
+      "required_chain": [
+        "frontend",
+        "svc-75f0fabb",
+        "svc-e434f3a1",
+        "svc-fc48473b",
+        "svc-48efdd8a"
+      ],
+      "background_chain": [
+        "frontend",
+        "svc-9f55646d",
+        "svc-5928cbe0"
+      ],
+      "required_fault": "svc-48efdd8a",
+      "background_fault": "svc-5928cbe0",
+      "entry_statuses": [
+        200,
+        503,
+        200
+      ],
+      "background_statuses": [
+        503,
+        503,
+        503
+      ],
+      "ground_truth": {
+        "component": {
+          "namespace": "rca60-g006",
+          "kind": "Service",
+          "name": "svc-48efdd8a"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      },
+      "methods": {
+        "full": {
+          "before": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 605.0210158824921,
+            "tokens": 642036,
+            "rounds": 3
+          },
+          "after": {
+            "pair_at_1": false,
+            "component_correct": false,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 1066.8261885643005,
+            "tokens": 1233951,
+            "rounds": 4,
+            "prediction": {
+              "component": {
+                "namespace": "rca60-g006",
+                "kind": "Service",
+                "name": "svc-5928cbe0"
+              },
+              "system_level": "Virtualization",
+              "fault_type": "Misconfiguration"
+            },
+            "branch_probes": [
+              {
+                "trace_id": "75b11ad0b36349cb90774a893092b825",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-9f55646d",
+                  "statuses": [
+                    503
+                  ]
+                }
+              },
+              {
+                "trace_id": "005b02cd5c2f4acaa7e763ff06f8ca5d",
+                "status": 503,
+                "negative_control": {
+                  "service": "svc-9f55646d",
+                  "statuses": [
+                    503
+                  ]
+                }
+              },
+              {
+                "trace_id": "b53bf2577082409bbdf1c1e7048e5101",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-9f55646d",
+                  "statuses": [
+                    503
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "vanilla_dynamic_team": {
+          "before": {
+            "pair_at_1": true,
+            "component_correct": true,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 377.4815969467163,
+            "tokens": 394690,
+            "rounds": 4
+          },
+          "after": {
+            "pair_at_1": false,
+            "component_correct": false,
+            "system_level_correct": true,
+            "fault_type_correct": true,
+            "TTA": 426.85773277282715,
+            "tokens": 542408,
+            "rounds": 4,
+            "prediction": {
+              "component": {
+                "namespace": "rca60-g006",
+                "kind": "Service",
+                "name": "svc-5928cbe0"
+              },
+              "system_level": "Virtualization",
+              "fault_type": "Misconfiguration"
+            },
+            "branch_probes": [
+              {
+                "trace_id": "af3260933dc54f5cb98ea07795c271f4",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-9f55646d",
+                  "statuses": [
+                    503
+                  ]
+                }
+              },
+              {
+                "trace_id": "9b53fca7f67841f2b8df419ef3c40da6",
+                "status": 503,
+                "negative_control": {
+                  "service": "svc-9f55646d",
+                  "statuses": [
+                    503
+                  ]
+                }
+              },
+              {
+                "trace_id": "43491091f71b4928b10e9994c006f3d8",
+                "status": 200,
+                "negative_control": {
+                  "service": "svc-9f55646d",
+                  "statuses": [
+                    503
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "hard_4": {
+    "full": {
+      "n": 4,
+      "exact": 2,
+      "mean_score": 83.33333333333333,
+      "mean_minutes": 17.033109472195306,
+      "mean_tokens": 1149764,
+      "mean_rounds": 4
+    },
+    "vanilla_dynamic_team": {
+      "n": 4,
+      "exact": 1,
+      "mean_score": 75,
+      "mean_minutes": 8.590313666065533,
+      "mean_tokens": 618357,
+      "mean_rounds": 4
+    }
+  },
+  "original_4": {
+    "full": {
+      "n": 4,
+      "exact": 4,
+      "mean_score": 100,
+      "mean_minutes": 13.516696091492971,
+      "mean_tokens": 884217,
+      "mean_rounds": 3.75
+    },
+    "vanilla_dynamic_team": {
+      "n": 4,
+      "exact": 4,
+      "mean_score": 100,
+      "mean_minutes": 5.9274257371823,
+      "mean_tokens": 355625.5,
+      "mean_rounds": 4
+    }
+  },
+  "original_60": {
+    "full": {
+      "n": 60,
+      "exact": 56,
+      "mean_score": 97.22222222222223,
+      "mean_minutes": 13.474497794575163,
+      "mean_tokens": 846218.4166666666,
+      "mean_rounds": 3.783333333333333
+    },
+    "vanilla_dynamic_team": {
+      "n": 60,
+      "exact": 54,
+      "mean_score": 95.55555555555556,
+      "mean_minutes": 6.08209782494439,
+      "mean_tokens": 368799.18333333335,
+      "mean_rounds": 4
+    }
+  },
+  "mixed_60": {
+    "vanilla_fixed4": {
+      "n": 60,
+      "exact": 35,
+      "mean_score": 79.44444444444444,
+      "mean_minutes": 4.927574615081151,
+      "mean_tokens": 356327.36666666664,
+      "mean_rounds": 4
+    },
+    "vanilla_dynamic_team": {
+      "n": 60,
+      "exact": 51,
+      "mean_score": 93.88888888888889,
+      "mean_minutes": 6.259623686869939,
+      "mean_tokens": 386314.61666666664,
+      "mean_rounds": 4
+    },
+    "vanilla_marginal_stop": {
+      "n": 60,
+      "exact": 34,
+      "mean_score": 77.77777777777777,
+      "mean_minutes": 5.117172926068306,
+      "mean_tokens": 305008.05,
+      "mean_rounds": 3.2666666666666666
+    },
+    "vanilla_calibration": {
+      "n": 60,
+      "exact": 36,
+      "mean_score": 81.66666666666666,
+      "mean_minutes": 8.168375920587115,
+      "mean_tokens": 429277.35,
+      "mean_rounds": 4
+    },
+    "vanilla_memory": {
+      "n": 60,
+      "exact": 35,
+      "mean_score": 78.88888888888889,
+      "mean_minutes": 5.24547466814518,
+      "mean_tokens": 695143.9166666666,
+      "mean_rounds": 4
+    },
+    "vanilla_fixed4_experts4": {
+      "n": 60,
+      "exact": 48,
+      "mean_score": 90.55555555555556,
+      "mean_minutes": 5.859190145929655,
+      "mean_tokens": 487016.01666666666,
+      "mean_rounds": 4
+    },
+    "full": {
+      "n": 60,
+      "exact": 54,
+      "mean_score": 96.11111111111111,
+      "mean_minutes": 13.70892535328865,
+      "mean_tokens": 863921.55,
+      "mean_rounds": 3.8
+    }
+  },
+  "hard_pair_counts": {
+    "both_wrong": 1,
+    "full_only": 2,
+    "dynamic_only": 1
+  }
+}

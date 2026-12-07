@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "plan_sha256": "f187285086332747b63dee3672da08aa006061ac8eaa97bf4f19974b0584527c",
+  "case_profile": "matched_branch_v1",
+  "observation_scope": "reporter_only",
+  "seed": "rca60-reporter-only-60-v1",
+  "selection_rule": "Use eligible RCA180 topology groups disjoint from the prior study and frozen memory. Retain all three supported incidents per group and balance mechanism coverage. Keep the optional background healthy throughout each episode.",
+  "development_groups": [],
+  "confirmation_groups": [
+    "g021",
+    "g015",
+    "g029",
+    "g045",
+    "g011",
+    "g046",
+    "g003",
+    "g052",
+    "g010",
+    "g020",
+    "g035",
+    "g033",
+    "g058",
+    "g012",
+    "g026",
+    "g055",
+    "g008",
+    "g006",
+    "g027",
+    "g014"
+  ],
+  "confirmation_batches": [
+    [
+      "g021",
+      "g015"
+    ],
+    [
+      "g029",
+      "g045"
+    ],
+    [
+      "g011",
+      "g046"
+    ],
+    [
+      "g003",
+      "g052"
+    ],
+    [
+      "g010",
+      "g020"
+    ],
+    [
+      "g035",
+      "g033"
+    ],
+    [
+      "g058",
+      "g012"
+    ],
+    [
+      "g026",
+      "g055"
+    ],
+    [
+      "g008",
+      "g006"
+    ],
+    [
+      "g027",
+      "g014"
+    ]
+  ]
+}
