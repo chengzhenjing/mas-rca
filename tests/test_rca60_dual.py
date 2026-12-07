@@ -1,6 +1,8 @@
 import json
 from collections import Counter
+from pathlib import Path
 
+from paper_experiments.common import ExperimentConfig
 from paper_experiments.multi_root import evaluate_root_causes
 from scenario_augmentation.rca60.dual import DEFAULT_DUAL_PLAN, build_plan, fault_http
 from scenario_augmentation.rca60.dual_runtime import RCA60DualRuntime
@@ -56,3 +58,41 @@ def test_runtime_verifies_both_single_effects_and_restores_each_resource(monkeyp
     assert recovered["secondary_only"]["operation_statuses"]["secondary"] != 200
     assert recovered["verification"]["operation_statuses"] == dict.fromkeys(operations, 200)
     assert [(action, member.target) for action in ("inject", "restore") for member in runtime.members] == observed
+
+
+def test_dual_scorer_checks_trace_temperatures_when_result_omits_them(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / ".parallel"))
+    from summarize_rca60_mechanism_study import evaluate_run
+
+    case = json.loads(DEFAULT_DUAL_PLAN.read_text())["episodes"][0]
+    a, b = [fault_http(fault["mechanism"]) for fault in case["faults"]]
+
+    def probe(primary, secondary):
+        return {"passed": True, "operation_statuses": {"primary": primary, "secondary": secondary, "background": 200}}
+
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps({
+        "episode_id": case["episode_id"], "condition": "full", "method": "ours", "model": "model",
+        "config": ExperimentConfig(lean_full=True).to_dict(), "error": None, "rounds": 1,
+        "prediction": case["ground_truth"], "ground_truth": case["ground_truth"],
+        "augmentation": {
+            "case_profile": case["case_profile"], "baseline_verification": probe(200, 200),
+            "injection": {"primary_only": probe(a, 200), "injected": probe(a, b)},
+            "recovery": {"passed": True, "secondary_only": probe(200, b), "verification": probe(200, 200)},
+        },
+    }))
+    trace = tmp_path / "trace.json"
+    call = {"temperature": 0.0, "messages": [
+        {"role": "user", "content": "业务日志及由日志聚合的调用观测仅覆盖报障服务"}
+    ]}
+    t = {"rounds": [{}], "llm_calls": [call], "team_selection": {"roles": []}}
+    trace.write_text(json.dumps(t))
+
+    def score():
+        return evaluate_run({"result_path": str(path)}, case, "full", "model",
+                            fixed4_additive=True, observation_scope="reporter_only", lean_full=True)
+
+    assert score()["valid"] and score()["pair_at_1"]
+    call["temperature"] = 0.5
+    trace.write_text(json.dumps(t))
+    assert not score()["valid"]

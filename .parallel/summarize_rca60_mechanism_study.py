@@ -75,7 +75,8 @@ def evaluate_run(record, episode, arm, model, background_control=False, fixed4_a
     checks = {
         "identity": result.get("episode_id") == episode["episode_id"] and result.get("condition") == condition,
         "method": result.get("method") == ("ours" if is_full else "vanilla_mas"),
-        "model": result.get("model") == model and result.get("temperature") == 0,
+        "model": result.get("model") == model
+        and (result.get("temperature") == 0 or dual and "temperature" not in result),
         "call_temperature": bool(trace.get("llm_calls")) and all(call.get("temperature") == 0 for call in trace["llm_calls"]),
         "truth": truth_ok,
         "verified_fault": (

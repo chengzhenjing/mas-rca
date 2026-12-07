@@ -285,7 +285,7 @@ async def run_ours_problem(
             )
             result = {
                 "method": method, "problem_id": problem_id, "repeat": repeat, "condition": condition,
-                "provider": llm.provider, "model": llm.model,
+                "provider": llm.provider, "model": llm.model, "temperature": llm.temperature,
                 "config": config.to_dict(), "prediction": submission,
                 "ground_truth": episode.ground_truth,
                 "success": metrics["root_cause_exact_set"],
