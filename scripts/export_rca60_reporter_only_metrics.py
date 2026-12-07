@@ -31,6 +31,7 @@ def export(work):
         raise ValueError("Final metrics require every case to be verified for all seven methods")
 
     per_arm = {}
+    dual = cohort.get("root_cause_count") == 2
     for arm in arms:
         values = [by_case_arm[case, arm] for case in cohort["cases"]]
         for row in values:
@@ -47,18 +48,23 @@ def export(work):
             "mean_llm_tokens": mean(row["tokens"] for row in values),
             "mean_rounds": mean(row["rounds"] for row in values),
         }
+        if dual:
+            for field in ("root_cause_f1", "root_cause_recall"):
+                per_arm[arm][f"mean_{field}"] = mean(row[field] for row in values)
     return {
         "run": work.name,
         "model": cohort["model"],
         "design_sha256": cohort["design_sha256"],
         **({"case_manifest_sha256": cohort["case_manifest_sha256"]} if scoped else {}),
         "definitions": {
-            "success_rate": "Fraction with the exact root component, system level and fault type",
+            "success_rate": ("Fraction with both root components and their system levels and fault types exactly correct"
+                             if dual else "Fraction with the exact root component, system level and fault type"),
             "mean_diagnosis_seconds": "Mean diagnosis duration (TTA), in seconds",
             "mean_llm_tokens": "Mean sum of model input and output tokens per case",
             "mean_rounds": "Mean number of diagnostic rounds completed per case",
         },
         "per_arm": per_arm,
+        **({"paired_full": summary["paired_full"]} if "paired_full" in summary else {}),
     }
 
 

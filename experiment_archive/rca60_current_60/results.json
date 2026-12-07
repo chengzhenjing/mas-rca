@@ -58,11 +58,11 @@
     },
     "full": {
       "cases": 60,
-      "correct": 54,
-      "success_rate": 0.9,
-      "mean_diagnosis_seconds": 822.535521197319,
-      "mean_llm_tokens": 863921.55,
-      "mean_rounds": 3.8,
+      "correct": 53,
+      "success_rate": 0.8833333333333333,
+      "mean_diagnosis_seconds": 676.9224342226983,
+      "mean_llm_tokens": 535901.55,
+      "mean_rounds": 3.3833333333333333,
       "unmeasured_cases": []
     }
   },
@@ -82,9 +82,9 @@
         "component_correct": true,
         "system_level_correct": true,
         "fault_type_correct": true,
-        "TTA": 1064.0448832511902,
-        "tokens": 1244681,
-        "rounds": 4,
+        "TTA": 689.8744163513184,
+        "tokens": 651996,
+        "rounds": 3,
         "prediction": {
           "component": {
             "namespace": "rca60-g033",
@@ -96,7 +96,7 @@
         },
         "branch_probes": [
           {
-            "trace_id": "8953401232614271bbf4bf95fa53dd84",
+            "trace_id": "d1d03ecca1bd4bbc856576beb44e8aa2",
             "status": 200,
             "negative_control": {
               "service": "svc-4d4c5323",
@@ -106,7 +106,7 @@
             }
           },
           {
-            "trace_id": "c6bab2fc803f4fd29e0e4eaad8151204",
+            "trace_id": "f250d5a24bdf4b2cb3d68863cceab830",
             "status": 500,
             "negative_control": {
               "service": "svc-4d4c5323",
@@ -116,7 +116,7 @@
             }
           },
           {
-            "trace_id": "007e7894d90f41a1b2f6a9269a45f7fd",
+            "trace_id": "6c196789dd1a4448bb2cc15d2c308199",
             "status": 200,
             "negative_control": {
               "service": "svc-4d4c5323",
@@ -434,8 +434,8 @@
         "component_correct": true,
         "system_level_correct": true,
         "fault_type_correct": true,
-        "TTA": 1021.2303943634033,
-        "tokens": 1180619,
+        "TTA": 826.7379236221313,
+        "tokens": 916030,
         "rounds": 4,
         "prediction": {
           "component": {
@@ -448,7 +448,7 @@
         },
         "branch_probes": [
           {
-            "trace_id": "a6a961fb15c44ff39d5abad49831a583",
+            "trace_id": "57959e34f6c64e3b9c27d2efd1d09e05",
             "status": 200,
             "negative_control": {
               "service": "svc-a5d79f62",
@@ -458,7 +458,7 @@
             }
           },
           {
-            "trace_id": "a92ef900eda344ada00ec73a38c38d9f",
+            "trace_id": "b5f6db05f1154ec3a4b6a237ec93d9e4",
             "status": 422,
             "negative_control": {
               "service": "svc-a5d79f62",
@@ -468,7 +468,7 @@
             }
           },
           {
-            "trace_id": "04ce753ba9ad42149281b7759ccc7b83",
+            "trace_id": "24419c8da27a4e119615b942d738d141",
             "status": 200,
             "negative_control": {
               "service": "svc-a5d79f62",
@@ -786,8 +786,8 @@
         "component_correct": false,
         "system_level_correct": true,
         "fault_type_correct": true,
-        "TTA": 935.8448071479797,
-        "tokens": 939805,
+        "TTA": 862.1064171791077,
+        "tokens": 736417,
         "rounds": 4,
         "prediction": {
           "component": {
@@ -800,7 +800,7 @@
         },
         "branch_probes": [
           {
-            "trace_id": "55395b74dd5141bc9f930491f19f0bba",
+            "trace_id": "a605f8c13df84d91adc86b73af71e4e4",
             "status": 200,
             "negative_control": {
               "service": "svc-5e1c1cfa",
@@ -810,7 +810,7 @@
             }
           },
           {
-            "trace_id": "d4732aea7dd947f2ac375cb7f764b253",
+            "trace_id": "d978f203462e40a786655995c9046c61",
             "status": 503,
             "negative_control": {
               "service": "svc-5e1c1cfa",
@@ -820,7 +820,7 @@
             }
           },
           {
-            "trace_id": "03103520e6ba49a6a613393b64da48ef",
+            "trace_id": "41172d3b66e14b1a9bd0d6b5c36de6a8",
             "status": 200,
             "negative_control": {
               "service": "svc-5e1c1cfa",
@@ -1134,25 +1134,25 @@
     },
     "rca-256851": {
       "full": {
-        "pair_at_1": false,
-        "component_correct": false,
+        "pair_at_1": true,
+        "component_correct": true,
         "system_level_correct": true,
         "fault_type_correct": true,
-        "TTA": 1066.8261885643005,
-        "tokens": 1233951,
+        "TTA": 1348.882300376892,
+        "tokens": 1033261,
         "rounds": 4,
         "prediction": {
           "component": {
             "namespace": "rca60-g006",
             "kind": "Service",
-            "name": "svc-5928cbe0"
+            "name": "svc-48efdd8a"
           },
           "system_level": "Virtualization",
           "fault_type": "Misconfiguration"
         },
         "branch_probes": [
           {
-            "trace_id": "75b11ad0b36349cb90774a893092b825",
+            "trace_id": "cf3a7c2ed321430d9ceba2aaf22d64dd",
             "status": 200,
             "negative_control": {
               "service": "svc-9f55646d",
@@ -1162,7 +1162,7 @@
             }
           },
           {
-            "trace_id": "005b02cd5c2f4acaa7e763ff06f8ca5d",
+            "trace_id": "cc334b471cac4b6a9ded6283875726d7",
             "status": 503,
             "negative_control": {
               "service": "svc-9f55646d",
@@ -1172,7 +1172,7 @@
             }
           },
           {
-            "trace_id": "b53bf2577082409bbdf1c1e7048e5101",
+            "trace_id": "afe896a680db46dd8c2f563ea7638cfa",
             "status": 200,
             "negative_control": {
               "service": "svc-9f55646d",
@@ -1484,5 +1484,1190 @@
         ]
       }
     }
-  }
+  },
+  "paired_full": {
+    "vanilla_fixed4": {
+      "wins": 23,
+      "ties": 33,
+      "losses": 4
+    },
+    "vanilla_dynamic_team": {
+      "wins": 8,
+      "ties": 46,
+      "losses": 6
+    },
+    "vanilla_marginal_stop": {
+      "wins": 21,
+      "ties": 37,
+      "losses": 2
+    },
+    "vanilla_calibration": {
+      "wins": 21,
+      "ties": 37,
+      "losses": 2
+    },
+    "vanilla_memory": {
+      "wins": 20,
+      "ties": 38,
+      "losses": 2
+    },
+    "vanilla_fixed4_experts4": {
+      "wins": 8,
+      "ties": 50,
+      "losses": 2
+    }
+  },
+  "full_evidence_audit": {
+    "counts": {
+      "runs": 60,
+      "masked_log_attempts": 334,
+      "trace_queries": 400,
+      "trace_log_origins": 4410
+    },
+    "violations": []
+  },
+  "full_run": "rca60_full_lean_60_v1",
+  "full_variant": "lean_full",
+  "full_case_results": [
+    {
+      "episode_id": "rca-149140",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 578.5058388710022,
+      "tokens": 452702,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g021",
+          "kind": "Deployment",
+          "name": "svc-7f310cbb"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      }
+    },
+    {
+      "episode_id": "rca-225844",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 680.6422438621521,
+      "tokens": 524545,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g021",
+          "kind": "Service",
+          "name": "svc-22fe310f"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-263717",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 798.8612475395203,
+      "tokens": 732043,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g021",
+          "kind": "Deployment",
+          "name": "svc-769f9048"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-252239",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 809.1812772750854,
+      "tokens": 714176,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g015",
+          "kind": "Service",
+          "name": "svc-21cd6462"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-272171",
+      "pair_at_1": false,
+      "component_correct": false,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 895.4612834453583,
+      "tokens": 681788,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g015",
+          "kind": "Deployment",
+          "name": "svc-f4e17459"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-439125",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 665.8026208877563,
+      "tokens": 642280,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g015",
+          "kind": "Deployment",
+          "name": "svc-bbc8dc81"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-224523",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 743.3247003555298,
+      "tokens": 358075,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g029",
+          "kind": "Service",
+          "name": "svc-d3bbaa5b"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-606101",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 690.5688281059265,
+      "tokens": 459733,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g029",
+          "kind": "Deployment",
+          "name": "svc-d3bbaa5b"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-741926",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 604.1999082565308,
+      "tokens": 554552,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g029",
+          "kind": "Deployment",
+          "name": "svc-d3bbaa5b"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      }
+    },
+    {
+      "episode_id": "rca-438216",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 670.617511510849,
+      "tokens": 511048,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g045",
+          "kind": "Service",
+          "name": "svc-aeaccc3e"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-892224",
+      "pair_at_1": false,
+      "component_correct": false,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 734.8601841926575,
+      "tokens": 711753,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g045",
+          "kind": "Deployment",
+          "name": "svc-8ad4f6c5"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-957159",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 865.7139799594879,
+      "tokens": 623145,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g045",
+          "kind": "Deployment",
+          "name": "svc-8bfa715f"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-486000",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 505.7700171470642,
+      "tokens": 477944,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g011",
+          "kind": "Deployment",
+          "name": "svc-0308c95f"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-543060",
+      "pair_at_1": false,
+      "component_correct": false,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 467.1254348754883,
+      "tokens": 406339,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g011",
+          "kind": "Deployment",
+          "name": "svc-a33a2255"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-615767",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 442.8830668926239,
+      "tokens": 396962,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g011",
+          "kind": "Service",
+          "name": "svc-0308c95f"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-535515",
+      "pair_at_1": false,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": false,
+      "TTA": 838.2841906547546,
+      "tokens": 575120,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g046",
+          "kind": "Deployment",
+          "name": "svc-1c1d4996"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-858731",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 546.5149466991425,
+      "tokens": 403916,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g046",
+          "kind": "Deployment",
+          "name": "svc-1c1d4996"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-899376",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 451.7719578742981,
+      "tokens": 399570,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g046",
+          "kind": "Service",
+          "name": "svc-1c1d4996"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-139841",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 747.0836756229401,
+      "tokens": 644707,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g003",
+          "kind": "Deployment",
+          "name": "svc-5711e289"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-178490",
+      "pair_at_1": false,
+      "component_correct": false,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 1021.643387556076,
+      "tokens": 712677,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g003",
+          "kind": "Deployment",
+          "name": "svc-5711e289"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-737982",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 840.19873046875,
+      "tokens": 698975,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g003",
+          "kind": "Service",
+          "name": "svc-5711e289"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-173693",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 582.4180927276611,
+      "tokens": 399063,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g052",
+          "kind": "Service",
+          "name": "svc-209e8678"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-312078",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 459.29296922683716,
+      "tokens": 412560,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g052",
+          "kind": "Deployment",
+          "name": "svc-1054d567"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-514807",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 826.7379236221313,
+      "tokens": 916030,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g052",
+          "kind": "Deployment",
+          "name": "svc-1054d567"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-159564",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 844.63760638237,
+      "tokens": 399344,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g010",
+          "kind": "Deployment",
+          "name": "svc-7e240721"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      }
+    },
+    {
+      "episode_id": "rca-418174",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 504.9704256057739,
+      "tokens": 419874,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g010",
+          "kind": "Deployment",
+          "name": "svc-7e240721"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-628592",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 480.99349331855774,
+      "tokens": 390310,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g010",
+          "kind": "Service",
+          "name": "svc-7e240721"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-106218",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 527.4528892040253,
+      "tokens": 458181,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g020",
+          "kind": "Deployment",
+          "name": "svc-9e0d421f"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-624963",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 565.1077053546906,
+      "tokens": 387307,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g020",
+          "kind": "Service",
+          "name": "svc-9e0d421f"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-815852",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 566.051390171051,
+      "tokens": 371331,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g020",
+          "kind": "Deployment",
+          "name": "svc-9e0d421f"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-392673",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 1169.2155470848083,
+      "tokens": 650056,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g035",
+          "kind": "Deployment",
+          "name": "svc-1f349cc7"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      }
+    },
+    {
+      "episode_id": "rca-582348",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 675.1367332935333,
+      "tokens": 480118,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g035",
+          "kind": "Service",
+          "name": "svc-1f349cc7"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-821744",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 558.8845031261444,
+      "tokens": 493002,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g035",
+          "kind": "Deployment",
+          "name": "svc-1f349cc7"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-407942",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 689.8744163513184,
+      "tokens": 651996,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g033",
+          "kind": "Deployment",
+          "name": "svc-c181c682"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-602334",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 853.2591638565063,
+      "tokens": 667850,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g033",
+          "kind": "Service",
+          "name": "svc-c181c682"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-640259",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 724.781417131424,
+      "tokens": 704431,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g033",
+          "kind": "Deployment",
+          "name": "svc-092f029b"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-284669",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 603.2413067817688,
+      "tokens": 455848,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g058",
+          "kind": "Service",
+          "name": "svc-75e3dd64"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-707768",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 687.6502895355225,
+      "tokens": 742506,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g058",
+          "kind": "Deployment",
+          "name": "svc-66bebc44"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-996845",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 753.533921957016,
+      "tokens": 636361,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g058",
+          "kind": "Deployment",
+          "name": "svc-248a70ec"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-119133",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 553.9375357627869,
+      "tokens": 416873,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g012",
+          "kind": "Deployment",
+          "name": "svc-29c3bf57"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-362184",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 674.1395490169525,
+      "tokens": 356533,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g012",
+          "kind": "Deployment",
+          "name": "svc-29c3bf57"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      }
+    },
+    {
+      "episode_id": "rca-661353",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 571.7473042011261,
+      "tokens": 403722,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g012",
+          "kind": "Service",
+          "name": "svc-a0e37678"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-423733",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 734.4183113574982,
+      "tokens": 650768,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g026",
+          "kind": "Deployment",
+          "name": "svc-0f923de8"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-436579",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 554.2351198196411,
+      "tokens": 474644,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g026",
+          "kind": "Service",
+          "name": "svc-353185c3"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-558581",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 691.8391404151917,
+      "tokens": 760658,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g026",
+          "kind": "Deployment",
+          "name": "svc-0f923de8"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-285829",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 534.8314054012299,
+      "tokens": 391181,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g055",
+          "kind": "Deployment",
+          "name": "svc-0e4a00cf"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      }
+    },
+    {
+      "episode_id": "rca-820967",
+      "pair_at_1": false,
+      "component_correct": false,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 862.1064171791077,
+      "tokens": 736417,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g055",
+          "kind": "Deployment",
+          "name": "svc-178cded8"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-880252",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 330.8159158229828,
+      "tokens": 112335,
+      "rounds": 1,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g055",
+          "kind": "Service",
+          "name": "svc-7d379d6a"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-588117",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 592.0577881336212,
+      "tokens": 429392,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g008",
+          "kind": "Deployment",
+          "name": "svc-c97b1f64"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-802184",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 493.7709422111511,
+      "tokens": 448024,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g008",
+          "kind": "Deployment",
+          "name": "svc-c97b1f64"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-912289",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 610.2918300628662,
+      "tokens": 466091,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g008",
+          "kind": "Service",
+          "name": "svc-c97b1f64"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-200516",
+      "pair_at_1": false,
+      "component_correct": false,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 453.55814838409424,
+      "tokens": 455150,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g006",
+          "kind": "Deployment",
+          "name": "svc-75f0fabb"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-256851",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 1348.882300376892,
+      "tokens": 1033261,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g006",
+          "kind": "Service",
+          "name": "svc-48efdd8a"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-968503",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 1037.778109073639,
+      "tokens": 780957,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g006",
+          "kind": "Deployment",
+          "name": "svc-48efdd8a"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      }
+    },
+    {
+      "episode_id": "rca-173898",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 513.1367852687836,
+      "tokens": 410287,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g027",
+          "kind": "Service",
+          "name": "svc-e5f51810"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-432692",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 934.8240892887115,
+      "tokens": 582419,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g027",
+          "kind": "Deployment",
+          "name": "svc-e5f51810"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-745072",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 643.8562395572662,
+      "tokens": 543622,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g027",
+          "kind": "Deployment",
+          "name": "svc-e5f51810"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-125747",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 754.5781111717224,
+      "tokens": 600906,
+      "rounds": 4,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g014",
+          "kind": "Deployment",
+          "name": "svc-92a35c86"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Operation Error"
+      }
+    },
+    {
+      "episode_id": "rca-788184",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 478.04488730430603,
+      "tokens": 364226,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g014",
+          "kind": "Deployment",
+          "name": "svc-7a71df5b"
+        },
+        "system_level": "Application",
+        "fault_type": "Misconfiguration"
+      }
+    },
+    {
+      "episode_id": "rca-971249",
+      "pair_at_1": true,
+      "component_correct": true,
+      "system_level_correct": true,
+      "fault_type_correct": true,
+      "TTA": 574.2412967681885,
+      "tokens": 418409,
+      "rounds": 3,
+      "prediction": {
+        "component": {
+          "namespace": "rca60-g014",
+          "kind": "Service",
+          "name": "svc-7a71df5b"
+        },
+        "system_level": "Virtualization",
+        "fault_type": "Misconfiguration"
+      }
+    }
+  ]
 }
