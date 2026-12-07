@@ -1,0 +1,406 @@
+{
+  "validation": {
+    "manifest_sha256": "e92dd6f9afa3f1c97b1719820a2f01578d3a4986a966afbc154e30d478d6d9e1",
+    "cases": [
+      {
+        "episode_id": "rca-514807",
+        "mechanism": "api_contract_v1_v2",
+        "group_id": "g052",
+        "observation_scope": "scoped_all_services",
+        "memory_input_sha256": "764ac68b77fa6dab027b999be73a0422706bfc47931626136a40ae818cb37f50"
+      },
+      {
+        "episode_id": "rca-407942",
+        "mechanism": "business_http_500",
+        "group_id": "g033",
+        "observation_scope": "scoped_all_services",
+        "memory_input_sha256": "ca753f6802575a2f7fe359fe1ac0a38029f8b39c7551caa9e392b1c6ce9d9987"
+      },
+      {
+        "episode_id": "rca-820967",
+        "mechanism": "process_listen_port",
+        "group_id": "g055",
+        "observation_scope": "scoped_all_services",
+        "memory_input_sha256": "5ada42734281623bc4686cb632e03582496650c1a915f038e7101487f661ac33"
+      },
+      {
+        "episode_id": "rca-256851",
+        "mechanism": "service_selector",
+        "group_id": "g006",
+        "observation_scope": "scoped_all_services",
+        "memory_input_sha256": "b802d65ef65c6351b2b56ac596f310a14f3ac8ebe69882f69adb26ceda19c2f2"
+      },
+      {
+        "episode_id": "rca-486000",
+        "mechanism": "api_contract_v1_v2",
+        "group_id": "g011",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "2e8db68c1e4680bea142d0f3ed8b5f23a8b7004b6fc0c6832ab09e76dd96f07a"
+      },
+      {
+        "episode_id": "rca-802184",
+        "mechanism": "readiness_probe_failure",
+        "group_id": "g008",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "f51df2b477f2d57736e1f45fa6c45552220234cd656028c04493e81e21ed32c2"
+      },
+      {
+        "episode_id": "rca-535515",
+        "mechanism": "scale_to_zero",
+        "group_id": "g046",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "fde062a16f076f2235fad2f6c0e5eea2519a2f37f2f4517e6c403180badeec6f"
+      },
+      {
+        "episode_id": "rca-139841",
+        "mechanism": "business_http_500",
+        "group_id": "g003",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "2761357c0723e16842a4b825bc45fe869bd2ee7b4a9717012cbbaa1f61ee29c5"
+      },
+      {
+        "episode_id": "rca-432692",
+        "mechanism": "process_listen_port",
+        "group_id": "g027",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "682c43c80277bb85029a4c223021c44d001d785c4cbb1cafa3986debb6650f62"
+      },
+      {
+        "episode_id": "rca-582348",
+        "mechanism": "service_selector",
+        "group_id": "g035",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "0e5ceb29cdbbd9a298e4e0fc42158ef7b4145672ce81c588c387ea72683247b2"
+      },
+      {
+        "episode_id": "rca-436579",
+        "mechanism": "service_target_port",
+        "group_id": "g026",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "a3e799342562f9dea450f66978b3193482efafd8a482472e2c9f280e32161fd6"
+      },
+      {
+        "episode_id": "rca-119133",
+        "mechanism": "business_http_500",
+        "group_id": "g012",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "5e37885e7f63fad762c8d0626cd047af2dce4cd785fc55f2888ed703f29dbb04"
+      },
+      {
+        "episode_id": "rca-741926",
+        "mechanism": "scale_to_zero",
+        "group_id": "g029",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "2cd415b691dc25f27b971c4d50520c3aca015032b0e419263a410efa6f1792f2"
+      },
+      {
+        "episode_id": "rca-439125",
+        "mechanism": "api_contract_v1_v2",
+        "group_id": "g015",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "b8197f6a5c3c20489c9331867e14354825acc2e0f76504269a9188031304a24f"
+      },
+      {
+        "episode_id": "rca-225844",
+        "mechanism": "service_selector",
+        "group_id": "g021",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "3528b7ceabc1be5af46562440c156b253e5c3a64faa8b3322adedca6e67dee0b"
+      },
+      {
+        "episode_id": "rca-815852",
+        "mechanism": "process_listen_port",
+        "group_id": "g020",
+        "observation_scope": "reporter_only",
+        "memory_input_sha256": "0e5ceb29cdbbd9a298e4e0fc42158ef7b4145672ce81c588c387ea72683247b2"
+      }
+    ],
+    "model": "qwen3.8-flash",
+    "temperature": 0,
+    "code_sha256": {
+      "core.py": "4d7f28e1facb0fa5c5cb11cec2a3d56f64e72eb450c5f13bde1c813a6e381a17",
+      "common.py": "d7e83526ca22a74cbd74be05dd4b087ac120b0919c72e310923b667a268d9900",
+      "run.py": "b31c7f3aff54d774383d8a54be140dfd1b4b5cacc207d177a23d32434ad886a1"
+    }
+  },
+  "before": {
+    "successes": 13,
+    "n": 16,
+    "mean_seconds": 883.476622775197,
+    "mean_tokens": 975782.1875,
+    "mean_rounds": 4
+  },
+  "after": {
+    "successes": 12,
+    "n": 16,
+    "mean_seconds": 677.370207130909,
+    "mean_tokens": 559858,
+    "mean_rounds": 3.3125
+  },
+  "wins": [
+    "rca-119133"
+  ],
+  "losses": [
+    "rca-514807",
+    "rca-225844"
+  ],
+  "lean_stops": 7,
+  "paired_cases": [
+    {
+      "episode_id": "rca-514807",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 1021.2303943634033,
+        "tokens": 1180619,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": false,
+        "TTA": 603.9745397567749,
+        "tokens": 580128,
+        "rounds": 3
+      },
+      "lean_stop_applied": false
+    },
+    {
+      "episode_id": "rca-407942",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 1064.0448832511902,
+        "tokens": 1244681,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 677.3469302654266,
+        "tokens": 680577,
+        "rounds": 3
+      },
+      "lean_stop_applied": true
+    },
+    {
+      "episode_id": "rca-820967",
+      "before": {
+        "pair_at_1": false,
+        "TTA": 935.8448071479797,
+        "tokens": 939805,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": false,
+        "TTA": 957.3019397258759,
+        "tokens": 860168,
+        "rounds": 4
+      },
+      "lean_stop_applied": false
+    },
+    {
+      "episode_id": "rca-256851",
+      "before": {
+        "pair_at_1": false,
+        "TTA": 1066.8261885643005,
+        "tokens": 1233951,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": false,
+        "TTA": 620.4238212108612,
+        "tokens": 638783,
+        "rounds": 3
+      },
+      "lean_stop_applied": true
+    },
+    {
+      "episode_id": "rca-486000",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 991.9633460044861,
+        "tokens": 1013736,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 782.923371553421,
+        "tokens": 682945,
+        "rounds": 4
+      },
+      "lean_stop_applied": false
+    },
+    {
+      "episode_id": "rca-802184",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 755.0311961174011,
+        "tokens": 740320,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 471.57019686698914,
+        "tokens": 333818,
+        "rounds": 3
+      },
+      "lean_stop_applied": true
+    },
+    {
+      "episode_id": "rca-535515",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 775.0586063861847,
+        "tokens": 838986,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 814.1174845695496,
+        "tokens": 674123,
+        "rounds": 4
+      },
+      "lean_stop_applied": false
+    },
+    {
+      "episode_id": "rca-139841",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 875.4293713569641,
+        "tokens": 1064966,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 400.2197380065918,
+        "tokens": 233164,
+        "rounds": 2
+      },
+      "lean_stop_applied": false
+    },
+    {
+      "episode_id": "rca-432692",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 855.292617559433,
+        "tokens": 929647,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 601.3984634876251,
+        "tokens": 449860,
+        "rounds": 3
+      },
+      "lean_stop_applied": true
+    },
+    {
+      "episode_id": "rca-582348",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 793.7887713909149,
+        "tokens": 826809,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 634.7441229820251,
+        "tokens": 457419,
+        "rounds": 3
+      },
+      "lean_stop_applied": false
+    },
+    {
+      "episode_id": "rca-436579",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 736.1357638835907,
+        "tokens": 917957,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 547.0862276554108,
+        "tokens": 514509,
+        "rounds": 3
+      },
+      "lean_stop_applied": true
+    },
+    {
+      "episode_id": "rca-119133",
+      "before": {
+        "pair_at_1": false,
+        "TTA": 799.7712802886963,
+        "tokens": 1065488,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 910.7568292617798,
+        "tokens": 698019,
+        "rounds": 4
+      },
+      "lean_stop_applied": false
+    },
+    {
+      "episode_id": "rca-741926",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 860.4489598274231,
+        "tokens": 753810,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 615.7218677997589,
+        "tokens": 372136,
+        "rounds": 3
+      },
+      "lean_stop_applied": true
+    },
+    {
+      "episode_id": "rca-439125",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 946.9498784542084,
+        "tokens": 1108724,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 729.1290128231049,
+        "tokens": 642663,
+        "rounds": 4
+      },
+      "lean_stop_applied": false
+    },
+    {
+      "episode_id": "rca-225844",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 863.5592496395111,
+        "tokens": 963287,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": false,
+        "TTA": 819.6231501102448,
+        "tokens": 679034,
+        "rounds": 4
+      },
+      "lean_stop_applied": false
+    },
+    {
+      "episode_id": "rca-815852",
+      "before": {
+        "pair_at_1": true,
+        "TTA": 794.2506501674652,
+        "tokens": 789729,
+        "rounds": 4
+      },
+      "after": {
+        "pair_at_1": true,
+        "TTA": 651.585618019104,
+        "tokens": 460382,
+        "rounds": 3
+      },
+      "lean_stop_applied": true
+    }
+  ]
+}

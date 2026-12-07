@@ -23,7 +23,7 @@ def read_json(path: Path):
 
 
 def evaluate_run(record, episode, arm, model, background_control=False, fixed4_additive=False,
-                 route_variant=False, observation_scope=None):
+                 route_variant=False, observation_scope=None, lean_full=False):
     path = Path(record["result_path"])
     result = read_json(path)
     trace = read_json(path.parent / "trace.json")
@@ -53,7 +53,7 @@ def evaluate_run(record, episode, arm, model, background_control=False, fixed4_a
             config["max_rounds"] == cap, config["max_steps"] == 6, config["max_team_size"] == team_size,
             config["dynamic_team"] == dynamic, config["use_memory"] == memory,
             config["calibration"] == calibration, (config["stop_rule"] == "delta") == marginal,
-            not config["force_rounds"],
+            not config["force_rounds"], config.get("lean_full", False) == (lean_full and is_full),
         )),
         "rounds": result["rounds"] == len(rounds) and (0 < len(rounds) <= cap if marginal else len(rounds) == cap),
     }
@@ -160,7 +160,8 @@ def summarize(work):
                 try:
                     rows[case, arm] = evaluate_run(record, episode, arm, lock.get("model", MODEL),
                                                    lock.get("background_negative_control", False), fixed4_additive,
-                                                   route_variant, case_scopes.get(case, lock.get("observation_scope")))
+                                                   route_variant, case_scopes.get(case, lock.get("observation_scope")),
+                                                   lean_full=lock.get("lean_full", False))
                 except (KeyError, OSError, ValueError) as exc:
                     problems[key] = f"Artifact verification failed: {exc}"
             elif record["status"] == "failed":

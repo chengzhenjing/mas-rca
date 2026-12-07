@@ -72,6 +72,7 @@ class ExperimentConfig:
     # static_initial keeps LLM/provided opening selection but disables later changes.
     freeze_team: bool = False
     initial_team: tuple[str, ...] | None = None
+    lean_full: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -95,6 +96,7 @@ def config_for(
     max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
     epsilon: float = 0.075, v2: bool = False, scan_rules: bool = False,
     combination_adjudication: bool = False, initial_team: tuple[str, ...] | None = None,
+    lean_full: bool = False,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
@@ -104,7 +106,7 @@ def config_for(
             tool_optimization=tool_optimization, force_rounds=force_rounds, epsilon=epsilon,
             channel_experts=v2, broadcast_scan=v2 or scan_rules,
             observable_stop=v2, scan_signature_rules=scan_rules,
-            combination_adjudication=combination_adjudication, initial_team=initial_team,
+            combination_adjudication=combination_adjudication, initial_team=initial_team, lean_full=lean_full,
         ),
         **ABLATIONS[ablation],
     )

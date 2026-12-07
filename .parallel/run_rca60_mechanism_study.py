@@ -153,6 +153,8 @@ def configure(args, episodes, openings, design, memory_blocks, four_expert_roste
             command.append("--online-memory")
         if args.route_full_only and arm == "full":
             command.append("--required-route-check")
+        if args.lean_full and arm == "full":
+            command.append("--lean-full")
         if case in openings:
             command.extend(("--vanilla-seed", str(openings[case]["seed"])))
         return command
@@ -200,6 +202,8 @@ def main() -> int:
     )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--with-full", action="store_true", help="Include Full in the fixed-team comparison")
+    parser.add_argument("--lean-full", action=argparse.BooleanOptionalAction, default=None,
+                        help="Use the lean Full variant (default for the current 60-case set)")
     parser.add_argument("--route-full-only", action="store_true",
                         help="Run only the revised Full under the fixed-team study's online memory protocol")
     parser.add_argument("--seed-route-prefix-from", type=Path,
@@ -212,6 +216,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.with_full and not args.fixed4_additive:
         parser.error("--with-full requires --fixed4-additive")
+    if args.lean_full and not args.with_full:
+        parser.error("--lean-full requires --with-full")
     if args.route_full_only and not (args.fixed4_additive and args.with_full):
         parser.error("--route-full-only requires --fixed4-additive and --with-full")
     if args.seed_route_prefix_from and not args.route_full_only:
@@ -225,6 +231,8 @@ def main() -> int:
     if args.full_only:
         args.arms = "full"
     design_path = args.design.resolve()
+    if args.lean_full is None:
+        args.lean_full = args.with_full and not args.route_full_only and design_path == DESIGN
     try:
         design_name = str(design_path.relative_to(ROOT))
     except ValueError:
@@ -302,6 +310,8 @@ def main() -> int:
             payload["full_variant"] = "required_route_v1"
             path = "scenario_augmentation/rca60/required_route.py"
             payload["code_sha256"][path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+        if args.lean_full:
+            payload["lean_full"] = True
         if args.seed_route_prefix_from:
             payload["prefix_source"] = str(args.seed_route_prefix_from.resolve())
             path = ".parallel/seed_rca60_route_prefix.py"

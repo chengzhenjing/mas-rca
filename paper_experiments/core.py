@@ -239,6 +239,7 @@ def _traces_summary(output: str) -> dict | None:
 
 def structure_tool_output(
     tool: str, parameters: dict, output: str, *, previous_output: str | None = None,
+    summarize_json: bool = True,
 ) -> dict | None:
     """Build deterministic navigation aids; these are never valid evidence quotes."""
     if not _tool_output_ok(output):
@@ -254,6 +255,8 @@ def structure_tool_output(
     except json.JSONDecodeError:
         parsed = None
     if parsed is not None:
+        if not summarize_json:
+            return None
         fields = _flatten_json(parsed)
         summary = {
             "type": "json", "fields": fields[:1000],
@@ -284,10 +287,11 @@ def structure_tool_output(
 class CachedToolBackend:
     """Share one raw result per identical read-only query across an incident."""
 
-    def __init__(self, backend, output_chars: int, *, enabled: bool = True):
+    def __init__(self, backend, output_chars: int, *, enabled: bool = True, compact_json: bool = False):
         self.backend = backend
         self.output_chars = output_chars
         self.enabled = enabled
+        self.compact_json = compact_json
         self.queries = 0
         self.executions = 0
         self.cache_hits = 0
@@ -333,7 +337,9 @@ class CachedToolBackend:
         record = self._records.get(key)
         if record is None:
             prompt_output, original = trim_tool_output(output, self.output_chars)
-            summary = structure_tool_output(tool, parameters, output)
+            summary = structure_tool_output(
+                tool, parameters, output, summarize_json=not self.compact_json or len(prompt_output) < original,
+            )
             if summary is not None:
                 serialized = json.dumps(summary, ensure_ascii=False, sort_keys=True)
                 summary_limit = max(256, min(self.output_chars, 4000))
@@ -979,7 +985,10 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                     original_chars = len(raw_output)
                     if config.tool_optimization:
                         prompt_output, _ = trim_tool_output(raw_output, config.tool_output_chars)
-                        structured_summary = structure_tool_output(call.function.name, parameters, raw_output)
+                        structured_summary = structure_tool_output(
+                            call.function.name, parameters, raw_output,
+                            summarize_json=not config.lean_full or len(prompt_output) < original_chars,
+                        )
                     else:
                         prompt_output = raw_output
                 ok = _tool_output_ok(raw_output)
@@ -1014,7 +1023,7 @@ async def collect_evidence(
     allowed_tools_by_role: dict[str, set[str]] | None = None, seed_records: dict | None = None,
 ) -> tuple[dict, dict, int, dict]:
     cached_backend = cached_backend or CachedToolBackend(
-        backend, config.tool_output_chars, enabled=config.tool_optimization,
+        backend, config.tool_output_chars, enabled=config.tool_optimization, compact_json=config.lean_full,
     )
     before = (cached_backend.queries, cached_backend.executions, cached_backend.cache_hits)
     focus_owner = None
@@ -1571,7 +1580,8 @@ async def stop_or_adjust(
     *, new_unique_evidence: int | None = None, expert_agreement: float | None = None,
     previous_team_adjusted: bool = False,
 ) -> tuple[dict, list[Role], dict | None]:
-    top = ranked(workspace)[0]
+    leaders = ranked(workspace)
+    top = leaders[0]
     same_top = previous_top is not None and candidate_key(top) == candidate_key(previous_top)
     confidence = top["confidence"]
     if (config.stop_rule == "threshold" and confidence >= config.tau
@@ -1594,6 +1604,16 @@ async def stop_or_adjust(
         return {"action": "stop", "forced": True, "reason": "round budget exhausted"}, team, None
 
     gaps = _open_gaps(workspace)
+    if config.lean_full and round_num == 3 and config.max_rounds == 4 and not config.force_rounds:
+        runner_up = leaders[1]["confidence"] if len(leaders) > 1 else 0.0
+        if (same_top and confidence >= config.tau and confidence - runner_up >= 0.10
+                and any(ref["relation"] == "SUPPORTS" for ref in top["evidence"])
+                and not any(round_num in (g.get("opening_trace_round"), g.get("opening_route_round")) for g in gaps)):
+            return {
+                "action": "stop", "reason": "stable leader after three rounds",
+                "confidence": confidence, "lead_margin": confidence - runner_up,
+            }, team, None
+
     estimate = {"p_close": 0.0, "delta_p": 0.0, "add_roles": [], "remove_roles": [],
                 "focus_gap_id": None, "focus_owner": None, "reason": "no open gap"}
     repaired_estimate = False
@@ -2000,7 +2020,7 @@ async def diagnose(
     now = datetime.now(timezone.utc).isoformat()
     history = memory.retrieve(context=context, services=services, before=now) if memory else []
     cached_backend = CachedToolBackend(
-        backend, config.tool_output_chars, enabled=config.tool_optimization,
+        backend, config.tool_output_chars, enabled=config.tool_optimization, compact_json=config.lean_full,
     )
     scan_seeds: dict = {}
     scan_followup_triggers: list[dict] = []

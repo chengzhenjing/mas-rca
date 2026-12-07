@@ -86,6 +86,8 @@ async def main() -> None:
         "--no-tool-optimization", action="store_false", dest="tool_optimization", default=True,
         help="Disable tool-output trimming and per-round query caching for ours/vanilla_mas",
     )
+    parser.add_argument("--lean-full", action="store_true",
+                        help="Use compact tool replies and a guarded three-round stop for RCA60 Full")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--memory-snapshot", type=Path, help="Initial memory copied independently into each repeat")
     parser.add_argument("--online-memory", action="store_true", help="Append the episode's evidence and unverified diagnosis to its private memory copy")
@@ -201,6 +203,9 @@ async def main() -> None:
                                                                     ("vanilla_mas", "vanilla_calibration")}
                                or not episode or not args.memory_snapshot):
         parser.error("--online-memory requires an eligible episode and --memory-snapshot")
+    if args.lean_full and ((args.method, args.ablation) != ("ours", "full") or not episode
+                          or episode.row.get("incident_ticket", {}).get("protocol") != "rca60_controlled_v1"):
+        parser.error("--lean-full requires a Full RCA60 episode")
     if args.initial_team and (args.method, args.ablation) not in {("ours", "static_initial"), ("vanilla_mas", "vanilla")}:
         parser.error("--initial-team requires a fixed-team condition")
     if args.method == "ours":
@@ -211,6 +216,7 @@ async def main() -> None:
             v2=args.v2, scan_rules=args.scan_rules,
             combination_adjudication=args.combination_adjudication,
             initial_team=tuple(args.initial_team) if args.initial_team else None,
+            lean_full=args.lean_full,
         )
     elif args.method == "vanilla_mas":
         config = vanilla_config_for(
