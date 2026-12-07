@@ -175,6 +175,13 @@ async def run_ours_problem(
     orch = Orchestrator(results_dir=folder)
     orch.register_agent(None, name=f"paper-{method}")
     try:
+        if episode:
+            from scenario_augmentation.rca60.dual import DUAL_MODE
+
+            if episode.row.get("execution_mode") == DUAL_MODE:
+                from scenario_augmentation.rca60.problem import RCA60Analysis
+
+                orch.probs.PROBLEM_REGISTRY[problem_id] = lambda: RCA60Analysis(episode.row)
         options = (
             {
                 "start_scenario": episode.start,
@@ -345,7 +352,10 @@ async def run_ours_problem(
                 {"observation": record["prompt_output"], "source": record["source"]}
                 for record in outcome["tool_records"].values() if record["ok"]
             ]}
-            prediction = {key: outcome["prediction"][key] for key in ("component", "system_level", "fault_type")}
+            prediction = (
+                submission if root_cause_count == 2
+                else {key: outcome["prediction"][key] for key in ("component", "system_level", "fault_type")}
+            )
             result["memory_record"] = memory.record(
                 problem_id, context=context, services=services, started_at=started_at,
                 workspace=workspace, ground_truth=None, prediction=prediction,

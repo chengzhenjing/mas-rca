@@ -9,6 +9,8 @@ from typing import Any
 
 from .case_profile import active_profile, profile_episode
 from .design import PROTOCOL
+from .dual import DUAL_MODE
+from .dual_runtime import RCA60DualRuntime
 from .runtime import RCA60Runtime
 
 
@@ -18,14 +20,17 @@ def utc_now() -> str:
 
 class RCA60Episode:
     def __init__(self, row: dict[str, Any]):
-        row = profile_episode(row, active_profile())
-        if (row.get("incident_ticket") or {}).get("protocol") != PROTOCOL or len(row.get("faults", [])) != 1:
-            raise ValueError("RCA60Episode 需要 rca60 协议和恰好一个故障")
+        dual = row.get("execution_mode") == DUAL_MODE
+        if not dual:
+            row = profile_episode(row, active_profile())
+        self.root_cause_count = 2 if dual else 1
+        if ((row.get("incident_ticket") or {}).get("protocol") != PROTOCOL
+                or len(row.get("faults", [])) != self.root_cause_count):
+            raise ValueError("RCA60 episode does not match its declared protocol and root count")
         self.row = row
         self.problem_id = row["problem_id"]
         self.base_id = self.problem_id
         self.pair_id = row["group_id"]
-        self.root_cause_count = 1
         self.masked_actions = []
         self.ground_truth = copy.deepcopy(row["ground_truth"])
         self.ground_truth["application"] = row["application"]
@@ -43,7 +48,7 @@ class RCA60Episode:
             "case_profile": row.get("case_profile"),
             "events": {},
         }
-        self.runtime: RCA60Runtime | None = None
+        self.runtime: RCA60Runtime | RCA60DualRuntime | None = None
         self._started = False
         self._finished = False
         self.exit_callback = self.abort

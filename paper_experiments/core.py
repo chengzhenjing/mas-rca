@@ -1578,7 +1578,7 @@ async def stop_or_adjust(
     workspace: dict, team: list[Role], roles: list[Role], round_num: int,
     llm: TrackedLLM, config: ExperimentConfig, previous_top: dict | None, previous_streak: int,
     *, new_unique_evidence: int | None = None, expert_agreement: float | None = None,
-    previous_team_adjusted: bool = False,
+    previous_team_adjusted: bool = False, root_cause_count: int = 1,
 ) -> tuple[dict, list[Role], dict | None]:
     leaders = ranked(workspace)
     top = leaders[0]
@@ -1604,7 +1604,7 @@ async def stop_or_adjust(
         return {"action": "stop", "forced": True, "reason": "round budget exhausted"}, team, None
 
     gaps = _open_gaps(workspace)
-    if config.lean_full and round_num == 3 and config.max_rounds == 4 and not config.force_rounds:
+    if config.lean_full and root_cause_count == 1 and round_num == 3 and config.max_rounds == 4 and not config.force_rounds:
         runner_up = leaders[1]["confidence"] if len(leaders) > 1 else 0.0
         if (same_top and confidence >= config.tau and confidence - runner_up >= 0.10
                 and any(ref["relation"] == "SUPPORTS" for ref in top["evidence"])
@@ -2188,6 +2188,7 @@ async def diagnose(
             decision, next_team, next_gap = await stop_or_adjust(
                 workspace, team, roles, round_num, llm, config, previous_top, low_gain_streak,
                 new_unique_evidence=new_unique_evidence, expert_agreement=agreement["rate"],
+                root_cause_count=root_cause_count,
                 previous_team_adjusted=bool(
                     rounds
                     and (rounds[-1].get("decision") or {}).get("action") != "stop"

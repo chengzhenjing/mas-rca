@@ -38,7 +38,8 @@ def tool_outputs(trace):
 
 
 def audit(work, manifest):
-    cases = read_json(manifest)["cases"]
+    design = read_json(manifest)
+    cases = design["episodes"] if design.get("mode") == "rca60_independent_dual_v1" else design["cases"]
     visibility = {
         case["episode_id"]: set(case["visible_application_logs"])
         for case in cases

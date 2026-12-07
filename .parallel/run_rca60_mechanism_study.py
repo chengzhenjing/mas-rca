@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 
 from scenario_augmentation.rca60.evaluation import expand_groups  # noqa: E402
 from scenario_augmentation.rca60.case_profile import profile_episode  # noqa: E402
+from scenario_augmentation.rca60.dual import DUAL_MODE, validate_plan  # noqa: E402
 from scenario_augmentation.rca60.observations import scoped_roles  # noqa: E402
 from paper_experiments.common import load_roles, paired_initial_team  # noqa: E402
 
@@ -30,7 +31,12 @@ MODEL = "qwen3.8-flash"
 
 
 def case_manifest_protocols(design_path: Path) -> tuple[dict[str, str], str | None]:
-    design = json.loads(design_path.read_text(encoding="utf-8"))
+    design_bytes = design_path.read_bytes()
+    design = json.loads(design_bytes)
+    if design.get("mode") == DUAL_MODE:
+        return {case["episode_id"]: case["observation_scope"] for case in design["episodes"]}, hashlib.sha256(
+            design_bytes
+        ).hexdigest()
     name = design.get("case_manifest")
     if not name:
         return {}, None
@@ -44,6 +50,11 @@ def case_manifest_protocols(design_path: Path) -> tuple[dict[str, str], str | No
 
 def cohort(split: str, design_path: Path = DESIGN) -> list[dict]:
     design = json.loads(design_path.read_text(encoding="utf-8"))
+    if design.get("mode") == DUAL_MODE:
+        if split != "confirmation" or hashlib.sha256(PLAN.read_bytes()).hexdigest() != design["source_sha256"]:
+            raise ValueError("The dual plan requires the locked confirmation source")
+        validate_plan(design)
+        return design["episodes"]
     if design["schema_version"] != 1 or hashlib.sha256(PLAN.read_bytes()).hexdigest() != design["plan_sha256"]:
         raise ValueError("The locked cohort does not match the RCA60 plan")
     development = set(design["development_groups"])
@@ -67,11 +78,17 @@ def memory_digest(snapshot: Path, design_path: Path = DESIGN) -> str:
     expected = set(manifest["source_groups"])
     actual = {row["context"]["namespace"].removeprefix("rca60-") for row in records}
     design = json.loads(design_path.read_text(encoding="utf-8"))
-    evaluation = set(design["development_groups"]) | set(design["confirmation_groups"])
+    if design.get("mode") == DUAL_MODE:
+        evaluation = {row["source_group_id"] for row in design["episodes"]}
+    else:
+        evaluation = set(design["development_groups"]) | set(design["confirmation_groups"])
     if (not manifest["complete"] or not records or len(records) != manifest["record_count"]
             or expected != actual or actual & evaluation):
         raise ValueError("The historical records must match their manifest and exclude all study groups")
-    return hashlib.sha256(records_path.read_bytes()).hexdigest()
+    digest = hashlib.sha256(records_path.read_bytes()).hexdigest()
+    if design.get("mode") == DUAL_MODE and digest != design["frozen_memory_sha256"]:
+        raise ValueError("The dual study must start from its frozen memory snapshot")
+    return digest
 
 
 def opening_rosters(design: dict, episodes: list[dict]) -> dict:
@@ -121,10 +138,15 @@ def configure(args, episodes, openings, design, memory_blocks, four_expert_roste
     )
     import run_rca60_g001_additive as runner
 
+    if design.get("mode") == DUAL_MODE:
+        runner.PLAN = args.design.resolve()
     base_command = runner.command_for
     original_jobs = runner.jobs
     default_arms = (*runner.ARMS, FIXED_CONTROL)
-    comparison = ("full",) if args.route_full_only else (*FIXED4_ARMS, "full") if args.with_full else FIXED4_ARMS
+    comparison = (
+        ("full",) if args.route_full_only or (args.full_only and args.fixed4_additive)
+        else (*FIXED4_ARMS, "full") if args.with_full else FIXED4_ARMS
+    )
     online_arms = (*ONLINE_ARMS, "full") if args.with_full else ONLINE_ARMS
     runner.ARMS = comparison if args.fixed4_additive else (
         tuple(args.arms.split(",")) if args.arms else default_arms
@@ -209,11 +231,13 @@ def main() -> int:
     parser.add_argument("--seed-route-prefix-from", type=Path,
                         help="Reuse Full trace prefixes with unchanged memory inputs from a comparable run")
     subset = parser.add_mutually_exclusive_group()
-    subset.add_argument("--full-only", action="store_true", help="Compare a new Full configuration on development cases")
+    subset.add_argument("--full-only", action="store_true", help="Run only Full on the selected cohort")
     subset.add_argument("--arms", help="Comma-separated subset of conditions for an isolated development comparison")
     subset.add_argument("--fixed4-additive", action="store_true",
                         help="Compare each single addition against the four-round fixed team")
     args = parser.parse_args()
+    if args.full_only and args.split == "confirmation":
+        args.with_full = args.fixed4_additive = True
     if args.with_full and not args.fixed4_additive:
         parser.error("--with-full requires --fixed4-additive")
     if args.lean_full and not args.with_full:
@@ -226,9 +250,9 @@ def main() -> int:
         parser.error("--run-name must be a single directory name")
     if not args.model or any(char.isspace() for char in args.model):
         parser.error("--model must be a provider model identifier")
-    if (args.full_only or args.arms) and args.split != "development":
-        parser.error("Confirmation requires the full comparison matrix")
-    if args.full_only:
+    if args.arms and args.split != "development":
+        parser.error("--arms is restricted to development")
+    if args.full_only and args.split == "development":
         args.arms = "full"
     design_path = args.design.resolve()
     if args.lean_full is None:
@@ -245,13 +269,16 @@ def main() -> int:
     openings = opening_rosters(design, episodes)
     memory_blocks, four_expert_rosters = [], {}
     if args.fixed4_additive:
-        group_batches = design.get(f"{args.split}_batches", [design[f"{args.split}_groups"]])
-        if [group for batch in group_batches for group in batch] != design[f"{args.split}_groups"]:
-            parser.error("Batches must partition the registered groups in manifest order")
-        for index, groups in enumerate(group_batches, 1):
-            block = [row["episode_id"] for row in episodes if row["group_id"] in groups]
-            random.Random(f"rca60-online-memory:{args.split}:{index}").shuffle(block)
-            memory_blocks.append(block)
+        if design.get("mode") == DUAL_MODE:
+            memory_blocks = design["memory_blocks"]
+        else:
+            group_batches = design.get(f"{args.split}_batches", [design[f"{args.split}_groups"]])
+            if [group for batch in group_batches for group in batch] != design[f"{args.split}_groups"]:
+                parser.error("Batches must partition the registered groups in manifest order")
+            for index, groups in enumerate(group_batches, 1):
+                block = [row["episode_id"] for row in episodes if row["group_id"] in groups]
+                random.Random(f"rca60-online-memory:{args.split}:{index}").shuffle(block)
+                memory_blocks.append(block)
         roles = scoped_roles(load_roles("observability"))
         for row in episodes:
             case = row["episode_id"]
@@ -298,6 +325,11 @@ def main() -> int:
         if manifest_digest:
             payload["case_manifest_sha256"] = manifest_digest
             payload["case_observation_scopes"] = case_scopes
+        if design.get("mode") == DUAL_MODE:
+            payload["root_cause_count"] = 2
+            for path in ("scenario_augmentation/rca60/dual.py", "scenario_augmentation/rca60/dual_runtime.py",
+                         "paper_experiments/multi_root.py"):
+                payload["code_sha256"][path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
         if args.fixed4_additive:
             payload["baseline_arm"] = FIXED_CONTROL
             payload["online_memory_case_order"] = [case for block in memory_blocks for case in block]
@@ -312,6 +344,8 @@ def main() -> int:
             payload["code_sha256"][path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
         if args.lean_full:
             payload["lean_full"] = True
+        if args.full_only:
+            payload["full_only"] = True
         if args.seed_route_prefix_from:
             payload["prefix_source"] = str(args.seed_route_prefix_from.resolve())
             path = ".parallel/seed_rca60_route_prefix.py"

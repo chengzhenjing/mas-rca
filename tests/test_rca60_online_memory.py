@@ -63,3 +63,32 @@ def test_certified_full_ranking_skips_pending_jobs(monkeypatch, tmp_path):
     monkeypatch.setenv("RCA60_EARLY_DECISION_REPORT", str(proof))
     assert runner.main() == 0
     assert json.loads(runner.STATUS.read_text())["runs"] == {}
+
+
+def test_worker_drain_finishes_active_job_and_resumes_pending_jobs(monkeypatch, tmp_path):
+    path = Path(__file__).resolve().parents[1] / ".parallel" / "run_rca60_g001_additive.py"
+    spec = importlib.util.spec_from_file_location("rca60_draining_runner", path)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    drain = tmp_path / "drain"
+    monkeypatch.setattr(sys, "argv", [str(path)])
+    monkeypatch.setattr(runner, "WORK", tmp_path)
+    monkeypatch.setattr(runner, "STATUS", tmp_path / "status.json")
+    monkeypatch.setattr(runner, "CASES", ("a", "b", "c"))
+    monkeypatch.setattr(runner, "ARMS", ("full",))
+    monkeypatch.setattr(runner, "CLUSTERS", (("one", tmp_path / "one"),))
+    monkeypatch.setenv("RCA60_DRAIN_FILE", str(drain))
+    calls = []
+
+    def execute(job, cluster, kubeconfig, earliest_start):
+        calls.append(job["case"])
+        if job["case"] == "a":
+            drain.touch()
+        return {"status": "completed"}
+
+    monkeypatch.setattr(runner, "execute", execute)
+    assert runner.main() == 0
+    assert calls == ["a"]
+    drain.unlink()
+    assert runner.main() == 0
+    assert calls == ["a", "b", "c"]

@@ -15,11 +15,30 @@ from run_rca60_mechanism_study import (
     case_manifest_protocols, cohort,
 )
 from summarize_rca60_g001_additive import evaluate, mechanism_observations
+from paper_experiments.multi_root import evaluate_root_causes
+from scenario_augmentation.rca60.dual import DUAL_MODE, fault_http
 from scenario_augmentation.rca60.observations import TELEMETRY_GAP_BRIEF
 
 
 def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _dual_probes_match(episode, augmentation):
+    symptoms = [fault_http(fault["mechanism"]) for fault in episode["faults"]]
+    injection = augmentation["injection"]
+    recovery = augmentation["recovery"]
+    phases = (
+        (augmentation["baseline_verification"], (200, 200)),
+        (injection["primary_only"], (symptoms[0], 200)),
+        (injection["injected"], tuple(symptoms)),
+        (recovery["secondary_only"], (200, symptoms[1])),
+        (recovery["verification"], (200, 200)),
+    )
+    return all(
+        phase["passed"] and phase["operation_statuses"] == {"primary": a, "secondary": b, "background": 200}
+        for phase, (a, b) in phases
+    )
 
 
 def evaluate_run(record, episode, arm, model, background_control=False, fixed4_additive=False,
@@ -38,12 +57,27 @@ def evaluate_run(record, episode, arm, model, background_control=False, fixed4_a
     cap = 4 if fixed4_additive or dynamic or marginal or arm == FIXED_CONTROL else 1
     team_size = 4 if arm == FIXED_FOUR_EXPERTS else 3
     truth = episode["ground_truth"]
+    dual = episode.get("execution_mode") == DUAL_MODE
+    if dual:
+        truth_ok = evaluate_root_causes(result["ground_truth"]["root_causes"], truth["root_causes"])["root_cause_exact_set"]
+        scores = evaluate_root_causes(result["prediction"]["root_causes"], truth["root_causes"])
+        fields = scores["per_root_cause"]
+        prediction_score = {
+            "pair_at_1": scores["root_cause_exact_set"], "score": 100 * scores["root_cause_recall"],
+            "component_correct": scores["component_exact_set"],
+            "system_level_correct": all(row["system_level_correct"] for row in fields),
+            "fault_type_correct": all(row["fault_type_correct"] for row in fields),
+            "root_cause_f1": scores["root_cause_f1"], "root_cause_recall": scores["root_cause_recall"],
+        }
+    else:
+        truth_ok = evaluate(result["ground_truth"], truth)["pair_at_1"]
+        prediction_score = evaluate(result["prediction"], truth)
     checks = {
         "identity": result.get("episode_id") == episode["episode_id"] and result.get("condition") == condition,
         "method": result.get("method") == ("ours" if is_full else "vanilla_mas"),
         "model": result.get("model") == model and result.get("temperature") == 0,
         "call_temperature": bool(trace.get("llm_calls")) and all(call.get("temperature") == 0 for call in trace["llm_calls"]),
-        "truth": evaluate(result["ground_truth"], truth)["pair_at_1"],
+        "truth": truth_ok,
         "verified_fault": (
             result["augmentation"]["baseline_verification"]["passed"] is True
             and result["augmentation"]["injection"]["injected"]["passed"] is True
@@ -70,7 +104,10 @@ def evaluate_run(record, episode, arm, model, background_control=False, fixed4_a
         checks["required_route_submission"] = (bool(observed) and trace.get("required_route_check") == observed
                                                and observed["submitted_component"] == result["prediction"]["component"])
     profile = episode.get("case_profile")
-    if background_control or profile:
+    if dual:
+        checks["paired_operation_counterfactuals"] = _dual_probes_match(episode, result["augmentation"])
+        checks["case_profile"] = result["augmentation"]["case_profile"] == profile
+    elif background_control or profile:
         augmentation = result["augmentation"]
         phases = (
             augmentation["baseline_verification"], augmentation["injection"]["injected"],
@@ -104,7 +141,7 @@ def evaluate_run(record, episode, arm, model, background_control=False, fixed4_a
         )
     return {
         "case": episode["episode_id"], "group": episode["group_id"], "arm": arm,
-        **evaluate(result["prediction"], truth),
+        **prediction_score,
         "valid": all(checks.values()), "checks": checks,
         "initial_team": trace["team_selection"]["roles"],
         "rounds": len(rounds), "TTA": result.get("TTA"),
@@ -129,6 +166,9 @@ def aggregate(rows):
         "mean_minutes": mean(tta) / 60 if tta else None,
         "mean_tokens": mean(row["tokens"] for row in rows),
         "mean_rounds": mean(row["rounds"] for row in rows),
+        **({"mean_root_cause_f1": mean(row["root_cause_f1"] for row in rows),
+            "mean_root_cause_recall": mean(row["root_cause_recall"] for row in rows)}
+           if "root_cause_f1" in rows[0] else {}),
     }
 
 
@@ -145,7 +185,8 @@ def summarize(work):
     online_order = lock.get("online_memory_case_order")
     combined = fixed4_additive and "full" in arms
     route_variant = lock.get("full_variant") == "required_route_v1"
-    comparison = ("full",) if route_variant else (*FIXED4_ARMS, "full") if combined else FIXED4_ARMS
+    full_only = route_variant or lock.get("full_only", False)
+    comparison = ("full",) if full_only else (*FIXED4_ARMS, "full") if combined else FIXED4_ARMS
     if fixed4_additive and tuple(arms) != (comparison if online_order is not None else LEGACY_FIXED4_ARMS):
         raise ValueError("The four-round comparison must contain the fixed team and all four additions")
     if lock["design_sha256"] != hashlib.sha256(design_path.read_bytes()).hexdigest() or list(episodes) != lock["cases"]:
@@ -218,7 +259,7 @@ def summarize(work):
     valid = {key: row for key, row in rows.items() if row["valid"]}
     common = [case for case in episodes if all((case, arm) in valid for arm in arms)]
     paired = {}
-    reference = FIXED_CONTROL if fixed4_additive and not route_variant else "full"
+    reference = FIXED_CONTROL if fixed4_additive and not full_only else "full"
     for arm in arms:
         if arm == reference:
             continue
@@ -242,7 +283,7 @@ def summarize(work):
     if fixed4_additive:
         if route_variant:
             report["full_variant"] = lock["full_variant"]
-        else:
+        elif not full_only:
             report.update(baseline_arm=reference, paired_vs_fixed4=paired)
         if online_order is not None:
             report["online_memory_case_order"] = online_order
@@ -251,7 +292,7 @@ def summarize(work):
                                             for arm in arms}}
                 for block in blocks
             ]
-        if combined and not route_variant:
+        if combined and not full_only:
             for arm in arms:
                 if arm == "full":
                     continue

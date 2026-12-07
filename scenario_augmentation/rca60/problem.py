@@ -11,6 +11,8 @@ from aiopslab.session import SessionItem
 
 from .case_profile import active_profile, profile_episode
 from .design import DEFAULT_OUTPUT, control_episodes
+from .dual import DUAL_MODE
+from .dual_runtime import RCA60DualRuntime
 from .runtime import RCA60Runtime
 
 
@@ -22,7 +24,7 @@ class RCA60Application:
         self.helm_configs = {}
         self.frontend_service = "frontend"
         self.frontend_port = 8080
-        self.runtime = RCA60Runtime(row)
+        self.runtime = RCA60DualRuntime(row) if row.get("execution_mode") == DUAL_MODE else RCA60Runtime(row)
         self.baseline_verification = None
 
     def get_app_summary(self) -> str:
@@ -53,12 +55,17 @@ class RCA60Application:
 
 class RCA60Analysis(AnalysisTask):
     def __init__(self, row: dict[str, Any]):
-        row = profile_episode(row, active_profile())
+        dual = row.get("execution_mode") == DUAL_MODE
+        if not dual:
+            row = profile_episode(row, active_profile())
         self.row = row
         self.app = RCA60Application(row)
         super().__init__(self.app)
         self.namespace = row["namespace"]
         self.truth = row["ground_truth"]
+        if dual:
+            self.task_desc = "Diagnose the failed business operations using live evidence.\n\n{app_summary}"
+            self.instructions = "Distinguish independent direct causes from failures propagated by other components."
 
     def start_workload(self) -> dict[str, str]:
         return {"status": "continuous", "generator": "load-generator"}
@@ -70,6 +77,13 @@ class RCA60Analysis(AnalysisTask):
         self.app.runtime.recover()
 
     def eval(self, soln: Any, trace: list[SessionItem], duration: float):
+        if "root_causes" in self.truth:
+            from paper_experiments.multi_root import evaluate_root_causes
+
+            predictions = soln.get("root_causes", []) if isinstance(soln, dict) else []
+            scored = evaluate_root_causes(predictions, self.truth["root_causes"])
+            self.results.update(scored, success=scored["root_cause_exact_set"])
+            return super().eval(soln, trace, duration)
         valid = isinstance(soln, dict)
         level = valid and str(soln.get("system_level", "")).strip().casefold() == self.truth["system_level"].casefold()
         fault = valid and str(soln.get("fault_type", "")).strip().casefold() == self.truth["fault_type"].casefold()

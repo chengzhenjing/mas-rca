@@ -48,7 +48,8 @@ async def adjudicate_root_causes(
             {
                 "id": item["id"],
                 "observations": [node["value"] for node in item.get("observed_evidence", {}).values()],
-                "ground_truth": item["ground_truth"],
+                **({"unverified_prediction": item["unverified_prediction"]} if "unverified_prediction" in item
+                   else {"ground_truth": item["ground_truth"]}),
             }
             for item in history
         ],
@@ -81,6 +82,7 @@ async def adjudicate_root_causes(
             "不得新增组件或事实。每个根因的证据只能引用该候选已经关联的evidence id。"
             "最终裁决只选择候选并继承其system_level和fault_type，不得在本阶段修改标签。"
             "直接根因机制优先于下游症状，历史根因不能替代当前证据，不得按多数票直接裁决。"
+            "unverified_prediction 是未经确认的历史模型判断。"
             "每个reason必须解释所选候选的component及其现有system_level和fault_type为何符合直接机制。"
             "如果现有标签与直接机制不一致，应改选其他候选，不得在本阶段修正标签。"
             "禁止根据下游数据库、存储或网络连接报错填写fault_type；"

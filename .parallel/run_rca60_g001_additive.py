@@ -198,7 +198,9 @@ def main() -> int:
     pending = [job for job in jobs() if f"{job['case']}:{job['arm']}" not in runs]
     decision_report = os.environ.get("RCA60_EARLY_DECISION_REPORT")
     watch_all_arms = os.environ.get("RCA60_STOP_ON_CERTIFIED_RANKING") == "1"
+    drain_path = os.environ.get("RCA60_DRAIN_FILE")
     certified = False
+    drained = False
     save({
         "started_at": started_at, "updated_at": now(), "mode": "vanilla_plus_one",
         "model": MODEL, "temperature": TEMPERATURE,
@@ -215,6 +217,10 @@ def main() -> int:
     first_start = {cluster: started + index * stagger for index, (cluster, _) in enumerate(CLUSTERS)}
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(CLUSTERS)) as pool:
         while pending or running:
+            if pending and drain_path and Path(drain_path).is_file():
+                print(f"Draining workers with {len(pending)} runs still pending.", flush=True)
+                pending.clear()
+                drained = True
             if decision_report and pending and (ARMS == ("full",) or watch_all_arms) and Path(decision_report).is_file():
                 proof = json.loads(Path(decision_report).read_text(encoding="utf-8"))
                 margins = proof.get("vs_full", {})
@@ -263,7 +269,7 @@ def main() -> int:
                 })
     completed = sum(row.get("status") == "completed" for row in runs.values())
     print(f"FINISHED: {completed}/{len(jobs())} completed", flush=True)
-    return 0 if certified or completed == len(jobs()) and len(runs) == len(jobs()) else 1
+    return 0 if certified or drained or completed == len(jobs()) and len(runs) == len(jobs()) else 1
 
 
 if __name__ == "__main__":

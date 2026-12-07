@@ -20,3 +20,5 @@ venv/bin/python .parallel/run_rca60_mechanism_study.py confirmation \
 [`full_efficiency_validation.json`](full_efficiency_validation.json) 记录同案例复测。16 例覆盖 7 种故障机制，包含全部 4 个双支路案例。每例复用对应的模型、初始专家和输入记忆快照。平均诊断时间从 14.72 分钟降至 11.29 分钟，平均 Token 从 975,782 降至 559,858，答对数从 13 例降至 12 例。
 
 运行命令加 `--no-lean-full` 可选择生成完整 420 条结果时使用的 Full 配置。
+
+仅复跑当前 60 例的 Full 时，使用 `--full-only`，并指定新的运行名。该入口按现行清单锁定十批记忆顺序，分别保留每例的观测范围与支路配置。
