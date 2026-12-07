@@ -56,7 +56,8 @@ def review(report, lock):
 
 def validate_variant_locks(reference_lock, variant_lock):
     for field in ("cases", "design_sha256", "model", "memory_sha256", "memory_blocks",
-                  "opening_rosters", "four_expert_rosters", "opening_trace_followup", "case_profile"):
+                  "opening_rosters", "four_expert_rosters", "opening_trace_followup", "case_profile",
+                  "case_manifest_sha256", "case_observation_scopes"):
         if reference_lock.get(field) != variant_lock.get(field):
             raise ValueError(f"The controls cannot be reused with a different {field}")
     if variant_lock.get("arms") != ["full"] or variant_lock.get("full_variant") != "required_route_v1":

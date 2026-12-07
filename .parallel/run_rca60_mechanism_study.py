@@ -20,13 +20,26 @@ from scenario_augmentation.rca60.observations import scoped_roles  # noqa: E402
 from paper_experiments.common import load_roles, paired_initial_team  # noqa: E402
 
 PLAN = ROOT / "scenario_augmentation/rca60/generated/plan.yaml"
-DESIGN = ROOT / "scenario_augmentation/rca60/case_sets/matched_branch_60/design.json"
+DESIGN = ROOT / "experiment_archive/rca60_current_60/design.json"
 FIXED_CONTROL = "vanilla_fixed4"
 FIXED_FOUR_EXPERTS = "vanilla_fixed4_experts4"
 ONLINE_ARMS = ("vanilla_calibration", "vanilla_memory")
 LEGACY_FIXED4_ARMS = (FIXED_CONTROL, "vanilla_dynamic_team", "vanilla_marginal_stop", *ONLINE_ARMS)
 FIXED4_ARMS = (*LEGACY_FIXED4_ARMS, FIXED_FOUR_EXPERTS)
 MODEL = "qwen3.8-flash"
+
+
+def case_manifest_protocols(design_path: Path) -> tuple[dict[str, str], str | None]:
+    design = json.loads(design_path.read_text(encoding="utf-8"))
+    name = design.get("case_manifest")
+    if not name:
+        return {}, None
+    raw = design_path.with_name(name).read_bytes()
+    cases = json.loads(raw)["cases"]
+    scopes = {case["episode_id"]: case["observation_scope"] for case in cases}
+    if len(scopes) != len(cases) or set(scopes.values()) - {"reporter_only", "scoped_all_services"}:
+        raise ValueError("Expected unique cases with supported observation scopes")
+    return scopes, hashlib.sha256(raw).hexdigest()
 
 
 def cohort(split: str, design_path: Path = DESIGN) -> list[dict]:
@@ -40,7 +53,11 @@ def cohort(split: str, design_path: Path = DESIGN) -> list[dict]:
     episodes = expand_groups(PLAN, design[f"{split}_groups"])
     if len(episodes) != 3 * len(design[f"{split}_groups"]):
         raise ValueError("Each cohort group must retain all three cases")
-    return [profile_episode(episode, design.get("case_profile")) for episode in episodes]
+    episodes = [profile_episode(episode, design.get("case_profile")) for episode in episodes]
+    scopes, _ = case_manifest_protocols(design_path)
+    if scopes and (split != "confirmation" or set(scopes) != {row["episode_id"] for row in episodes}):
+        raise ValueError("The case manifest must match the confirmation cohort")
+    return episodes
 
 
 def memory_digest(snapshot: Path, design_path: Path = DESIGN) -> str:
@@ -86,7 +103,7 @@ def opening_rosters(design: dict, episodes: list[dict]) -> dict:
     return settings
 
 
-def configure(args, episodes, openings, design, memory_blocks, four_expert_rosters):
+def configure(args, episodes, openings, design, memory_blocks, four_expert_rosters, case_scopes):
     if "observation_scope" in design:
         if design["observation_scope"] != "reporter_only" or design.get("case_profile") != "matched_branch_v1":
             raise ValueError("Reporter-only scope requires the matched-branch runtime profile")
@@ -144,6 +161,14 @@ def configure(args, episodes, openings, design, memory_blocks, four_expert_roste
 
     def jobs():
         ordered = original_jobs()
+        for job in ordered:
+            if job["case"] in case_scopes:
+                reporter_only = "1" if case_scopes[job["case"]] == "reporter_only" else "0"
+                job["environment"] = {
+                    "RCA60_REPORTER_LOGS_ONLY": reporter_only,
+                    "RCA60_HEALTHY_BACKGROUND": reporter_only,
+                    "RCA60_TELEMETRY_GAP": "0",
+                }
         random.Random(f"rca60-mechanism-study:{args.split}").shuffle(ordered)
         if memory_blocks:
             # Prioritize the head of each memory chain, then controls for the same cases.
@@ -206,6 +231,7 @@ def main() -> int:
         parser.error("Use a design file within the experiment checkout")
     episodes = cohort(args.split, design_path)
     design = json.loads(design_path.read_text(encoding="utf-8"))
+    case_scopes, manifest_digest = case_manifest_protocols(design_path)
     if design.get("background_negative_control") and any(not r["topology"]["background_chain"] for r in episodes):
         parser.error("Every negative-control case must have a background branch")
     openings = opening_rosters(design, episodes)
@@ -225,7 +251,7 @@ def main() -> int:
             base = [role.id for role in paired_initial_team(roles, f"{seed}:{row['problem_id']}:1", 3)]
             extra = random.Random(f"rca60-fourth-expert:{case}").choice([r.id for r in roles if r.id not in base])
             four_expert_rosters[case] = [*base, extra]
-    runner = configure(args, episodes, openings, design, memory_blocks, four_expert_rosters)
+    runner = configure(args, episodes, openings, design, memory_blocks, four_expert_rosters, case_scopes)
     if not args.dry_run:
         missing = [path for _, path in runner.CLUSTERS if not path.is_file()]
         if missing or not (args.memory_snapshot / "memory.json").is_file():
@@ -261,6 +287,9 @@ def main() -> int:
         if design.get("observation_scope") == "reporter_only":
             payload["observation_scope"] = "reporter_only"
             payload["background_status"] = 200
+        if manifest_digest:
+            payload["case_manifest_sha256"] = manifest_digest
+            payload["case_observation_scopes"] = case_scopes
         if args.fixed4_additive:
             payload["baseline_arm"] = FIXED_CONTROL
             payload["online_memory_case_order"] = [case for block in memory_blocks for case in block]

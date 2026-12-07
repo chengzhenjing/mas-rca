@@ -1,9 +1,10 @@
-"""Check that completed RCA60 model calls received only reporter logs."""
+"""Check that completed RCA60 model calls respected each case's log scope."""
 
 from __future__ import annotations
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -37,14 +38,20 @@ def tool_outputs(trace):
 
 
 def audit(work, manifest):
+    cases = read_json(manifest)["cases"]
     visibility = {
         case["episode_id"]: set(case["visible_application_logs"])
-        for case in read_json(manifest)["cases"]
+        for case in cases
     }
     state = read_json(work / "status.json")
     cohort = read_json(work / "cohort.json")
-    if set(cohort["cases"]) != set(visibility) or cohort["observation_scope"] != "reporter_only":
-        raise ValueError("The run is not the reporter-only cohort in the case manifest")
+    if set(cohort["cases"]) != set(visibility) or len(visibility) != len(cases):
+        raise ValueError("The run must match the cases in the manifest")
+    if digest := cohort.get("case_manifest_sha256"):
+        if hashlib.sha256(manifest.read_bytes()).hexdigest() != digest:
+            raise ValueError("The manifest differs from the locked case scopes")
+    elif cohort.get("observation_scope") != "reporter_only":
+        raise ValueError("The run must declare its case observation scopes")
 
     counts, violations = Counter(), []
     for key, run in state["runs"].items():
@@ -70,7 +77,7 @@ def audit(work, manifest):
                 origins = TRACE_ORIGIN.findall(output)
                 counts["trace_log_origins"] += len(origins)
                 if set(origins) - visible or (target not in visible and NONEMPTY_TRACE.search(output)):
-                    violations.append((key, tool, "non-reporter trace evidence"))
+                    violations.append((key, tool, "out-of-scope trace evidence"))
     return {"counts": dict(counts), "violations": violations}
 
 

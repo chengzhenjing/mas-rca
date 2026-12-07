@@ -108,6 +108,7 @@ def execute(job: dict, cluster: str, kubeconfig: Path, earliest_start: float = 0
     LOGS.mkdir(parents=True, exist_ok=True)
     log_path = LOGS / f"{key.replace(':', '__')}.log"
     env = os.environ.copy()
+    env.update(job.get("environment", {}))
     cluster_index = next(index for index, (name, _) in enumerate(CLUSTERS) if name == cluster)
     port_offset = int(os.environ.get("RCA60_WORKER_PORT_OFFSET", "0")) + cluster_index
     env.update({
@@ -170,6 +171,7 @@ def main() -> int:
             "run_name": RUN_NAME, "model": MODEL, "temperature": TEMPERATURE,
             "expected_runs": len(jobs()), "output": str(OUTPUT), "commands": [
                 {"case": job["case"], "arm": job["arm"], "command": command_for(job["case"], job["arm"]),
+                 **({"environment": job["environment"]} if "environment" in job else {}),
                  **({"after": prev} if (prev := PREDECESSORS.get(f"{job['case']}:{job['arm']}")) else {})}
                 for job in jobs()
             ],

@@ -11,7 +11,8 @@ from pathlib import Path
 from statistics import mean
 
 from run_rca60_mechanism_study import (
-    DESIGN, FIXED4_ARMS, FIXED_CONTROL, FIXED_FOUR_EXPERTS, LEGACY_FIXED4_ARMS, MODEL, ONLINE_ARMS, ROOT, cohort,
+    DESIGN, FIXED4_ARMS, FIXED_CONTROL, FIXED_FOUR_EXPERTS, LEGACY_FIXED4_ARMS, MODEL, ONLINE_ARMS, ROOT,
+    case_manifest_protocols, cohort,
 )
 from summarize_rca60_g001_additive import evaluate, mechanism_observations
 from scenario_augmentation.rca60.observations import TELEMETRY_GAP_BRIEF
@@ -136,6 +137,9 @@ def summarize(work):
     status = read_json(work / "status.json")
     design_path = ROOT / lock["design_path"] if lock.get("design_path") else DESIGN
     episodes = {r["episode_id"]: r for r in cohort(lock["split"], design_path)}
+    case_scopes, manifest_digest = case_manifest_protocols(design_path)
+    if lock.get("case_manifest_sha256") != manifest_digest or lock.get("case_observation_scopes", {}) != case_scopes:
+        raise ValueError("The results do not match the locked case manifest")
     arms = lock["arms"]
     fixed4_additive = lock.get("baseline_arm") == FIXED_CONTROL
     online_order = lock.get("online_memory_case_order")
@@ -156,7 +160,7 @@ def summarize(work):
                 try:
                     rows[case, arm] = evaluate_run(record, episode, arm, lock.get("model", MODEL),
                                                    lock.get("background_negative_control", False), fixed4_additive,
-                                                   route_variant, lock.get("observation_scope"))
+                                                   route_variant, case_scopes.get(case, lock.get("observation_scope")))
                 except (KeyError, OSError, ValueError) as exc:
                     problems[key] = f"Artifact verification failed: {exc}"
             elif record["status"] == "failed":

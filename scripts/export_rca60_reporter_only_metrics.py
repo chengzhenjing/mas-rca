@@ -17,9 +17,11 @@ def export(work):
     cohort = read_json(work / "cohort.json")
     summary = read_json(work / "paired_summary.json")
     cases, arms = set(cohort["cases"]), cohort["arms"]
-    if (len(cases) != 60 or len(set(arms)) != len(arms) or len(arms) != 7
-            or cohort["observation_scope"] != "reporter_only"):
-        raise ValueError("Expected the locked 60-case reporter-only comparison")
+    scoped = set(cohort.get("case_observation_scopes", ())) == cases
+    if len(cases) != 60 or len(arms) != 7 or len(set(arms)) != 7:
+        raise ValueError("Expected the locked seven-method, 60-case comparison")
+    if not scoped and cohort.get("observation_scope") != "reporter_only":
+        raise ValueError("Expected the comparison to declare its observation scopes")
 
     rows = summary["rows"]
     by_case_arm = {(row["case"], row["arm"]): row for row in rows if row["valid"]}
@@ -49,6 +51,7 @@ def export(work):
         "run": work.name,
         "model": cohort["model"],
         "design_sha256": cohort["design_sha256"],
+        **({"case_manifest_sha256": cohort["case_manifest_sha256"]} if scoped else {}),
         "definitions": {
             "success_rate": "Fraction with the exact root component, system level and fault type",
             "mean_diagnosis_seconds": "Mean diagnosis duration (TTA), in seconds",
