@@ -1,0 +1,3636 @@
+{
+  "run": "rca60_dual_60_v1",
+  "model": "qwen3.8-flash",
+  "design_sha256": "cea2953521a6c0a2c926e3711726fe1f02e87c0b5a990fe59483920fa2ca4de1",
+  "case_manifest_sha256": "cea2953521a6c0a2c926e3711726fe1f02e87c0b5a990fe59483920fa2ca4de1",
+  "definitions": {
+    "success_rate": "Fraction with both root components and their system levels and fault types exactly correct",
+    "mean_diagnosis_seconds": "Mean diagnosis duration (TTA), in seconds",
+    "mean_llm_tokens": "Mean sum of model input and output tokens per case",
+    "mean_rounds": "Mean number of diagnostic rounds completed per case"
+  },
+  "per_arm": {
+    "vanilla_fixed4": {
+      "cases": 60,
+      "correct": 23,
+      "success_rate": 0.38333333333333336,
+      "mean_diagnosis_seconds": 396.5879796624184,
+      "mean_llm_tokens": 376339.15,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.4666666666666667,
+      "mean_root_cause_recall": 0.45
+    },
+    "vanilla_dynamic_team": {
+      "cases": 60,
+      "correct": 40,
+      "success_rate": 0.6666666666666666,
+      "mean_diagnosis_seconds": 602.6611540198326,
+      "mean_llm_tokens": 440190.4,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.8194444444444444,
+      "mean_root_cause_recall": 0.8
+    },
+    "vanilla_marginal_stop": {
+      "cases": 60,
+      "correct": 23,
+      "success_rate": 0.38333333333333336,
+      "mean_diagnosis_seconds": 483.6299562811852,
+      "mean_llm_tokens": 368060.2833333333,
+      "mean_rounds": 3.533333333333333,
+      "mean_root_cause_f1": 0.4444444444444444,
+      "mean_root_cause_recall": 0.43333333333333335
+    },
+    "vanilla_calibration": {
+      "cases": 60,
+      "correct": 21,
+      "success_rate": 0.35,
+      "mean_diagnosis_seconds": 689.9628972053528,
+      "mean_llm_tokens": 444684.3333333333,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.40555555555555556,
+      "mean_root_cause_recall": 0.4
+    },
+    "vanilla_memory": {
+      "cases": 60,
+      "correct": 25,
+      "success_rate": 0.4166666666666667,
+      "mean_diagnosis_seconds": 433.9527842362722,
+      "mean_llm_tokens": 734407.9166666666,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.4666666666666667,
+      "mean_root_cause_recall": 0.4583333333333333
+    },
+    "vanilla_fixed4_experts4": {
+      "cases": 60,
+      "correct": 32,
+      "success_rate": 0.5333333333333333,
+      "mean_diagnosis_seconds": 564.7745953798294,
+      "mean_llm_tokens": 535226.7166666667,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.5916666666666667,
+      "mean_root_cause_recall": 0.5833333333333334
+    },
+    "full": {
+      "cases": 60,
+      "correct": 39,
+      "success_rate": 0.65,
+      "mean_diagnosis_seconds": 961.6613125046094,
+      "mean_llm_tokens": 661662.6833333333,
+      "mean_rounds": 3.7666666666666666,
+      "mean_root_cause_f1": 0.8027777777777778,
+      "mean_root_cause_recall": 0.7833333333333333
+    }
+  },
+  "paired_full": {
+    "vanilla_fixed4": {
+      "n": 60,
+      "wins": 19,
+      "ties": 38,
+      "losses": 3
+    },
+    "vanilla_dynamic_team": {
+      "n": 60,
+      "wins": 9,
+      "ties": 41,
+      "losses": 10
+    },
+    "vanilla_marginal_stop": {
+      "n": 60,
+      "wins": 20,
+      "ties": 36,
+      "losses": 4
+    },
+    "vanilla_calibration": {
+      "n": 60,
+      "wins": 22,
+      "ties": 34,
+      "losses": 4
+    },
+    "vanilla_memory": {
+      "n": 60,
+      "wins": 17,
+      "ties": 40,
+      "losses": 3
+    },
+    "vanilla_fixed4_experts4": {
+      "n": 60,
+      "wins": 14,
+      "ties": 39,
+      "losses": 7
+    }
+  },
+  "valid_runs": 420,
+  "expected_runs": 420,
+  "full_wins_every_exact_comparison": false,
+  "frozen_memory_sha256": "0e5ceb29cdbbd9a298e4e0fc42158ef7b4145672ce81c588c387ea72683247b2",
+  "verified_code_sha256": {
+    "paper_experiments/common.py": "d7e83526ca22a74cbd74be05dd4b087ac120b0919c72e310923b667a268d9900",
+    "paper_experiments/core.py": "8e4e4f9347ff92b1f7a467f60e39a7d6e47d5b58739c20e33e0044490c5b51e3",
+    "paper_experiments/runner.py": "dead3ff66179c54b41c20bd472caa41e7db51714ebb11b7439230d750ed4ca0a",
+    "paper_experiments/vanilla_mas.py": "e4cc4effa4e8faec90832ec9f70f922c0f59190700a3ebda9bd0966e124940b2",
+    "scenario_augmentation/rca60/observations.py": "3a748b3844b7e2a7f3f187d65aab89fa5b18d2e83dc6a4422842685f38236e1e",
+    "scenario_augmentation/rca60/problem.py": "11475cf31a0d66b124fead30564d175daa27612238b2fccece9b400d2349887d",
+    "scenario_augmentation/rca60/runtime.py": "d17f8e1a6ffe784e57822cc8c11d5195014ac54fa297b4e3bea9bcbbd8ea734a",
+    "scenario_augmentation/rca60/case_profile.py": "ad763f52d1fda11089a675522f37c3ef71f5471a941ef13a0af79252756b81e9",
+    "scenario_augmentation/rca60/episode.py": "84ad5c893297f892fd990900f6527d8cbe292f7e94b88f3c76b0b4d81f37c11e",
+    "scenario_augmentation/rca60/manifests.py": "ac6237d0df612b650884b20f18b21ba487797f6d673248f1529fce7dd48f5fea",
+    "scenario_augmentation/rca60/dual.py": "e5265888739f72b122655598795aa90102f6021183efaa37831ce13dfa2e64c0",
+    "scenario_augmentation/rca60/dual_runtime.py": "ce1ce6a2aea4673a73b61bdbbb23d0f16a2e1c15980f6ed431dae669ff138632",
+    "paper_experiments/multi_root.py": "b425453fb49dc3c5d54a7d83dd829bf3a62296fbe8721c1501bc043767a8f375",
+    ".parallel/run_rca60_mechanism_study.py": "faf7fb7603486d2a84645b6e03f7f54d2f35b360d8cf5d06fb5a866a64e6f398",
+    ".parallel/run_rca60_g001_additive.py": "f4d47059e382b71e7d6983dece39192a7e9039f21530e323324c44f083b6bf5e",
+    ".parallel/summarize_rca60_mechanism_study.py": "03c555a2f7b2d6d1714b62fc315a062016c27a0ac62b8a30e8b9eb7682beb4f9",
+    "paper_experiments/run.py": "f34569d4ae1e6edf756a4dcc907832314beae0b5c295723cb65ced529c5f954b"
+  },
+  "evidence_audit": {
+    "counts": {
+      "runs": 420,
+      "masked_log_attempts": 5150,
+      "trace_queries": 3705,
+      "trace_log_origins": 24028
+    },
+    "violations": []
+  },
+  "case_results": {
+    "rcad-67520f265e": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 639.8618297576904,
+        "llm_tokens": 464444,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1031.2097659111023,
+        "llm_tokens": 523055,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 596.3407127857208,
+        "llm_tokens": 555320,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 758.2920939922333,
+        "llm_tokens": 479269,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 291.9047739505768,
+        "llm_tokens": 731872,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 635.4815859794617,
+        "llm_tokens": 560216,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1076.7870745658875,
+        "llm_tokens": 865932,
+        "rounds": 4
+      }
+    },
+    "rcad-4957005efb": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 471.2994055747986,
+        "llm_tokens": 410767,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 538.3318607807159,
+        "llm_tokens": 482383,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 586.0969698429108,
+        "llm_tokens": 446735,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 1049.0305910110474,
+        "llm_tokens": 517209,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 526.900120973587,
+        "llm_tokens": 467223,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 468.7847969532013,
+        "llm_tokens": 567351,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 900.8990135192871,
+        "llm_tokens": 568577,
+        "rounds": 4
+      }
+    },
+    "rcad-8b73e86d8b": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 335.3272912502289,
+        "llm_tokens": 387976,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 492.9159712791443,
+        "llm_tokens": 461925,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 358.6933419704437,
+        "llm_tokens": 343643,
+        "rounds": 3
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 768.8767313957214,
+        "llm_tokens": 495826,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 670.5192410945892,
+        "llm_tokens": 1005968,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 884.4251441955566,
+        "llm_tokens": 553152,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1085.2091209888458,
+        "llm_tokens": 782450,
+        "rounds": 4
+      }
+    },
+    "rcad-2dffd6d97e": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 425.90446853637695,
+        "llm_tokens": 342553,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 477.59312415122986,
+        "llm_tokens": 375178,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 385.25511479377747,
+        "llm_tokens": 189004,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 808.0831179618835,
+        "llm_tokens": 381739,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 323.7099711894989,
+        "llm_tokens": 346818,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 477.7424056529999,
+        "llm_tokens": 551142,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 515.42950963974,
+        "llm_tokens": 419819,
+        "rounds": 3
+      }
+    },
+    "rcad-414cb8f5cd": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 439.64229130744934,
+        "llm_tokens": 354605,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 939.098658323288,
+        "llm_tokens": 571483,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 664.5589458942413,
+        "llm_tokens": 439449,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 964.6511507034302,
+        "llm_tokens": 550600,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 612.9255912303925,
+        "llm_tokens": 1270995,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 609.8411135673523,
+        "llm_tokens": 604090,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 861.0552680492401,
+        "llm_tokens": 682116,
+        "rounds": 4
+      }
+    },
+    "rcad-71b9d52001": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 435.01433515548706,
+        "llm_tokens": 314177,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 583.4987463951111,
+        "llm_tokens": 484139,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 244.84957361221313,
+        "llm_tokens": 291073,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 412.4087574481964,
+        "llm_tokens": 364469,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 485.5325529575348,
+        "llm_tokens": 1277915,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 408.3730032444,
+        "llm_tokens": 496071,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 980.2180743217468,
+        "llm_tokens": 718414,
+        "rounds": 4
+      }
+    },
+    "rcad-c016c6d678": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 334.17307567596436,
+        "llm_tokens": 347350,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 618.8628826141357,
+        "llm_tokens": 489420,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 281.853378534317,
+        "llm_tokens": 270166,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 621.983261346817,
+        "llm_tokens": 371195,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 427.960746049881,
+        "llm_tokens": 429843,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 516.7831931114197,
+        "llm_tokens": 565807,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 747.3562462329865,
+        "llm_tokens": 482010,
+        "rounds": 3
+      }
+    },
+    "rcad-6c75dd4df7": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 519.4775283336639,
+        "llm_tokens": 540005,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 482.3686103820801,
+        "llm_tokens": 403764,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 482.342116355896,
+        "llm_tokens": 439502,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 833.4590713977814,
+        "llm_tokens": 461783,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 439.6442654132843,
+        "llm_tokens": 599581,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 563.420294046402,
+        "llm_tokens": 544857,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 886.449657201767,
+        "llm_tokens": 713050,
+        "rounds": 4
+      }
+    },
+    "rcad-5e3c053608": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 266.8257968425751,
+        "llm_tokens": 272690,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 670.2787048816681,
+        "llm_tokens": 340917,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 465.07035541534424,
+        "llm_tokens": 334344,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 398.6132514476776,
+        "llm_tokens": 325324,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 437.7518630027771,
+        "llm_tokens": 450344,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 438.58673071861267,
+        "llm_tokens": 527515,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 921.959150314331,
+        "llm_tokens": 544137,
+        "rounds": 4
+      }
+    },
+    "rcad-ba4dd25753": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 369.6734833717346,
+        "llm_tokens": 356318,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 448.9887704849243,
+        "llm_tokens": 456401,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 729.8750336170197,
+        "llm_tokens": 502704,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 442.1880235671997,
+        "llm_tokens": 398475,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 558.8331570625305,
+        "llm_tokens": 924169,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 339.94686126708984,
+        "llm_tokens": 476516,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 924.712242603302,
+        "llm_tokens": 703738,
+        "rounds": 4
+      }
+    },
+    "rcad-933ce0cc64": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 284.36950612068176,
+        "llm_tokens": 387928,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 619.6145768165588,
+        "llm_tokens": 443620,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 464.57740664482117,
+        "llm_tokens": 344064,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 525.5803370475769,
+        "llm_tokens": 468524,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 217.82326531410217,
+        "llm_tokens": 726872,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 456.9418754577637,
+        "llm_tokens": 494986,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1115.6214318275452,
+        "llm_tokens": 942150,
+        "rounds": 4
+      }
+    },
+    "rcad-b0eedd67c2": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 373.95739126205444,
+        "llm_tokens": 297069,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 569.7742884159088,
+        "llm_tokens": 418802,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 687.7303347587585,
+        "llm_tokens": 501683,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 461.33120012283325,
+        "llm_tokens": 386140,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 263.91758394241333,
+        "llm_tokens": 763652,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 605.6856412887573,
+        "llm_tokens": 622271,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 900.3815298080444,
+        "llm_tokens": 744656,
+        "rounds": 4
+      }
+    },
+    "rcad-77e6ff05f1": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 366.40157556533813,
+        "llm_tokens": 331342,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 663.2552900314331,
+        "llm_tokens": 484110,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 520.2313432693481,
+        "llm_tokens": 420876,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 450.2455515861511,
+        "llm_tokens": 376561,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 485.18778824806213,
+        "llm_tokens": 497691,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 622.0769958496094,
+        "llm_tokens": 642860,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1021.4290587902069,
+        "llm_tokens": 956284,
+        "rounds": 4
+      }
+    },
+    "rcad-faac47181c": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 466.42808079719543,
+        "llm_tokens": 439442,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 619.9195201396942,
+        "llm_tokens": 464744,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 608.5356500148773,
+        "llm_tokens": 461714,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 608.4827773571014,
+        "llm_tokens": 514657,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 493.0622365474701,
+        "llm_tokens": 764546,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 248.05032992362976,
+        "llm_tokens": 426142,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1081.0378296375275,
+        "llm_tokens": 696678,
+        "rounds": 4
+      }
+    },
+    "rcad-735f1452a6": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 485.6977825164795,
+        "llm_tokens": 422481,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 395.8738968372345,
+        "llm_tokens": 436974,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 494.8909909725189,
+        "llm_tokens": 443404,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 703.1243252754211,
+        "llm_tokens": 465890,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 301.8333647251129,
+        "llm_tokens": 577728,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 667.82084608078,
+        "llm_tokens": 625357,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 863.7768743038177,
+        "llm_tokens": 547029,
+        "rounds": 3
+      }
+    },
+    "rcad-5cff2ea335": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 442.0844283103943,
+        "llm_tokens": 452407,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 457.3886036872864,
+        "llm_tokens": 402554,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 260.2438340187073,
+        "llm_tokens": 243279,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 682.3383369445801,
+        "llm_tokens": 550594,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 389.76021242141724,
+        "llm_tokens": 858358,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 457.9817931652069,
+        "llm_tokens": 561070,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 831.3871388435364,
+        "llm_tokens": 614029,
+        "rounds": 3
+      }
+    },
+    "rcad-41467eab7d": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 487.06087851524353,
+        "llm_tokens": 436946,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 400.5031371116638,
+        "llm_tokens": 423012,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 720.2801356315613,
+        "llm_tokens": 381656,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 533.2791264057159,
+        "llm_tokens": 397600,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 774.4781942367554,
+        "llm_tokens": 522612,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 806.597156047821,
+        "llm_tokens": 538746,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 998.0524277687073,
+        "llm_tokens": 679958,
+        "rounds": 4
+      }
+    },
+    "rcad-394cef3051": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 442.8774914741516,
+        "llm_tokens": 354552,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 413.6971604824066,
+        "llm_tokens": 502945,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 496.3148329257965,
+        "llm_tokens": 393221,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 662.231850862503,
+        "llm_tokens": 479274,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 319.8764274120331,
+        "llm_tokens": 1175902,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 334.5047550201416,
+        "llm_tokens": 498196,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1074.5330379009247,
+        "llm_tokens": 727985,
+        "rounds": 4
+      }
+    },
+    "rcad-76c8baf13a": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 415.4900987148285,
+        "llm_tokens": 338827,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1030.4770228862762,
+        "llm_tokens": 433839,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 383.7444489002228,
+        "llm_tokens": 372526,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 575.1943526268005,
+        "llm_tokens": 395842,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 442.43546199798584,
+        "llm_tokens": 449542,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 427.16647267341614,
+        "llm_tokens": 492113,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1149.076031446457,
+        "llm_tokens": 637847,
+        "rounds": 4
+      }
+    },
+    "rcad-1f04518c12": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 547.8555488586426,
+        "llm_tokens": 438753,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 379.117977142334,
+        "llm_tokens": 373847,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 304.0030243396759,
+        "llm_tokens": 200698,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 759.6184048652649,
+        "llm_tokens": 457888,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 941.7732253074646,
+        "llm_tokens": 682629,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 525.6777608394623,
+        "llm_tokens": 571489,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 976.0160751342773,
+        "llm_tokens": 732877,
+        "rounds": 4
+      }
+    },
+    "rcad-0d13cc9a2f": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 328.8208751678467,
+        "llm_tokens": 371784,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 546.6303994655609,
+        "llm_tokens": 425582,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 396.1293649673462,
+        "llm_tokens": 374498,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 484.00509452819824,
+        "llm_tokens": 399551,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 317.14299488067627,
+        "llm_tokens": 852770,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 573.0990147590637,
+        "llm_tokens": 580412,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 901.2575697898865,
+        "llm_tokens": 805892,
+        "rounds": 4
+      }
+    },
+    "rcad-1728868ebd": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 280.7724025249481,
+        "llm_tokens": 317456,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 693.9486603736877,
+        "llm_tokens": 441660,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 426.0360789299011,
+        "llm_tokens": 354084,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 686.8765134811401,
+        "llm_tokens": 499450,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 355.8473114967346,
+        "llm_tokens": 682667,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 642.1017000675201,
+        "llm_tokens": 523973,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1097.4925467967987,
+        "llm_tokens": 730721,
+        "rounds": 4
+      }
+    },
+    "rcad-5f065d490f": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 395.0631420612335,
+        "llm_tokens": 394149,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 622.9353876113892,
+        "llm_tokens": 435257,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 682.7180709838867,
+        "llm_tokens": 477761,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 407.9767770767212,
+        "llm_tokens": 360899,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 394.90818095207214,
+        "llm_tokens": 407687,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 458.2344288825989,
+        "llm_tokens": 452201,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 1267.7492263317108,
+        "llm_tokens": 689674,
+        "rounds": 4
+      }
+    },
+    "rcad-99eff42fff": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 465.4425299167633,
+        "llm_tokens": 416408,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 451.1554682254791,
+        "llm_tokens": 455945,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 717.0071227550507,
+        "llm_tokens": 496627,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1753.4623756408691,
+        "llm_tokens": 539317,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1105.1627132892609,
+        "llm_tokens": 682702,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 788.0188164710999,
+        "llm_tokens": 652488,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 576.3248181343079,
+        "llm_tokens": 454402,
+        "rounds": 3
+      }
+    },
+    "rcad-1f91f45e42": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 436.7917814254761,
+        "llm_tokens": 345568,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 413.97484970092773,
+        "llm_tokens": 407080,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 481.99250388145447,
+        "llm_tokens": 284513,
+        "rounds": 3
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 722.8211286067963,
+        "llm_tokens": 398332,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 582.8616564273834,
+        "llm_tokens": 466349,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 533.8652582168579,
+        "llm_tokens": 442923,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 721.8260917663574,
+        "llm_tokens": 496120,
+        "rounds": 3
+      }
+    },
+    "rcad-c291e1ee56": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 294.9109721183777,
+        "llm_tokens": 415262,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 562.9351062774658,
+        "llm_tokens": 387280,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 675.9820227622986,
+        "llm_tokens": 511600,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 815.5416338443756,
+        "llm_tokens": 586387,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 453.65805673599243,
+        "llm_tokens": 1212112,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 490.811562538147,
+        "llm_tokens": 532253,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1041.5325729846954,
+        "llm_tokens": 585145,
+        "rounds": 4
+      }
+    },
+    "rcad-98332a3c31": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 264.82053804397583,
+        "llm_tokens": 328470,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 491.6266357898712,
+        "llm_tokens": 508260,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 380.1748261451721,
+        "llm_tokens": 370713,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 429.2964549064636,
+        "llm_tokens": 413183,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 515.9102349281311,
+        "llm_tokens": 1066798,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 322.3106713294983,
+        "llm_tokens": 452909,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 868.7100975513458,
+        "llm_tokens": 638270,
+        "rounds": 4
+      }
+    },
+    "rcad-7bf133174a": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 444.93437480926514,
+        "llm_tokens": 374630,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 560.8107297420502,
+        "llm_tokens": 483927,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 195.89893245697021,
+        "llm_tokens": 162673,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 656.1114988327026,
+        "llm_tokens": 414376,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 300.4888503551483,
+        "llm_tokens": 632491,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 665.4565262794495,
+        "llm_tokens": 474306,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1252.72611618042,
+        "llm_tokens": 732587,
+        "rounds": 4
+      }
+    },
+    "rcad-d7ec669c14": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 221.42088913917542,
+        "llm_tokens": 282804,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 380.3473701477051,
+        "llm_tokens": 389354,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 470.53714990615845,
+        "llm_tokens": 493613,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 502.77988839149475,
+        "llm_tokens": 449526,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 462.7357678413391,
+        "llm_tokens": 771565,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 464.1873779296875,
+        "llm_tokens": 430673,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 831.3993139266968,
+        "llm_tokens": 759491,
+        "rounds": 4
+      }
+    },
+    "rcad-96474fa67a": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 474.02852296829224,
+        "llm_tokens": 509697,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 617.0952293872833,
+        "llm_tokens": 443166,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 595.8016705513,
+        "llm_tokens": 402809,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 828.2408895492554,
+        "llm_tokens": 413224,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 284.2494623661041,
+        "llm_tokens": 491853,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 511.3829324245453,
+        "llm_tokens": 535504,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 982.9834201335907,
+        "llm_tokens": 644221,
+        "rounds": 4
+      }
+    },
+    "rcad-82c4d86209": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 285.7825782299042,
+        "llm_tokens": 239177,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 544.9894075393677,
+        "llm_tokens": 362473,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 854.251044511795,
+        "llm_tokens": 409693,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 419.74365305900574,
+        "llm_tokens": 450498,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 302.4240324497223,
+        "llm_tokens": 1023916,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 701.9175736904144,
+        "llm_tokens": 422818,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1336.8943974971771,
+        "llm_tokens": 870759,
+        "rounds": 4
+      }
+    },
+    "rcad-a05bc7470e": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 263.32234168052673,
+        "llm_tokens": 313870,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 692.6375463008881,
+        "llm_tokens": 463451,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 270.0021207332611,
+        "llm_tokens": 212963,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 845.2558197975159,
+        "llm_tokens": 499524,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 338.507285118103,
+        "llm_tokens": 420372,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 443.82433557510376,
+        "llm_tokens": 525018,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 891.1241180896759,
+        "llm_tokens": 506506,
+        "rounds": 3
+      }
+    },
+    "rcad-5797e03e43": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 366.2449824810028,
+        "llm_tokens": 355553,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 492.8192081451416,
+        "llm_tokens": 392150,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 459.54109740257263,
+        "llm_tokens": 193557,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 920.6545593738556,
+        "llm_tokens": 430155,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 826.1755893230438,
+        "llm_tokens": 745029,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 748.9567260742188,
+        "llm_tokens": 536491,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 967.545286655426,
+        "llm_tokens": 645381,
+        "rounds": 4
+      }
+    },
+    "rcad-59f125d74a": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 254.59727430343628,
+        "llm_tokens": 340094,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 605.4351644515991,
+        "llm_tokens": 499817,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 359.76904582977295,
+        "llm_tokens": 415620,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 435.99969267845154,
+        "llm_tokens": 408612,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 322.2448401451111,
+        "llm_tokens": 855880,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 373.39906072616577,
+        "llm_tokens": 420784,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 938.4829893112183,
+        "llm_tokens": 873287,
+        "rounds": 4
+      }
+    },
+    "rcad-bf5ce2a5fc": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 544.4085936546326,
+        "llm_tokens": 513611,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 678.510810136795,
+        "llm_tokens": 460966,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 520.4719936847687,
+        "llm_tokens": 489670,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 823.8091905117035,
+        "llm_tokens": 514792,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 629.5240247249603,
+        "llm_tokens": 974532,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 578.048975944519,
+        "llm_tokens": 612852,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1044.2489750385284,
+        "llm_tokens": 734162,
+        "rounds": 4
+      }
+    },
+    "rcad-1d21d66b5a": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 405.6398415565491,
+        "llm_tokens": 442315,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 339.02671790122986,
+        "llm_tokens": 383303,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 781.9780523777008,
+        "llm_tokens": 440090,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 639.9412298202515,
+        "llm_tokens": 538506,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 432.0806164741516,
+        "llm_tokens": 1192209,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 524.4295291900635,
+        "llm_tokens": 566187,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 699.6755242347717,
+        "llm_tokens": 430388,
+        "rounds": 3
+      }
+    },
+    "rcad-10abbf7d5e": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 540.9320476055145,
+        "llm_tokens": 415436,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 724.1524238586426,
+        "llm_tokens": 416472,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 303.7951707839966,
+        "llm_tokens": 353543,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 553.1320378780365,
+        "llm_tokens": 411538,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 171.34413838386536,
+        "llm_tokens": 733937,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 333.0101113319397,
+        "llm_tokens": 403691,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1125.507037639618,
+        "llm_tokens": 720184,
+        "rounds": 4
+      }
+    },
+    "rcad-f90fdeeeb6": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 413.6393291950226,
+        "llm_tokens": 415809,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 922.5664293766022,
+        "llm_tokens": 501216,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 154.5804524421692,
+        "llm_tokens": 117439,
+        "rounds": 1
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 793.4488220214844,
+        "llm_tokens": 514568,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 762.6480393409729,
+        "llm_tokens": 430660,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 723.5865297317505,
+        "llm_tokens": 649448,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 956.8596642017365,
+        "llm_tokens": 603038,
+        "rounds": 4
+      }
+    },
+    "rcad-6f7a51f2ab": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 349.27397990226746,
+        "llm_tokens": 373595,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 404.8689649105072,
+        "llm_tokens": 366319,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 980.3818137645721,
+        "llm_tokens": 462800,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1315.42400765419,
+        "llm_tokens": 586707,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 664.6735491752625,
+        "llm_tokens": 1289354,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 734.5677714347839,
+        "llm_tokens": 512522,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 778.5766232013702,
+        "llm_tokens": 680616,
+        "rounds": 3
+      }
+    },
+    "rcad-b35e26f032": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 299.3031163215637,
+        "llm_tokens": 319906,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 539.2870721817017,
+        "llm_tokens": 387921,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 556.3559131622314,
+        "llm_tokens": 446503,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 552.2276861667633,
+        "llm_tokens": 341633,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 177.4524211883545,
+        "llm_tokens": 325867,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 1326.2129225730896,
+        "llm_tokens": 529942,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 1177.1564779281616,
+        "llm_tokens": 810240,
+        "rounds": 4
+      }
+    },
+    "rcad-d68ceb8c54": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 387.2960319519043,
+        "llm_tokens": 364027,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1306.2627725601196,
+        "llm_tokens": 493920,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 243.11993551254272,
+        "llm_tokens": 282525,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 621.7901132106781,
+        "llm_tokens": 417501,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 226.91339945793152,
+        "llm_tokens": 374990,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 945.6539087295532,
+        "llm_tokens": 628709,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1210.4034538269043,
+        "llm_tokens": 672973,
+        "rounds": 4
+      }
+    },
+    "rcad-1d5764fae0": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 280.9783937931061,
+        "llm_tokens": 323120,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 383.8010342121124,
+        "llm_tokens": 423695,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 430.44801807403564,
+        "llm_tokens": 373668,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 641.0837013721466,
+        "llm_tokens": 393579,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 185.9045433998108,
+        "llm_tokens": 469878,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 842.3368263244629,
+        "llm_tokens": 667746,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1388.4621419906616,
+        "llm_tokens": 760902,
+        "rounds": 4
+      }
+    },
+    "rcad-02578f5780": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 491.68434047698975,
+        "llm_tokens": 491227,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 452.61195516586304,
+        "llm_tokens": 392188,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 842.3834159374237,
+        "llm_tokens": 517181,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 671.1916043758392,
+        "llm_tokens": 439036,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 496.07013392448425,
+        "llm_tokens": 459067,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 695.3452508449554,
+        "llm_tokens": 558280,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 720.8174352645874,
+        "llm_tokens": 519173,
+        "rounds": 3
+      }
+    },
+    "rcad-b17ed65beb": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 446.18910241127014,
+        "llm_tokens": 326965,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 638.708667755127,
+        "llm_tokens": 453430,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 381.99713349342346,
+        "llm_tokens": 322826,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1283.2459876537323,
+        "llm_tokens": 525236,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 753.198807477951,
+        "llm_tokens": 1267695,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 480.06998586654663,
+        "llm_tokens": 682865,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 764.3435959815979,
+        "llm_tokens": 450707,
+        "rounds": 3
+      }
+    },
+    "rcad-bbdc4a4dc7": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 410.7018013000488,
+        "llm_tokens": 392357,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 606.8643498420715,
+        "llm_tokens": 384046,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 682.0556788444519,
+        "llm_tokens": 424977,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 724.0615565776825,
+        "llm_tokens": 337310,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 245.71133136749268,
+        "llm_tokens": 631077,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 491.0832898616791,
+        "llm_tokens": 509787,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 652.1001935005188,
+        "llm_tokens": 506752,
+        "rounds": 3
+      }
+    },
+    "rcad-bd239c67e9": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 515.6518602371216,
+        "llm_tokens": 300886,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 655.7637393474579,
+        "llm_tokens": 419056,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 379.2415087223053,
+        "llm_tokens": 336052,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 658.6090576648712,
+        "llm_tokens": 420084,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 207.01379346847534,
+        "llm_tokens": 852449,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 561.9881362915039,
+        "llm_tokens": 424880,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1254.6475355625153,
+        "llm_tokens": 719886,
+        "rounds": 4
+      }
+    },
+    "rcad-a17a9e95cf": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 629.2691855430603,
+        "llm_tokens": 371828,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 572.5667436122894,
+        "llm_tokens": 497772,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 664.9241886138916,
+        "llm_tokens": 423196,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1143.4706172943115,
+        "llm_tokens": 488491,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 213.82882261276245,
+        "llm_tokens": 805250,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 459.04855275154114,
+        "llm_tokens": 517598,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 923.3026711940765,
+        "llm_tokens": 720840,
+        "rounds": 4
+      }
+    },
+    "rcad-98f3eb063b": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 396.6099977493286,
+        "llm_tokens": 422565,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 711.6432137489319,
+        "llm_tokens": 525276,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 441.086097240448,
+        "llm_tokens": 413575,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 473.1308043003082,
+        "llm_tokens": 501463,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 194.54289722442627,
+        "llm_tokens": 1386898,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 340.7940170764923,
+        "llm_tokens": 482097,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 818.1581399440765,
+        "llm_tokens": 605746,
+        "rounds": 4
+      }
+    },
+    "rcad-58f0d98d11": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 370.0969386100769,
+        "llm_tokens": 373329,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 550.8243086338043,
+        "llm_tokens": 450811,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 203.82489681243896,
+        "llm_tokens": 155798,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 580.6963193416595,
+        "llm_tokens": 384336,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 287.58552861213684,
+        "llm_tokens": 505948,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 483.51450848579407,
+        "llm_tokens": 461849,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 901.7126140594482,
+        "llm_tokens": 622149,
+        "rounds": 4
+      }
+    },
+    "rcad-2cc34a7504": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 601.0025899410248,
+        "llm_tokens": 408594,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 498.29929661750793,
+        "llm_tokens": 357980,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 432.22562766075134,
+        "llm_tokens": 351943,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 476.31007719039917,
+        "llm_tokens": 368876,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 391.69063448905945,
+        "llm_tokens": 654988,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 802.3794162273407,
+        "llm_tokens": 525242,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 916.4633734226227,
+        "llm_tokens": 623821,
+        "rounds": 4
+      }
+    },
+    "rcad-6c50af9d96": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 325.9481158256531,
+        "llm_tokens": 332701,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 587.7517466545105,
+        "llm_tokens": 367354,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 177.91227841377258,
+        "llm_tokens": 143722,
+        "rounds": 1
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 500.139217376709,
+        "llm_tokens": 341689,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 414.08694672584534,
+        "llm_tokens": 403827,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 476.0366725921631,
+        "llm_tokens": 588087,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 738.9055154323578,
+        "llm_tokens": 631036,
+        "rounds": 4
+      }
+    },
+    "rcad-f868479c02": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 296.55623483657837,
+        "llm_tokens": 349833,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 428.3099412918091,
+        "llm_tokens": 419597,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 447.5073959827423,
+        "llm_tokens": 351820,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 750.4478437900543,
+        "llm_tokens": 451170,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 354.49155354499817,
+        "llm_tokens": 687819,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 325.0013427734375,
+        "llm_tokens": 489336,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 992.1585423946381,
+        "llm_tokens": 602964,
+        "rounds": 4
+      }
+    },
+    "rcad-a60f12b267": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 414.526784658432,
+        "llm_tokens": 410424,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 622.2360138893127,
+        "llm_tokens": 462633,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 584.6563861370087,
+        "llm_tokens": 428387,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 698.9081618785858,
+        "llm_tokens": 511321,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 387.18454480171204,
+        "llm_tokens": 1120693,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 602.1376674175262,
+        "llm_tokens": 609778,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 954.5133075714111,
+        "llm_tokens": 588948,
+        "rounds": 4
+      }
+    },
+    "rcad-d47694ea18": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 189.2109706401825,
+        "llm_tokens": 233528,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 416.96923899650574,
+        "llm_tokens": 406689,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 343.8503701686859,
+        "llm_tokens": 319526,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 561.048716545105,
+        "llm_tokens": 373545,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 215.43055200576782,
+        "llm_tokens": 356952,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 306.41994524002075,
+        "llm_tokens": 398422,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 878.606778383255,
+        "llm_tokens": 387663,
+        "rounds": 3
+      }
+    },
+    "rcad-8e46166064": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 291.2825367450714,
+        "llm_tokens": 360697,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 820.5806214809418,
+        "llm_tokens": 524971,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 383.74034333229065,
+        "llm_tokens": 430846,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 750.5088472366333,
+        "llm_tokens": 599659,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 379.64313554763794,
+        "llm_tokens": 1029490,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 677.0650207996368,
+        "llm_tokens": 729857,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 1034.7341108322144,
+        "llm_tokens": 678115,
+        "rounds": 4
+      }
+    },
+    "rcad-04b7f6cda4": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 388.00282859802246,
+        "llm_tokens": 394193,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 684.1328377723694,
+        "llm_tokens": 442374,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 382.8030593395233,
+        "llm_tokens": 487213,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 450.1634724140167,
+        "llm_tokens": 389378,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 336.18005633354187,
+        "llm_tokens": 753200,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 423.6071581840515,
+        "llm_tokens": 542594,
+        "rounds": 4
+      },
+      "full": {
+        "exact": false,
+        "root_f1": 0.6666666666666666,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1191.9099171161652,
+        "llm_tokens": 732890,
+        "rounds": 4
+      }
+    },
+    "rcad-40251ea30b": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 413.6037700176239,
+        "llm_tokens": 401952,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 1078.4761216640472,
+        "llm_tokens": 456659,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 870.5262174606323,
+        "llm_tokens": 431889,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1072.0040245056152,
+        "llm_tokens": 447700,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 396.07347536087036,
+        "llm_tokens": 680170,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 569.1342134475708,
+        "llm_tokens": 566042,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1182.2919549942017,
+        "llm_tokens": 794984,
+        "rounds": 4
+      }
+    },
+    "rcad-5af9b48632": {
+      "vanilla_fixed4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 297.7238631248474,
+        "llm_tokens": 326546,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 608.7795276641846,
+        "llm_tokens": 488709,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 595.4615435600281,
+        "llm_tokens": 374065,
+        "rounds": 4
+      },
+      "vanilla_calibration": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 546.104597568512,
+        "llm_tokens": 411631,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 525.4376547336578,
+        "llm_tokens": 575165,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": false,
+        "root_f1": 0.0,
+        "root_recall": 0.0,
+        "diagnosis_seconds": 402.31949067115784,
+        "llm_tokens": 464658,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 932.9345557689667,
+        "llm_tokens": 735126,
+        "rounds": 4
+      }
+    },
+    "rcad-99d9e660e8": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 406.447491645813,
+        "llm_tokens": 463886,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 893.4960343837738,
+        "llm_tokens": 506526,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 328.37592458724976,
+        "llm_tokens": 273441,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 543.6078329086304,
+        "llm_tokens": 461454,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 476.5982298851013,
+        "llm_tokens": 864796,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 967.3016057014465,
+        "llm_tokens": 537908,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 730.2865283489227,
+        "llm_tokens": 425707,
+        "rounds": 3
+      }
+    },
+    "rcad-d1c102bdbd": {
+      "vanilla_fixed4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 362.9235405921936,
+        "llm_tokens": 355465,
+        "rounds": 4
+      },
+      "vanilla_dynamic_team": {
+        "exact": false,
+        "root_f1": 0.5,
+        "root_recall": 0.5,
+        "diagnosis_seconds": 523.0689256191254,
+        "llm_tokens": 353027,
+        "rounds": 4
+      },
+      "vanilla_marginal_stop": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 202.76536464691162,
+        "llm_tokens": 195137,
+        "rounds": 2
+      },
+      "vanilla_calibration": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 645.4900119304657,
+        "llm_tokens": 407964,
+        "rounds": 4
+      },
+      "vanilla_memory": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 543.7112045288086,
+        "llm_tokens": 401113,
+        "rounds": 4
+      },
+      "vanilla_fixed4_experts4": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 601.9281332492828,
+        "llm_tokens": 550526,
+        "rounds": 4
+      },
+      "full": {
+        "exact": true,
+        "root_f1": 1.0,
+        "root_recall": 1.0,
+        "diagnosis_seconds": 1143.466724395752,
+        "llm_tokens": 748559,
+        "rounds": 4
+      }
+    }
+  }
+}
