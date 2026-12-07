@@ -18,6 +18,7 @@ def root(name, fault_type):
 class FakeLLM:
     provider = "qwen"
     model = "fake-model"
+    temperature = 0.0
 
     def __init__(self):
         self.calls = []
@@ -138,5 +139,6 @@ def test_dual_runner_submits_two_labels_without_native_single_fault_eval(monkeyp
     assert episode.finished is True
     saved = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
     assert saved["prediction"] == result["prediction"]
+    assert saved["temperature"] == 0.0
     trace = json.loads((tmp_path / "trace.json").read_text(encoding="utf-8"))
     assert len(trace["root_causes"]) == 2
