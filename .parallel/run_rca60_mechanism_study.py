@@ -177,6 +177,8 @@ def configure(args, episodes, openings, design, memory_blocks, four_expert_roste
             command.append("--required-route-check")
         if args.lean_full and arm == "full":
             command.append("--lean-full")
+        if args.dual_path_coverage and arm == "full":
+            command.append("--dual-path-coverage")
         if case in openings:
             command.extend(("--vanilla-seed", str(openings[case]["seed"])))
         return command
@@ -226,6 +228,8 @@ def main() -> int:
     parser.add_argument("--with-full", action="store_true", help="Include Full in the fixed-team comparison")
     parser.add_argument("--lean-full", action=argparse.BooleanOptionalAction, default=None,
                         help="Use the lean Full variant (default for the current 60-case set)")
+    parser.add_argument("--dual-path-coverage", action="store_true",
+                        help="Run the dual-fault Full variant that investigates each observed failing operation")
     parser.add_argument("--route-full-only", action="store_true",
                         help="Run only the revised Full under the fixed-team study's online memory protocol")
     parser.add_argument("--seed-route-prefix-from", type=Path,
@@ -263,6 +267,8 @@ def main() -> int:
         parser.error("Use a design file within the experiment checkout")
     episodes = cohort(args.split, design_path)
     design = json.loads(design_path.read_text(encoding="utf-8"))
+    if args.dual_path_coverage and not (args.full_only and args.lean_full and design.get("mode") == DUAL_MODE):
+        parser.error("--dual-path-coverage requires the dual-fault manifest, --full-only, and --lean-full")
     case_scopes, manifest_digest = case_manifest_protocols(design_path)
     if design.get("background_negative_control") and any(not r["topology"]["background_chain"] for r in episodes):
         parser.error("Every negative-control case must have a background branch")
@@ -344,6 +350,8 @@ def main() -> int:
             payload["code_sha256"][path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
         if args.lean_full:
             payload["lean_full"] = True
+        if args.dual_path_coverage:
+            payload["dual_path_coverage"] = True
         if args.full_only:
             payload["full_only"] = True
         if args.seed_route_prefix_from:
