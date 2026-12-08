@@ -74,6 +74,7 @@ class ExperimentConfig:
     initial_team: tuple[str, ...] | None = None
     lean_full: bool = False
     dual_path_coverage: bool = False
+    dual_evidence_sweep: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -97,7 +98,7 @@ def config_for(
     max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
     epsilon: float = 0.075, v2: bool = False, scan_rules: bool = False,
     combination_adjudication: bool = False, initial_team: tuple[str, ...] | None = None,
-    lean_full: bool = False, dual_path_coverage: bool = False,
+    lean_full: bool = False, dual_path_coverage: bool = False, dual_evidence_sweep: bool = False,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
@@ -108,7 +109,7 @@ def config_for(
             channel_experts=v2, broadcast_scan=v2 or scan_rules,
             observable_stop=v2, scan_signature_rules=scan_rules,
             combination_adjudication=combination_adjudication, initial_team=initial_team, lean_full=lean_full,
-            dual_path_coverage=dual_path_coverage,
+            dual_path_coverage=dual_path_coverage, dual_evidence_sweep=dual_evidence_sweep,
         ),
         **ABLATIONS[ablation],
     )

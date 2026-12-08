@@ -2252,12 +2252,23 @@ async def diagnose(
         previous_workspace, focus_gap = workspace, next_gap
     final = rounds[-1]["workspace"]
     prediction = ranked(final)[0]
+    pre_adjudication_executions = cached_backend.executions
     adjudication = {"method": "workspace_top1" if root_cause_count == 1 else "disabled"}
     if root_cause_count == 2:
         from .multi_root import adjudicate_root_causes, workspace_root_causes
 
         root_causes = None
-        if config.adjudication:
+        direct_error = None
+        if config.adjudication and config.dual_evidence_sweep:
+            from .dual_evidence import verify_failed_operations
+
+            try:
+                root_causes, adjudication = await verify_failed_operations(
+                    task, namespace, cached_backend, final, llm,
+                )
+            except Exception as exc:
+                direct_error = f"{type(exc).__name__}: {exc}"
+        if config.adjudication and root_causes is None:
             try:
                 root_causes, adjudication = await adjudicate_root_causes(
                     final, rounds[-1]["category_scores"], history, llm, tau=config.tau,
@@ -2271,7 +2282,7 @@ async def diagnose(
                     "method": "workspace_fallback",
                     "error": f"{type(exc).__name__}: {exc}",
                 }
-        else:
+        elif not config.adjudication:
             adjudication = {
                 "method": "workspace_confidence_threshold",
                 "reason": "adjudication_disabled", "min_confidence": config.tau,
@@ -2279,11 +2290,14 @@ async def diagnose(
             }
         if root_causes is None:
             root_causes = workspace_root_causes(final, min_confidence=config.tau)
+        if direct_error:
+            adjudication["direct_verification_error"] = direct_error
         prediction = root_causes[0]
     result = {
         "prediction": prediction, "workspace": final, "rounds": rounds,
         "team_selection": selection, "adjudication": adjudication,
         "tool_records": cached_backend.record_snapshot(),
+        "adjudication_tool_calls": cached_backend.executions - pre_adjudication_executions,
         "scan_evidence_ids": sorted(scan_seeds),
         "scan_followup_triggers": scan_followup_triggers,
     }

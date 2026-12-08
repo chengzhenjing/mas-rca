@@ -294,7 +294,8 @@ async def run_ours_problem(
                 "component_correct": metrics["component_exact_set"],
                 "pair_at_1": None, "rca_succ_stratus": None,
                 "TTA": orch.session.get_duration(), "rounds": len(outcome["rounds"]),
-                "tool_calls": sum(item["tool_calls"] for item in outcome["rounds"]),
+                "tool_calls": sum(item["tool_calls"] for item in outcome["rounds"])
+                + outcome.get("adjudication_tool_calls", 0),
                 **llm.totals(), **metrics,
                 "evaluation_scope": "parallel_independent_dual_root_cause",
                 "error": None,

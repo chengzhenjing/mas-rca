@@ -7,6 +7,7 @@ import pytest
 
 from paper_experiments.common import ExperimentConfig, Role
 from paper_experiments.core import build_workspace, diagnose
+from paper_experiments.dual_evidence import verify_failed_operations
 from paper_experiments.multi_root import adjudicate_root_causes, evaluate_root_causes
 
 
@@ -46,6 +47,47 @@ class AdjudicationLLM:
         assert stage == "parallel_root_cause_adjudication"
         self.calls.append({"stage": stage, "messages": messages, **kwargs})
         return self.response
+
+
+@pytest.mark.parametrize("use_component_evidence", (True, False))
+def test_direct_dual_verification_requires_evidence_from_the_selected_component(use_component_evidence):
+    class ScopedBackend:
+        backend = SimpleNamespace(visible_logs=("frontend",), services=("frontend", "payment"))
+
+        async def execute_record(self, tool, parameters):
+            name = parameters["service"]
+            view = parameters.get("view", "trace")
+            output = {"name": name, "desired_replicas": 0} if view != "trace" else {
+                "traces": [{"trace_id": "trace", "events": [
+                    {"event": "downstream_response", "_log_service": "frontend", "service": "frontend",
+                     "peer": "payment", "status": 503},
+                ]}],
+            }
+            return {"record_id": f"{name}:{view}", "source": {"tool": tool, "parameters": parameters},
+                    "output": json.dumps(output)}
+
+    class Verifier:
+        async def json(self, stage, messages, **kwargs):
+            assert stage == "dual_failed_operation_verification"
+            provided = json.loads(messages[1]["content"])
+            assert provided["prior_candidates"] == []
+            reporter_output = provided["current_observations"][0]["output"]
+            assert json.loads(reporter_output)[0]["events"][0]["_log_service"] == "frontend"
+            return {"root_causes": [{
+                "kind": "Deployment", "name": "payment", "system_level": "Virtualization",
+                "fault_type": "Operation Error", "reason": "Payment has no desired replicas.",
+                "evidence_ids": ["payment:deployment" if use_component_evidence else "frontend:deployment"],
+            }]}
+
+    verify = verify_failed_operations("report", "incident", ScopedBackend(), {"candidates": []}, Verifier())
+    if not use_component_evidence:
+        with pytest.raises(ValueError, match="Missing configuration evidence"):
+            asyncio.run(verify)
+        return
+    roots, audit = asyncio.run(verify)
+    assert roots[0]["component"] == {"namespace": "incident", "name": "payment", "kind": "Deployment"}
+    assert roots[0]["evidence"][0]["id"] == "payment:deployment"
+    assert audit["root_count_known_to_agent"] is False
 
 
 def test_dual_adjudication_selects_two_different_components():

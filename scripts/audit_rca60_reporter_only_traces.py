@@ -25,6 +25,12 @@ def tool_outputs(trace):
     for call in trace["llm_calls"]:
         for message in call["messages"]:
             content = message.get("content")
+            if (call.get("stage") == "dual_failed_operation_verification" and message.get("role") == "user"
+                    and isinstance(content, str)):
+                for record in json.loads(content)["current_observations"]:
+                    source = record["source"]
+                    yield source["tool"], source["parameters"]["service"], record
+                continue
             if message.get("role") != "tool" or not isinstance(content, str) or content in seen:
                 continue
             seen.add(content)

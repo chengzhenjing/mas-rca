@@ -90,6 +90,8 @@ async def main() -> None:
                         help="Use compact tool replies and a guarded three-round stop for RCA60 Full")
     parser.add_argument("--dual-path-coverage", action="store_true",
                         help="Ask Full to collect separate evidence along each observed failed operation")
+    parser.add_argument("--dual-evidence-sweep", action="store_true",
+                        help="Verify dual-fault roots with a bounded set of scoped configuration and endpoint observations")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--memory-snapshot", type=Path, help="Initial memory copied independently into each repeat")
     parser.add_argument("--online-memory", action="store_true", help="Append the episode's evidence and unverified diagnosis to its private memory copy")
@@ -211,6 +213,8 @@ async def main() -> None:
         parser.error("--lean-full requires a Full RCA60 episode")
     if args.dual_path_coverage and (not args.lean_full or episode.root_cause_count != 2):
         parser.error("--dual-path-coverage requires a dual-fault RCA60 Full episode with --lean-full")
+    if args.dual_evidence_sweep and (not args.lean_full or episode.root_cause_count != 2 or not args.tool_optimization):
+        parser.error("--dual-evidence-sweep requires dual-fault RCA60 lean Full with tool caching")
     if args.initial_team and (args.method, args.ablation) not in {("ours", "static_initial"), ("vanilla_mas", "vanilla")}:
         parser.error("--initial-team requires a fixed-team condition")
     if args.method == "ours":
@@ -222,6 +226,7 @@ async def main() -> None:
             combination_adjudication=args.combination_adjudication,
             initial_team=tuple(args.initial_team) if args.initial_team else None,
             lean_full=args.lean_full, dual_path_coverage=args.dual_path_coverage,
+            dual_evidence_sweep=args.dual_evidence_sweep,
         )
     elif args.method == "vanilla_mas":
         config = vanilla_config_for(
