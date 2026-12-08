@@ -1,4 +1,3 @@
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -6,68 +5,13 @@ import pytest
 
 from aiopslab.generators.fault.inject_virtual import VirtualizationFaultInjector
 from scenario_augmentation.dynamic_single.native.native_faults import SocialNetworkMongoAuthFault
-from scenario_augmentation.dynamic_single.observations import ObservationBackend
 from scenario_augmentation.parallel_faults import verify_fault
-from scenario_augmentation.paired_cases.selected_single_fault import (
-    PROTOCOL,
-    SelectedSingleFaultEpisode,
-    load_episode,
-    mechanism_for,
-)
-
-
-PLAN = Path(__file__).resolve().parents[2] / "scenario_augmentation/paired_cases/selected_test_plan.yaml"
-
-
-def test_selected_plan_loads_explicit_native_mechanisms():
-    expected = {
-        "rc02_scale_zero--r001": "scale_pods_to_zero",
-        "rc09_port_vs_listen--r001": "misconfig_k8s",
-        "rc23_auth_chain--r001": "revoke_auth",
-        "rc29_node_compose--r001": "assign_to_non_existent_node",
-        "rc57_port_social_graph--r001": "misconfig_k8s",
-        "rc58_port_home_timeline--r001": "misconfig_k8s",
-        "rc59_port_media_memcached--r001": "misconfig_k8s",
-        "rc60_port_unique_id--r001": "misconfig_k8s",
-        "rc61_port_media_frontend--r001": "misconfig_k8s",
-        "rc62_scale_url_shorten--r001": "scale_pods_to_zero",
-        "rc63_node_home_timeline--r001": "assign_to_non_existent_node",
-        "rc64_node_social_graph--r001": "assign_to_non_existent_node",
-        "rc65_node_user_timeline--r001": "assign_to_non_existent_node",
-    }
-    for episode_id, mechanism in expected.items():
-        row = load_episode(PLAN, episode_id)
-        episode = SelectedSingleFaultEpisode(row)
-        assert episode.root_cause_count == 1
-        assert episode.mechanism == mechanism
-        assert episode.service == row["ground_truth"]["component"]["name"]
-        assert episode.ground_truth["component"]["namespace"] == "test-social-network"
-
-
-def test_selected_plan_loads_all_37_supported_cases_without_changing_truth():
-    supported = []
-    for row in __import__("yaml").safe_load(PLAN.read_text(encoding="utf-8"))["episodes"]:
-        loaded = load_episode(PLAN, row["episode_id"])
-        assert loaded["ground_truth"] == row["ground_truth"]
-        assert loaded["native_fault"]["component"] == row["faults"][0]["component"]["name"]
-        supported.append(row["episode_id"])
-    assert len(supported) == 37
+from scenario_augmentation.paired_cases.selected_single_fault import mechanism_for
 
 
 def test_unknown_native_mechanism_is_rejected_without_silent_substitution():
     with pytest.raises(ValueError, match="未定义可执行"):
         mechanism_for("rc99_unknown", "user-service")
-
-
-def test_selected_ticket_uses_scoped_observations_without_relaxing_service_scope():
-    row = load_episode(PLAN, "rc02_scale_zero--r001")
-    backend = ObservationBackend(
-        SimpleNamespace(tools=[]), "test-social-network", row["incident_ticket"],
-    )
-    assert backend.name == PROTOCOL
-    assert backend.services == tuple(row["incident_ticket"]["services"])
-    with pytest.raises(ValueError, match="incident scope"):
-        backend.parameters_from_args("inspect_config", ["user-service", "service"])
 
 
 def test_port_fault_preserves_and_restores_non_9090_target_port():

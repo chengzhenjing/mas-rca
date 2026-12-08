@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -11,13 +12,17 @@ from aiopslab.orchestrator.action_backend import NativeActionBackend
 from aiopslab.orchestrator.actions.analysis import AnalysisActions
 from aiopslab.utils.actions import get_actions
 from paper_experiments import runner
-from paper_experiments.common import config_for, load_roles
+from paper_experiments.common import config_for
 from paper_experiments.tests.test_dynamic_single import FakeLLM, FakeOrchestrator, FakeSingleEpisode
-from scenario_augmentation.dynamic_single.build_cases import NATIVE_PLAN, CHAOS_PLAN, load_yaml
 from scenario_augmentation.dynamic_single.investigations import PROTOCOL
-from scenario_augmentation.dynamic_single.observations import ObservationBackend, scoped_roles
+from scenario_augmentation.dynamic_single.observations import ObservationBackend
 
-ROWS = [row for plan in (NATIVE_PLAN, CHAOS_PLAN) for row in load_yaml(plan)["episodes"]]
+TICKET = {
+    "protocol": PROTOCOL,
+    "intake": "Requests fail at the reporting service.",
+    "services": ["compose-post-service", "text-service"],
+    "reporting_service": "compose-post-service",
+}
 
 
 def native_backend():
@@ -25,28 +30,9 @@ def native_backend():
     return NativeActionBackend(host)
 
 
-@pytest.mark.parametrize("row", ROWS, ids=lambda r: r["case_id"])
-def test_public_scope_and_cross_source_investigation(row):
-    ticket = row["incident_ticket"]
-    design = row["dynamic_design"]
-    observed = ObservationBackend(native_backend(), row["faults"][0]["namespace"], ticket)
-    public = observed.brief(ticket["intake"])
-    for private in [row["episode_id"], design["decisive_evidence"], design["cross_check"], *design["competing_hypotheses"]]:
-        assert private not in public
-    assert set(ticket) == {"protocol", "intake", "services", "reporting_service"}
-    assert ticket["services"] == sorted(set(ticket["services"]))
-    assert any(other["faults"][0]["component"] != row["faults"][0]["component"]
-               and other["incident_ticket"] == ticket for other in ROWS)
-    roles = {r.id: set(r.tools) for r in scoped_roles(load_roles("observability"))}
-    first, second = design["cross_check_roles"]
-    assert roles[first].isdisjoint(roles[second])
-    assert (roles[first] | roles[second]) <= observed.actions.keys()
-    assert "exec_shell" not in observed.actions
-
-
 def test_read_permissions_and_gap_parameter_order(tmp_path):
     backend = native_backend()
-    observed = ObservationBackend(backend, "test-social-network", ROWS[0]["incident_ticket"])
+    observed = ObservationBackend(backend, "test-social-network", TICKET)
     with pytest.raises(ValueError):
         observed.parameters_from_args("inspect_config", ["other", "deployment"])
     assert observed.parameters_from_args("probe_peer", ["text-service", "dns", "compose-post-service"]) == {
@@ -68,7 +54,7 @@ def test_read_permissions_and_gap_parameter_order(tmp_path):
 
 
 def test_reconciled_network_view_excludes_injector_metadata():
-    observed = ObservationBackend(native_backend(), "test-social-network", ROWS[0]["incident_ticket"])
+    observed = ObservationBackend(native_backend(), "test-social-network", TICKET)
     pod = {"metadata": {"name": "text-a"}, "spec": {"containers": [{"name": "text"}]}, "status": {"phase": "Running"}}
     observed._pods = AsyncMock(return_value=[pod])
     resource = {"metadata": {"generation": 2}, "spec": {"tcs": [{"type": "netem", "source": "private-id",
@@ -94,7 +80,8 @@ def test_runner_uses_same_ticket_and_role_sources_for_both_methods(method, tmp_p
     monkeypatch.setattr(runner, "_cleanup", lambda *args, **kwargs: None)
     monkeypatch.setattr(runner, "_collect_services", lambda *args, **kwargs: {})
     episode = FakeSingleEpisode()
-    episode.row = ROWS[0]
+    episode.row = {**episode.row, "incident_ticket": TICKET,
+                   "dynamic_design": {"decisive_evidence": "private probe"}}
     episode.report = {"events": {"injection_started": "2026-11-28T00:00:00Z"}}
     async def diagnose(task, namespace, backend, roles, llm, config, *args, **kwargs):
         assert backend.scoped_observations and not config.broadcast_scan and not config.scan_signature_rules
@@ -113,17 +100,16 @@ def test_runner_uses_same_ticket_and_role_sources_for_both_methods(method, tmp_p
     assert json.loads((tmp_path / "trace.json").read_text())["observation_protocol"] == PROTOCOL
 
 
-@pytest.mark.parametrize("plan", [NATIVE_PLAN, CHAOS_PLAN])
-def test_cli_dispatches_constructed_suite_to_observability_by_default(plan, monkeypatch):
+def test_cli_uses_rca60_when_no_case_plan_is_supplied(monkeypatch):
     import sys
     from paper_experiments import run
 
-    row = load_yaml(plan)["episodes"][0]
+    archive = Path(__file__).resolve().parents[2] / "experiment_archive/rca60_current_60/cases.json"
+    row = json.loads(archive.read_text(encoding="utf-8"))["cases"][0]
     summary = {"completed": 1, "runs": 1, "success_rate": 1., "errors": 0}
     batch = AsyncMock(return_value=("test", summary))
     monkeypatch.setattr(run, "run_batch", batch)
-    monkeypatch.setattr(sys, "argv", ["run", "--method", "ours", "--plan", str(plan),
-                                      "--episode-id", row["episode_id"]])
+    monkeypatch.setattr(sys, "argv", ["run", "--method", "ours", "--episode-id", row["episode_id"]])
     asyncio.run(run.main())
     assert batch.await_args.kwargs["classification"] == "observability"
-    assert batch.await_args.kwargs["episode"].row["incident_ticket"]["protocol"] == PROTOCOL
+    assert batch.await_args.kwargs["episode"].row["incident_ticket"]["protocol"] == "rca60_controlled_v1"

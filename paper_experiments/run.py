@@ -28,7 +28,7 @@ async def main() -> None:
     ])
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--episode-id", help="One augmentation episode from --plan")
-    parser.add_argument("--plan", type=Path, help="Expanded scenario plan (default: scenario_augmentation/expanded_plan.yaml)")
+    parser.add_argument("--plan", type=Path, help="Scenario plan (defaults to the generated RCA60 single-fault plan)")
     target.add_argument("--problem", help="One AIOpsLab analysis problem ID")
     target.add_argument("--problems", help="Comma-separated IDs, or 'all'")
     parser.add_argument("--provider", choices=["qwen", "deepseek"], default="qwen")
@@ -97,16 +97,16 @@ async def main() -> None:
     episode = None
     if args.episode_id:
         from scenario_augmentation.episode import Episode
-        from scenario_augmentation.target_topology_adapter import DEFAULT_PLAN, load_episode
+        from scenario_augmentation.target_topology_adapter import load_episode
         if args.method not in {"ours", "vanilla_mas", "trioxpert_style", "mabc_style", "flash", "react"} or args.repeats != 1:
             parser.error("--episode-id selects one diagnosis run including its planned repeat")
         try:
-            plan = args.plan or DEFAULT_PLAN
             import yaml
-            from scenario_augmentation.rca60.design import MODE as RCA60_MODE
+            from scenario_augmentation.rca60.design import DEFAULT_OUTPUT, MODE as RCA60_MODE
             from scenario_augmentation.rca60.design import load_episode as load_rca60_episode
             from scenario_augmentation.rca60.dual import DUAL_MODE, load_dual_episode
 
+            plan = args.plan or DEFAULT_OUTPUT / "plan.yaml"
             plan_data = yaml.safe_load(plan.read_text(encoding="utf-8"))
             if args.method in {"flash", "react"} and plan_data.get("mode") not in {RCA60_MODE, DUAL_MODE}:
                 parser.error("Official text agents require RCA60 scoped observations for augmented cases")

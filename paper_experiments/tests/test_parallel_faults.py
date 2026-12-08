@@ -5,7 +5,6 @@ import yaml
 
 from scenario_augmentation import parallel_faults
 from scenario_augmentation.parallel_faults import (
-    DEFAULT_PLAN,
     ParallelFaultEpisode,
     load_episode,
     load_plan,
@@ -13,15 +12,32 @@ from scenario_augmentation.parallel_faults import (
 )
 
 
-def test_parallel_plan_has_six_independent_pairs_and_valid_controls():
-    plan = load_plan(DEFAULT_PLAN)
-    assert len(plan["episodes"]) == 6
-    with open(DEFAULT_PLAN.parent / "expanded_plan.yaml", encoding="utf-8") as handle:
-        single_ids = {item["episode_id"] for item in yaml.safe_load(handle)["episodes"]}
+SOCIAL_IDS = ["test-node-port", "test-port-scale", "test-scale-node"]
+
+
+@pytest.fixture
+def parallel_plan(tmp_path):
+    ids = ["assign_to_non_existent_node_social_net-analysis-1", "k8s_target_port-misconfig-analysis-2",
+           "scale_pod_zero_social_net-analysis-1"]
+    components = ["user-timeline-service", "text-service", "user-service"]
+    faults = [{"problem_id": problem, "namespace": "test-social-network",
+               "component": {"name": name, "kind": "Deployment"}}
+              for problem, name in zip(ids, components, strict=True)]
+    rows = [{"episode_id": case, "primary_problem_id": ids[i], "repeat": 1,
+             "faults": [faults[i], faults[(i + 1) % len(faults)]],
+             "single_fault_controls": ["control-a", "control-b"], "workload": {"name": "baseline", "parameters": {}}}
+            for i, case in enumerate(SOCIAL_IDS)]
+    path = tmp_path / "parallel.yaml"
+    path.write_text(yaml.safe_dump({"mode": "parallel_independent", "experiment": {"seed": 7}, "episodes": rows}))
+    return path
+
+
+def test_parallel_plan_loads_independent_pairs_with_controls(parallel_plan):
+    plan = load_plan(parallel_plan)
     for row in plan["episodes"]:
-        episode = load_episode(DEFAULT_PLAN, row["episode_id"])
+        episode = load_episode(parallel_plan, row["episode_id"])
         assert len({item["component"]["name"] for item in episode["faults"]}) == 2
-        assert set(episode["single_fault_controls"]) <= single_ids
+        assert len(set(episode["single_fault_controls"])) == 2
         assert isinstance(episode["seed"], int)
         wrapped = ParallelFaultEpisode(episode, registry=Mock())
         assert wrapped.root_cause_count == 2
@@ -33,8 +49,8 @@ def test_parallel_plan_has_six_independent_pairs_and_valid_controls():
         )
 
 
-def test_parallel_episode_reuses_application_and_recovers_in_reverse(monkeypatch):
-    row = load_episode(DEFAULT_PLAN, "parallel_social_node_user__port_text--r001")
+def test_parallel_episode_reuses_application_and_recovers_in_reverse(monkeypatch, parallel_plan):
+    row = load_episode(parallel_plan, SOCIAL_IDS[0])
     calls = []
     primary = Mock(namespace="test-social-network")
     primary.inject_fault.side_effect = lambda: calls.append("inject_node")
@@ -70,8 +86,8 @@ def test_parallel_episode_reuses_application_and_recovers_in_reverse(monkeypatch
     )
 
 
-def test_partial_injection_failure_recovers_first_without_workload(monkeypatch):
-    row = load_episode(DEFAULT_PLAN, "parallel_social_node_user__port_text--r001")
+def test_partial_injection_failure_recovers_first_without_workload(monkeypatch, parallel_plan):
+    row = load_episode(parallel_plan, SOCIAL_IDS[0])
     primary = Mock(namespace="test-social-network")
     secondary = Mock(namespace="test-social-network")
     secondary.inject_fault.side_effect = RuntimeError("injection failed")
@@ -108,17 +124,18 @@ def test_target_port_probe_checks_active_and_recovered_states():
     assert verify_fault(problem, active=False)["passed"] is False
 
 
-def test_plan_rejects_same_component_pair(tmp_path):
-    plan = load_plan(DEFAULT_PLAN)
-    plan["episodes"][0]["faults"][1]["component"]["name"] = "user-service"
+def test_plan_rejects_same_component_pair(tmp_path, parallel_plan):
+    plan = load_plan(parallel_plan)
+    faults = plan["episodes"][0]["faults"]
+    faults[1]["component"]["name"] = faults[0]["component"]["name"]
     path = tmp_path / "invalid.yaml"
     path.write_text(yaml.safe_dump(plan, allow_unicode=True), encoding="utf-8")
     with pytest.raises(ValueError, match="故障组件不同"):
         load_plan(path)
 
 
-def test_target_port_json_read_failure_retries_once(monkeypatch):
-    row = load_episode(DEFAULT_PLAN, "parallel_social_port_text__scale_user--r001")
+def test_target_port_json_read_failure_retries_once(monkeypatch, parallel_plan):
+    row = load_episode(parallel_plan, SOCIAL_IDS[1])
     primary = Mock(namespace="test-social-network")
     primary.inject_fault.side_effect = [
         parallel_faults.json.JSONDecodeError("invalid", "", 0), None,

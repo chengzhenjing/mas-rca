@@ -14,22 +14,28 @@ from typing import Any
 
 import yaml
 
+from paper_experiments.common import GROUND_TRUTH
+
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON = ROOT / "venv/bin/python"
 PLANS = {
-    "original": ROOT / "scenario_augmentation/native_only_plan.yaml",
+    "original": None,
     "native": ROOT / "scenario_augmentation/dynamic_single/native/native_mechanism_plan.yaml",
     "chaos": ROOT / "scenario_augmentation/dynamic_single/chaos/chaos_single_plan.yaml",
 }
 
 
 def suite_rows(suite: str) -> list[dict[str, Any]]:
-    rows = yaml.safe_load(PLANS[suite].read_text(encoding="utf-8"))["episodes"]
     if suite == "original":
-        # Thirteen original faults only; no_trace is a separate observability study.
-        rows = [row for row in rows if row.get("observability", {}).get("name") == "full"]
-    return rows
+        return [{"episode_id": problem_id, "problem_id": problem_id} for problem_id in sorted(GROUND_TRUTH)]
+    return yaml.safe_load(PLANS[suite].read_text(encoding="utf-8"))["episodes"]
+
+
+def case_arguments(suite: str, row: dict[str, Any]) -> list[str]:
+    if suite == "original":
+        return ["--problem", row["problem_id"]]
+    return ["--plan", str(PLANS[suite]), "--episode-id", row["episode_id"]]
 
 
 def utc_now() -> str:
@@ -76,8 +82,8 @@ def run_one(
     log_path.parent.mkdir(parents=True, exist_ok=True)
     command = [
         str(PYTHON), "-m", "paper_experiments.run",
-        "--method", method, "--plan", str(PLANS[suite]),
-        "--episode-id", episode_id, *method_arguments(method, scoped="incident_ticket" in row),
+        "--method", method, *case_arguments(suite, row),
+        *method_arguments(method, scoped="incident_ticket" in row),
         "--output-root", str(output_root),
     ]
     record = {
@@ -130,7 +136,7 @@ def main() -> int:
     parser.add_argument("--batch-root", type=Path, required=True)
     parser.add_argument("--wait-pid", type=int)
     parser.add_argument("--settle-seconds", type=int, default=30)
-    parser.add_argument("--suites", nargs="+", choices=list(PLANS), default=["native", "chaos"])
+    parser.add_argument("--suites", nargs="+", choices=list(PLANS), default=["original"])
     args = parser.parse_args()
     selected = [(suite, suite_rows(suite)) for suite in args.suites]
     batch_root = args.batch_root.resolve()

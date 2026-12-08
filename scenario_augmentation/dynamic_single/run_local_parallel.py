@@ -19,6 +19,7 @@ from scenario_augmentation.dynamic_single.run_paired import (
     PLANS,
     PYTHON,
     ROOT,
+    case_arguments,
     latest_summary,
     method_arguments,
     suite_rows,
@@ -138,8 +139,7 @@ async def run_task(
     log_path.parent.mkdir(parents=True, exist_ok=True)
     command = [
         str(PYTHON), "-m", "paper_experiments.run",
-        "--method", method, "--plan", str(PLANS[suite]),
-        "--episode-id", episode_id,
+        "--method", method, *case_arguments(suite, row),
         *method_arguments(method, scoped="incident_ticket" in row),
         "--output-root", str(output_root),
     ]
@@ -286,7 +286,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--batch-root", type=Path, required=True)
     parser.add_argument("--workers-config", type=Path, required=True)
-    parser.add_argument("--suites", nargs="+", choices=list(PLANS), default=["native", "chaos"])
+    parser.add_argument("--suites", nargs="+", choices=list(PLANS), default=["original"])
     parser.add_argument("--episode-id", action="append", help="May be repeated")
     parser.add_argument("--methods", nargs="+", choices=["ours", "vanilla_mas"], default=["ours", "vanilla_mas"])
     parser.add_argument("--settle-seconds", type=int, default=0)

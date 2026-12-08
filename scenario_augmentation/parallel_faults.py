@@ -36,7 +36,6 @@ from scenario_augmentation.smoke_episode import kubectl_json, post_cleanup_state
 from scenario_augmentation.workload_adapter import run_workload
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-DEFAULT_PLAN = SCRIPT_DIR / "parallel_fault_plan.yaml"
 SUPPORTED_PROBLEMS = {
     "assign_to_non_existent_node_social_net-analysis-1",
     "k8s_target_port-misconfig-analysis-2",
@@ -633,7 +632,7 @@ def run_one(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plan", type=Path, default=DEFAULT_PLAN)
+    parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--episode-id", action="append", dest="episode_ids")
     parser.add_argument("--output-root", type=Path)
     parser.add_argument("--check", action="store_true")

@@ -39,7 +39,10 @@ def test_worker_environment_isolates_cluster_ports_and_pythonpath(monkeypatch, t
     assert env["PYTHONPATH"].split(parallel.os.pathsep) == [str(parallel.ROOT), "existing"]
 
 
-def test_build_tasks_selects_cases_and_methods():
+def test_build_tasks_selects_cases_and_methods(monkeypatch):
+    monkeypatch.setattr(parallel, "suite_rows", lambda suite: [
+        {"episode_id": "target_port_user--baseline--r001"}, {"episode_id": "other"},
+    ])
     tasks = parallel.build_tasks(
         ["original"], ["target_port_user--baseline--r001"], ["ours"],
     )
