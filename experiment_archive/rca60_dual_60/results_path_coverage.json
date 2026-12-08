@@ -1,0 +1,652 @@
+{
+  "run": "rca60_dual_path_60_v1",
+  "comparison_control_run": "rca60_dual_60_v1",
+  "model": "qwen3.8-flash",
+  "design_sha256": "cea2953521a6c0a2c926e3711726fe1f02e87c0b5a990fe59483920fa2ca4de1",
+  "frozen_memory_sha256": "0e5ceb29cdbbd9a298e4e0fc42158ef7b4145672ce81c588c387ea72683247b2",
+  "verified_code_sha256": {
+    "paper_experiments/common.py": "0a12a5b85ad834db9be31d8586995e2bf98e5ca630e1b6dad43b6fbc319a5517",
+    "paper_experiments/core.py": "9ad1a87060cccde663c2bcf686d1a0516d4798db6198dacd1db7b51f7cf248d5",
+    "paper_experiments/runner.py": "7d270e1785be5055bc7ce9f9d892e6bf4338c4734fa2c0ba931277dc6eb226e1",
+    "paper_experiments/vanilla_mas.py": "e4cc4effa4e8faec90832ec9f70f922c0f59190700a3ebda9bd0966e124940b2",
+    "scenario_augmentation/rca60/observations.py": "3a748b3844b7e2a7f3f187d65aab89fa5b18d2e83dc6a4422842685f38236e1e",
+    "scenario_augmentation/rca60/problem.py": "11475cf31a0d66b124fead30564d175daa27612238b2fccece9b400d2349887d",
+    "scenario_augmentation/rca60/runtime.py": "d17f8e1a6ffe784e57822cc8c11d5195014ac54fa297b4e3bea9bcbbd8ea734a",
+    "scenario_augmentation/rca60/case_profile.py": "ad763f52d1fda11089a675522f37c3ef71f5471a941ef13a0af79252756b81e9",
+    "scenario_augmentation/rca60/episode.py": "84ad5c893297f892fd990900f6527d8cbe292f7e94b88f3c76b0b4d81f37c11e",
+    "scenario_augmentation/rca60/manifests.py": "ac6237d0df612b650884b20f18b21ba487797f6d673248f1529fce7dd48f5fea",
+    "scenario_augmentation/rca60/dual.py": "e5265888739f72b122655598795aa90102f6021183efaa37831ce13dfa2e64c0",
+    "scenario_augmentation/rca60/dual_runtime.py": "ce1ce6a2aea4673a73b61bdbbb23d0f16a2e1c15980f6ed431dae669ff138632",
+    "paper_experiments/multi_root.py": "b425453fb49dc3c5d54a7d83dd829bf3a62296fbe8721c1501bc043767a8f375",
+    ".parallel/run_rca60_mechanism_study.py": "d51b9d1d8f69ff7778c83894a19252a85d0f20cded33a801e0b20cb251c190b7",
+    ".parallel/run_rca60_g001_additive.py": "f4d47059e382b71e7d6983dece39192a7e9039f21530e323324c44f083b6bf5e",
+    ".parallel/summarize_rca60_mechanism_study.py": "215e99f553465bbdf918a882e16fac49f54915ebee7e9597d7c856f2fb609139",
+    "paper_experiments/run.py": "c906dc040b6c04bea9589d06eaa7aade1a858d0a9ef07c6556dbcd4c90f9ab82"
+  },
+  "definitions": {
+    "success_rate": "Fraction with both root components and their system levels and fault types exactly correct",
+    "mean_diagnosis_seconds": "Mean diagnosis duration (TTA), in seconds",
+    "mean_llm_tokens": "Mean sum of model input and output tokens per case",
+    "mean_rounds": "Mean number of diagnostic rounds completed per case"
+  },
+  "new_valid_runs": 60,
+  "reused_control_runs": 360,
+  "per_arm": {
+    "vanilla_fixed4": {
+      "cases": 60,
+      "correct": 23,
+      "success_rate": 0.38333333333333336,
+      "mean_diagnosis_seconds": 396.5879796624184,
+      "mean_llm_tokens": 376339.15,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.4666666666666667,
+      "mean_root_cause_recall": 0.45
+    },
+    "vanilla_dynamic_team": {
+      "cases": 60,
+      "correct": 40,
+      "success_rate": 0.6666666666666666,
+      "mean_diagnosis_seconds": 602.6611540198326,
+      "mean_llm_tokens": 440190.4,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.8194444444444444,
+      "mean_root_cause_recall": 0.8
+    },
+    "vanilla_marginal_stop": {
+      "cases": 60,
+      "correct": 23,
+      "success_rate": 0.38333333333333336,
+      "mean_diagnosis_seconds": 483.6299562811852,
+      "mean_llm_tokens": 368060.2833333333,
+      "mean_rounds": 3.533333333333333,
+      "mean_root_cause_f1": 0.4444444444444444,
+      "mean_root_cause_recall": 0.43333333333333335
+    },
+    "vanilla_calibration": {
+      "cases": 60,
+      "correct": 21,
+      "success_rate": 0.35,
+      "mean_diagnosis_seconds": 689.9628972053528,
+      "mean_llm_tokens": 444684.3333333333,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.40555555555555556,
+      "mean_root_cause_recall": 0.4
+    },
+    "vanilla_memory": {
+      "cases": 60,
+      "correct": 25,
+      "success_rate": 0.4166666666666667,
+      "mean_diagnosis_seconds": 433.9527842362722,
+      "mean_llm_tokens": 734407.9166666666,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.4666666666666667,
+      "mean_root_cause_recall": 0.4583333333333333
+    },
+    "vanilla_fixed4_experts4": {
+      "cases": 60,
+      "correct": 32,
+      "success_rate": 0.5333333333333333,
+      "mean_diagnosis_seconds": 564.7745953798294,
+      "mean_llm_tokens": 535226.7166666667,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.5916666666666667,
+      "mean_root_cause_recall": 0.5833333333333334
+    },
+    "full": {
+      "cases": 60,
+      "correct": 38,
+      "success_rate": 0.6333333333333333,
+      "mean_diagnosis_seconds": 991.3090674797694,
+      "mean_llm_tokens": 645385.4833333333,
+      "mean_rounds": 3.7333333333333334,
+      "mean_root_cause_f1": 0.8194444444444444,
+      "mean_root_cause_recall": 0.7916666666666666
+    }
+  },
+  "original_full": {
+    "cases": 60,
+    "correct": 39,
+    "success_rate": 0.65,
+    "mean_diagnosis_seconds": 961.6613125046094,
+    "mean_llm_tokens": 661662.6833333333,
+    "mean_rounds": 3.7666666666666666,
+    "mean_root_cause_f1": 0.8027777777777778,
+    "mean_root_cause_recall": 0.7833333333333333
+  },
+  "paired_full": {
+    "vanilla_fixed4": {
+      "n": 60,
+      "wins": 23,
+      "ties": 29,
+      "losses": 8
+    },
+    "vanilla_dynamic_team": {
+      "n": 60,
+      "wins": 12,
+      "ties": 34,
+      "losses": 14
+    },
+    "vanilla_marginal_stop": {
+      "n": 60,
+      "wins": 23,
+      "ties": 29,
+      "losses": 8
+    },
+    "vanilla_calibration": {
+      "n": 60,
+      "wins": 23,
+      "ties": 31,
+      "losses": 6
+    },
+    "vanilla_memory": {
+      "n": 60,
+      "wins": 21,
+      "ties": 31,
+      "losses": 8
+    },
+    "vanilla_fixed4_experts4": {
+      "n": 60,
+      "wins": 18,
+      "ties": 30,
+      "losses": 12
+    },
+    "original_full": {
+      "n": 60,
+      "wins": 13,
+      "ties": 33,
+      "losses": 14
+    }
+  },
+  "wins_every_original_control": false,
+  "evidence_audit": {
+    "counts": {
+      "runs": 60,
+      "masked_log_attempts": 531,
+      "trace_queries": 507,
+      "trace_log_origins": 3006
+    },
+    "violations": []
+  },
+  "new_full_cases": {
+    "rcad-67520f265e": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1315.8056464195251,
+      "llm_tokens": 784067,
+      "rounds": 4
+    },
+    "rcad-4957005efb": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1076.8039095401764,
+      "llm_tokens": 705506,
+      "rounds": 4
+    },
+    "rcad-8b73e86d8b": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 712.0129914283752,
+      "llm_tokens": 520298,
+      "rounds": 3
+    },
+    "rcad-2dffd6d97e": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 673.6383047103882,
+      "llm_tokens": 461872,
+      "rounds": 3
+    },
+    "rcad-414cb8f5cd": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1327.2727818489075,
+      "llm_tokens": 675654,
+      "rounds": 4
+    },
+    "rcad-71b9d52001": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 692.3001692295074,
+      "llm_tokens": 702524,
+      "rounds": 4
+    },
+    "rcad-c016c6d678": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 768.1188888549805,
+      "llm_tokens": 572253,
+      "rounds": 4
+    },
+    "rcad-6c75dd4df7": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1008.8601775169373,
+      "llm_tokens": 538219,
+      "rounds": 3
+    },
+    "rcad-5e3c053608": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1205.7315735816956,
+      "llm_tokens": 637174,
+      "rounds": 4
+    },
+    "rcad-ba4dd25753": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1037.4605157375336,
+      "llm_tokens": 777223,
+      "rounds": 4
+    },
+    "rcad-933ce0cc64": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1385.161357164383,
+      "llm_tokens": 832454,
+      "rounds": 4
+    },
+    "rcad-b0eedd67c2": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1160.722843170166,
+      "llm_tokens": 710914,
+      "rounds": 4
+    },
+    "rcad-77e6ff05f1": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1011.2091357707977,
+      "llm_tokens": 631997,
+      "rounds": 4
+    },
+    "rcad-faac47181c": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1068.8208272457123,
+      "llm_tokens": 771215,
+      "rounds": 4
+    },
+    "rcad-735f1452a6": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 913.1751608848572,
+      "llm_tokens": 640696,
+      "rounds": 4
+    },
+    "rcad-5cff2ea335": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 979.094076871872,
+      "llm_tokens": 655979,
+      "rounds": 3
+    },
+    "rcad-41467eab7d": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 882.8104476928711,
+      "llm_tokens": 583003,
+      "rounds": 3
+    },
+    "rcad-394cef3051": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1078.3513972759247,
+      "llm_tokens": 721031,
+      "rounds": 4
+    },
+    "rcad-76c8baf13a": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1071.4588661193848,
+      "llm_tokens": 606570,
+      "rounds": 4
+    },
+    "rcad-1f04518c12": {
+      "exact": false,
+      "root_f1": 0.0,
+      "root_recall": 0.0,
+      "diagnosis_seconds": 1303.2257149219513,
+      "llm_tokens": 619073,
+      "rounds": 4
+    },
+    "rcad-0d13cc9a2f": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 942.905487537384,
+      "llm_tokens": 529496,
+      "rounds": 3
+    },
+    "rcad-1728868ebd": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1049.6041111946106,
+      "llm_tokens": 743282,
+      "rounds": 4
+    },
+    "rcad-5f065d490f": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 779.6613142490387,
+      "llm_tokens": 656544,
+      "rounds": 4
+    },
+    "rcad-99eff42fff": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 623.0873301029205,
+      "llm_tokens": 444171,
+      "rounds": 3
+    },
+    "rcad-1f91f45e42": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 935.9926953315735,
+      "llm_tokens": 728000,
+      "rounds": 4
+    },
+    "rcad-c291e1ee56": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1061.4429442882538,
+      "llm_tokens": 833072,
+      "rounds": 4
+    },
+    "rcad-98332a3c31": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 827.9575896263123,
+      "llm_tokens": 659486,
+      "rounds": 4
+    },
+    "rcad-7bf133174a": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 992.3478488922119,
+      "llm_tokens": 426839,
+      "rounds": 3
+    },
+    "rcad-d7ec669c14": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 810.3900172710419,
+      "llm_tokens": 603525,
+      "rounds": 3
+    },
+    "rcad-96474fa67a": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 823.9373641014099,
+      "llm_tokens": 533119,
+      "rounds": 3
+    },
+    "rcad-82c4d86209": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 897.7983920574188,
+      "llm_tokens": 716776,
+      "rounds": 4
+    },
+    "rcad-a05bc7470e": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 649.0993869304657,
+      "llm_tokens": 456295,
+      "rounds": 3
+    },
+    "rcad-5797e03e43": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1168.67325091362,
+      "llm_tokens": 579541,
+      "rounds": 4
+    },
+    "rcad-59f125d74a": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 999.6367554664612,
+      "llm_tokens": 635648,
+      "rounds": 4
+    },
+    "rcad-bf5ce2a5fc": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1087.843330860138,
+      "llm_tokens": 770192,
+      "rounds": 4
+    },
+    "rcad-1d21d66b5a": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 755.4357380867004,
+      "llm_tokens": 524558,
+      "rounds": 3
+    },
+    "rcad-10abbf7d5e": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1236.2799685001373,
+      "llm_tokens": 781597,
+      "rounds": 4
+    },
+    "rcad-f90fdeeeb6": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 678.5250523090363,
+      "llm_tokens": 486536,
+      "rounds": 3
+    },
+    "rcad-6f7a51f2ab": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 828.4819922447205,
+      "llm_tokens": 552673,
+      "rounds": 3
+    },
+    "rcad-b35e26f032": {
+      "exact": false,
+      "root_f1": 0.0,
+      "root_recall": 0.0,
+      "diagnosis_seconds": 1286.7305529117584,
+      "llm_tokens": 563268,
+      "rounds": 4
+    },
+    "rcad-d68ceb8c54": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1144.770884513855,
+      "llm_tokens": 619334,
+      "rounds": 4
+    },
+    "rcad-1d5764fae0": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1312.010731935501,
+      "llm_tokens": 610942,
+      "rounds": 4
+    },
+    "rcad-02578f5780": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1132.11914396286,
+      "llm_tokens": 717645,
+      "rounds": 4
+    },
+    "rcad-b17ed65beb": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 950.2058265209198,
+      "llm_tokens": 732918,
+      "rounds": 4
+    },
+    "rcad-bbdc4a4dc7": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 774.7399294376373,
+      "llm_tokens": 548429,
+      "rounds": 3
+    },
+    "rcad-bd239c67e9": {
+      "exact": false,
+      "root_f1": 0.0,
+      "root_recall": 0.0,
+      "diagnosis_seconds": 1156.8462636470795,
+      "llm_tokens": 702005,
+      "rounds": 4
+    },
+    "rcad-a17a9e95cf": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1134.4388525485992,
+      "llm_tokens": 784404,
+      "rounds": 4
+    },
+    "rcad-98f3eb063b": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 833.2540423870087,
+      "llm_tokens": 768296,
+      "rounds": 4
+    },
+    "rcad-58f0d98d11": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1192.768648147583,
+      "llm_tokens": 683461,
+      "rounds": 4
+    },
+    "rcad-2cc34a7504": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1090.0429992675781,
+      "llm_tokens": 768380,
+      "rounds": 4
+    },
+    "rcad-6c50af9d96": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 954.1137104034424,
+      "llm_tokens": 649093,
+      "rounds": 4
+    },
+    "rcad-f868479c02": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 954.3650212287903,
+      "llm_tokens": 651213,
+      "rounds": 4
+    },
+    "rcad-a60f12b267": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1042.9023311138153,
+      "llm_tokens": 696434,
+      "rounds": 4
+    },
+    "rcad-d47694ea18": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 686.9369101524353,
+      "llm_tokens": 457989,
+      "rounds": 3
+    },
+    "rcad-8e46166064": {
+      "exact": false,
+      "root_f1": 0.6666666666666666,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 827.7728550434113,
+      "llm_tokens": 587369,
+      "rounds": 4
+    },
+    "rcad-04b7f6cda4": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1136.4024331569672,
+      "llm_tokens": 705587,
+      "rounds": 4
+    },
+    "rcad-40251ea30b": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 1080.6193771362305,
+      "llm_tokens": 615502,
+      "rounds": 4
+    },
+    "rcad-5af9b48632": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1122.0838062763214,
+      "llm_tokens": 672216,
+      "rounds": 4
+    },
+    "rcad-99d9e660e8": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 890.1154098510742,
+      "llm_tokens": 671681,
+      "rounds": 4
+    },
+    "rcad-d1c102bdbd": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 954.1689631938934,
+      "llm_tokens": 707891,
+      "rounds": 4
+    }
+  }
+}
