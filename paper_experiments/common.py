@@ -66,15 +66,11 @@ class ExperimentConfig:
     # Scan-level signature rules (deterministic directed forensics). Off by default:
     # enable with --scan-rules to measure their contribution separately.
     scan_signature_rules: bool = False
-    # Preserve complete per-expert root sets for dual-fault final adjudication.
-    # Single-fault diagnosis never enters this path.
-    combination_adjudication: bool = False
     # static_initial keeps LLM/provided opening selection but disables later changes.
     freeze_team: bool = False
     initial_team: tuple[str, ...] | None = None
     lean_full: bool = False
-    dual_path_coverage: bool = False
-    dual_evidence_sweep: bool = False
+    dual_evidence_sweep: bool = True
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -97,8 +93,8 @@ def config_for(
     ablation: str = "full", *, max_rounds: int = 4, max_steps: int = 6,
     max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
     epsilon: float = 0.075, v2: bool = False, scan_rules: bool = False,
-    combination_adjudication: bool = False, initial_team: tuple[str, ...] | None = None,
-    lean_full: bool = False, dual_path_coverage: bool = False, dual_evidence_sweep: bool = False,
+    initial_team: tuple[str, ...] | None = None,
+    lean_full: bool = False, dual_evidence_sweep: bool = True,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
@@ -108,8 +104,7 @@ def config_for(
             tool_optimization=tool_optimization, force_rounds=force_rounds, epsilon=epsilon,
             channel_experts=v2, broadcast_scan=v2 or scan_rules,
             observable_stop=v2, scan_signature_rules=scan_rules,
-            combination_adjudication=combination_adjudication, initial_team=initial_team, lean_full=lean_full,
-            dual_path_coverage=dual_path_coverage, dual_evidence_sweep=dual_evidence_sweep,
+            initial_team=initial_team, lean_full=lean_full, dual_evidence_sweep=dual_evidence_sweep,
         ),
         **ABLATIONS[ablation],
     )
@@ -154,7 +149,7 @@ def vanilla_config_for(
         ExperimentConfig(
             max_rounds=3 if legacy else 1, max_steps=max_steps, max_team_size=max_team_size,
             dynamic_team=False, use_memory=False, calibration=False,
-            share_evidence=False, adjudication=False, stop_rule="fixed",
+            share_evidence=False, adjudication=False, dual_evidence_sweep=False, stop_rule="fixed",
             tool_optimization=tool_optimization, force_rounds=False, epsilon=epsilon,
         ),
         **overrides,

@@ -42,8 +42,7 @@ def _dual_probes_match(episode, augmentation):
 
 
 def evaluate_run(record, episode, arm, model, background_control=False, fixed4_additive=False,
-                 route_variant=False, observation_scope=None, lean_full=False, dual_path_coverage=False,
-                 dual_evidence_sweep=False):
+                 route_variant=False, observation_scope=None, lean_full=False, dual_evidence_sweep=False):
     path = Path(record["result_path"])
     result = read_json(path)
     trace = read_json(path.parent / "trace.json")
@@ -90,18 +89,11 @@ def evaluate_run(record, episode, arm, model, background_control=False, fixed4_a
             config["dynamic_team"] == dynamic, config["use_memory"] == memory,
             config["calibration"] == calibration, (config["stop_rule"] == "delta") == marginal,
             not config["force_rounds"], config.get("lean_full", False) == (lean_full and is_full),
-            config.get("dual_path_coverage", False) == (dual_path_coverage and is_full),
-            config.get("dual_evidence_sweep", False) == (dual_evidence_sweep and is_full),
+            config.get("dual_evidence_sweep", False) == (dual and dual_evidence_sweep and is_full),
         )),
         "rounds": result["rounds"] == len(rounds) and (0 < len(rounds) <= cap if marginal else len(rounds) == cap),
     }
-    if dual_path_coverage and is_full:
-        checks["separate_failed_operation_evidence"] = any(
-            "逐项核实实际失败的子操作" in message["content"]
-            for call in trace["llm_calls"] for message in call["messages"]
-            if message.get("role") == "user" and isinstance(message.get("content"), str)
-        )
-    if dual_evidence_sweep and is_full:
+    if dual and dual_evidence_sweep and is_full:
         adjudication = trace.get("adjudication") or {}
         checks["direct_evidence_decision"] = (
             adjudication.get("method") == "direct_failed_operation_verification"
@@ -219,7 +211,6 @@ def summarize(work):
                                                    lock.get("background_negative_control", False), fixed4_additive,
                                                    route_variant, case_scopes.get(case, lock.get("observation_scope")),
                                                    lean_full=lock.get("lean_full", False),
-                                                   dual_path_coverage=lock.get("dual_path_coverage", False),
                                                    dual_evidence_sweep=lock.get("dual_evidence_sweep", False))
                 except (KeyError, OSError, ValueError) as exc:
                     problems[key] = f"Artifact verification failed: {exc}"

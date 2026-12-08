@@ -3,9 +3,45 @@ import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
+from aiopslab.orchestrator import orchestrator
 from aiopslab.orchestrator.action_backend import NativeActionBackend
 from paper_experiments.common import ExperimentConfig, Role
 from paper_experiments.core import run_expert
+from paper_experiments.runner import _cleanup
+
+
+@pytest.mark.parametrize("options, expected_collector_deploys", [({}, 1), ({"deploy_prometheus": False}, 0)])
+def test_orchestrator_can_skip_a_collector_unused_by_the_scenario(monkeypatch, options, expected_collector_deploys):
+    prometheus = Mock()
+    monkeypatch.setattr(orchestrator, "Prometheus", prometheus)
+    monkeypatch.setattr(orchestrator, "Session", Mock())
+    monkeypatch.setattr(orchestrator, "NativeActionBackend", Mock())
+    monkeypatch.setattr(orchestrator, "config", {"storage_class": "local-path"})
+    orch = orchestrator.Orchestrator.__new__(orchestrator.Orchestrator)
+    orch.results_dir = None
+    orch.agent_name = "baseline"
+    orch.probs = Mock()
+    orch.probs.get_problem_deployment.return_value = "k8s"
+    problem = orch.probs.get_problem_instance.return_value
+    start = Mock()
+
+    orch.init_problem("case", start_scenario=start, **options)
+
+    assert prometheus.return_value.deploy.call_count == expected_collector_deploys
+    problem.app.deploy.assert_called_once()
+    start.assert_called_once_with(problem)
+
+
+def test_cleanup_does_not_recover_a_fault_before_app_deployment():
+    problem = Mock()
+    orch = SimpleNamespace(session=SimpleNamespace(problem=problem), native_fault_started=False)
+
+    _cleanup(orch)
+
+    problem.app.cleanup.assert_called_once()
+    problem.recover_fault.assert_not_called()
 
 
 class Actions:
@@ -70,6 +106,28 @@ def test_native_observability_catalog_and_typed_dispatch():
     output = asyncio.run(backend.execute("get_metrics", {"namespace": "ns", "duration": 3}))
     assert output == "metrics_output/run1"
     backend.problem.perform_action.assert_called_once_with("get_metrics", namespace="ns", duration=3)
+
+
+def test_read_only_native_observations_use_worker_kubectl(monkeypatch):
+    run = Mock(return_value=SimpleNamespace(stdout="pods"))
+    monkeypatch.setattr("aiopslab.orchestrator.action_backend.subprocess.run", run)
+    backend = native_backend()
+    backend.problem.namespace = "incident"
+    backend.read_only = True
+    assert backend.perform("exec_shell", "kubectl -n incident get pods -o wide") == "pods"
+    assert run.call_args.args[0] == [
+        "kubectl", "--request-timeout=20s", "get", "pods", "-o", "wide", "-n", "incident",
+    ]
+    with pytest.raises(ValueError):
+        backend.perform("exec_shell", "kubectl delete pods")
+    with pytest.raises(ValueError):
+        backend.perform("exec_shell", "kubectl get pods --server https://example.invalid")
+    with pytest.raises(ValueError):
+        backend.perform("get_logs", "unrelated", "pod")
+    with pytest.raises(ValueError):
+        backend.perform("read_traces", "/tmp/unrelated.csv")
+    run.assert_called_once()
+    backend.problem.perform_action.assert_not_called()
 
 
 class Message:

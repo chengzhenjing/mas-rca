@@ -142,7 +142,8 @@ def execute(job: dict, cluster: str, kubeconfig: Path, earliest_start: float = 0
             score=result.get("rca_succ_stratus"), rounds=result.get("rounds"),
             recovery_passed=((result.get("augmentation") or {}).get("recovery") or {}).get("passed"),
         )
-        if process.returncode == 0 and not result.get("error") and record["recovery_passed"] is True:
+        if (process.returncode == 0 and not result.get("error")
+                and (record["recovery_passed"] is True or "--problem" in command)):
             record["status"] = "completed"
             if "--online-memory" in command:
                 lineage = result.get("online_memory")
@@ -267,9 +268,10 @@ def main() -> int:
                     "memory_snapshot": str(SNAPSHOT), "case_ids": list(CASES),
                     "expected_runs": len(jobs()), "runs": runs,
                 })
-    completed = sum(row.get("status") == "completed" for row in runs.values())
-    print(f"FINISHED: {completed}/{len(jobs())} completed", flush=True)
-    return 0 if certified or drained or completed == len(jobs()) and len(runs) == len(jobs()) else 1
+    selected = {f"{job['case']}:{job['arm']}" for job in jobs()}
+    completed = sum(runs.get(key, {}).get("status") == "completed" for key in selected)
+    print(f"FINISHED: {completed}/{len(selected)} completed", flush=True)
+    return 0 if certified or drained or completed == len(selected) else 1
 
 
 if __name__ == "__main__":

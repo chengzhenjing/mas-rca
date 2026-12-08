@@ -25,11 +25,15 @@ async def verify_failed_operations(task, namespace, backend, workspace, llm):
     from .core import FAULT_TYPE_GUIDELINES, SYSTEM_LEVEL_GUIDELINES, ranked, trim_tool_output
 
     scope = backend.backend
-    reporter = scope.visible_logs[0]
-    queries = [("inspect_call_chain", {"service": reporter})]
+    services = getattr(scope, "services", ())
+    if not services:
+        raise ValueError("No declared service scope for dual-fault verification")
+    visible_logs = getattr(scope, "visible_logs", ())
+    reporter = getattr(scope, "reporting_service", next(iter(visible_logs), None))
+    queries = [("inspect_call_chain", {"service": reporter})] if reporter in visible_logs else []
     queries.extend(
         (tool, {"service": name, "view": view})
-        for name in scope.services
+        for name in services
         for tool, view in (
             ("inspect_config", "deployment"),
             ("inspect_config", "service"),
@@ -38,7 +42,7 @@ async def verify_failed_operations(task, namespace, backend, workspace, llm):
     )
     limit = asyncio.Semaphore(6)
 
-    async def observe(tool, parameters):
+    async def observe(index, tool, parameters):
         async with limit:
             try:
                 record = await backend.execute_record(tool, parameters)
@@ -50,13 +54,14 @@ async def verify_failed_operations(task, namespace, backend, workspace, llm):
             except (OSError, RuntimeError, ValueError, KeyError, TypeError):
                 return None
         return {
-            "id": record["record_id"], "source": record["source"],
+            "id": record["record_id"] or f"direct:q{index}",
+            "source": {"tool": tool, "parameters": parameters},
             "output": trim_tool_output(value, 3000 if tool == "inspect_call_chain" else 1800)[0],
             "ok": True,
         }
 
     observations = [record for record in await asyncio.gather(
-        *(observe(tool, parameters) for tool, parameters in queries)
+        *(observe(index, tool, parameters) for index, (tool, parameters) in enumerate(queries, 1))
     ) if record is not None]
     by_id = {record["id"]: record for record in observations}
     allowed_components = {

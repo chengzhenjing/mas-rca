@@ -41,9 +41,9 @@ class KubeCtl:
         """Return a list of all namespaces in the cluster."""
         return self.core_v1_api.list_namespace()
 
-    def list_pods(self, namespace):
+    def list_pods(self, namespace, *, request_timeout=None):
         """Return a list of all pods within a specified namespace."""
-        return self.core_v1_api.list_namespaced_pod(namespace)
+        return self.core_v1_api.list_namespaced_pod(namespace, _request_timeout=request_timeout)
 
     def list_services(self, namespace):
         """Return a list of all services within a specified namespace."""
@@ -117,12 +117,11 @@ class KubeCtl:
         console = Console()
         console.log(f"[bold green]Waiting for all pods in namespace '{namespace}' to be ready...")
 
-        with console.status("[bold green]Waiting for pods to be ready...") as status:
-            wait = 0
-
-            while wait < max_wait:
+        with console.status("[bold green]Waiting for pods to be ready..."):
+            deadline = time.monotonic() + max_wait
+            while (remaining := deadline - time.monotonic()) > 0:
                 try:
-                    pod_list = self.list_pods(namespace)
+                    pod_list = self.list_pods(namespace, request_timeout=min(15, remaining))
                     
                     if pod_list.items:
                         ready_pods = [
@@ -137,10 +136,9 @@ class KubeCtl:
                 except Exception as e:
                     console.log(f"[red]Error checking pod statuses: {e}")
 
-                time.sleep(sleep)
-                wait += sleep
+                time.sleep(max(0, min(sleep, deadline - time.monotonic())))
 
-            raise Exception(f"[red]Timeout: Not all pods in namespace '{namespace}' reached the Ready state within {max_wait} seconds.")
+            raise TimeoutError(f"Not all pods in namespace '{namespace}' reached Ready within {max_wait} seconds.")
     
     def wait_for_namespace_deletion(self, namespace, sleep=2, max_wait=300):
         """Wait for a namespace to be fully deleted before proceeding."""

@@ -36,7 +36,7 @@ class Orchestrator:
 
     def init_problem(
         self, problem_id: str, *, start_scenario=None, masked_actions=None,
-        deploy_app: bool = True,
+        deploy_app: bool = True, deploy_prometheus: bool = True,
     ):
         """Initialize a problem instance for the agent to solve.
 
@@ -48,6 +48,7 @@ class Orchestrator:
         """
         # Start timer
         self.execution_start_time = time.time()
+        self.native_fault_started = False
 
         self.session = Session(results_dir=self.results_dir)
         print(f"Session ID: {self.session.session_id}")
@@ -71,7 +72,7 @@ class Orchestrator:
             self.kubectl.wait_for_ready("openebs")
             print("OpenEBS setup completed.")
 
-        if deployment != "docker":
+        if deployment != "docker" and deploy_prometheus:
             # Setup and deploy Prometheus
             self.prometheus = Prometheus()
             self.prometheus.deploy()
@@ -91,6 +92,7 @@ class Orchestrator:
             # function with atexit to recover fault
             with CriticalSection():
                 # inject fault
+                self.native_fault_started = True
                 prob.inject_fault()
                 atexit.register(exit_cleanup_fault, prob=prob)
 

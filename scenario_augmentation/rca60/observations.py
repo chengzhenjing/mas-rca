@@ -44,10 +44,11 @@ class RCA60ObservationBackend(ObservationBackend):
         super().__init__(native, namespace, ticket, since=since)
         self.opening_dependency_failure = None
         self.opening_dependency_ambiguity = None
+        self.reporting_service = ticket["reporting_service"]
         self.matched_branch = active_profile() == MATCHED_BRANCH
         self.telemetry_gap = os.environ.get("RCA60_TELEMETRY_GAP") == "1"
         self.visible_logs = (
-            (ticket["reporting_service"],)
+            (self.reporting_service,)
             if os.environ.get("RCA60_REPORTER_LOGS_ONLY") == "1" else tuple(self.services)
         )
         if self.telemetry_gap:

@@ -23,8 +23,13 @@ class Helm:
                 executable = str(local)
         if executable is None:
             raise FileNotFoundError("Helm was not found. Install Helm or add its directory to PATH.")
+        environment = None
+        if os.environ.get("AIOPSLAB_DIAGNOSTIC_READ_ONLY") == "1" and arguments[0] in {"install", "uninstall", "upgrade"}:
+            environment = os.environ.copy()
+            environment.setdefault("HELM_QPS", "4")
+            environment.setdefault("HELM_BURST_LIMIT", "8")
         result = subprocess.run(
-            [executable, *arguments], capture_output=True, text=True, timeout=300
+            [executable, *arguments], capture_output=True, text=True, timeout=300, env=environment,
         )
         if result.returncode:
             raise RuntimeError(f"Helm {' '.join(arguments)} failed:\n{result.stderr.strip()}")

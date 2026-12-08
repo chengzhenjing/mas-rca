@@ -8,7 +8,7 @@
 
 主指标是双根因集合完全正确。每个根因的组件、系统层和故障类型必须同时正确，顺序不限。评测同时汇总根因 F1、召回率、诊断时间、Token 和轮数。
 
-## 正式结果
+## 初版正式结果
 
 [`results.json`](results.json) 包含 60 例与七组方法的逐例结果、配对比较和证据范围审计。420 次运行全部通过校验，证据范围审计无违规。
 
@@ -20,7 +20,7 @@
 | + 置信度校准 | 21/60（35.00%） | 40.56% | 11.50 | 444,684 | 4.00 |
 | + 共享记忆 | 25/60（41.67%） | 46.67% | 7.23 | 734,408 | 4.00 |
 | 四专家固定四轮 | 32/60（53.33%） | 59.17% | 9.41 | 535,227 | 4.00 |
-| Full | 39/60（65.00%） | 80.28% | 16.03 | 661,663 | 3.77 |
+| 原版 Full | 39/60（65.00%） | 80.28% | 16.03 | 661,663 | 3.77 |
 
 Full 的完全正确率高于六组对照中的五组，低于动态团队 1 例。两组各自独有的正确案例为 9 例和 10 例。Full 的平均诊断时间和 Token 用量分别比动态团队高 59.6% 和 50.3%。
 
@@ -30,17 +30,9 @@ Full 的完全正确率高于六组对照中的五组，低于动态团队 1 例
 
 用锁定的正式案例集复跑新版 Full，沿用相同模型、初始团队、观测范围和十个记忆批次。60 次新运行均通过校验，六组对照沿用原有 360 次有效运行。[`results_path_coverage.json`](results_path_coverage.json) 包含新版的逐例结果与配对统计。
 
-新版完全正确 38/60（63.33%），根因 F1 为 81.94%，平均 16.52 分钟、645,385 Token、3.73 轮。相较原版，新版少答对 1 例，平均少用约 2.5% Token，耗时增加约 3.1%。相较动态团队，新版少答对 2 例。原版 Full 保持默认配置。
+逐操作提示版完全正确 38/60（63.33%），根因 F1 为 81.94%，平均 16.52 分钟、645,385 Token、3.73 轮。相较原版，该版少答对 1 例，平均少用约 2.5% Token，耗时增加约 3.1%。相较动态团队，该版少答对 2 例。
 
-复测命令可在同一正式案例集上单独运行新版 Full。
-
-```sh
-venv/bin/python .parallel/run_rca60_mechanism_study.py confirmation \
-  --design experiment_archive/rca60_dual_60/cases.json \
-  --run-name rca60_dual_path_60_v1 --full-only --lean-full --dual-path-coverage --dry-run
-```
-
-## 补查配置与端点的 Full
+## 当前 Full
 
 原版 Full 漏判的 26 个根因中，有 16 个缺少对应的 Deployment 配置，或在根因属于 Service 时缺少相应的 Service 配置。补查版保留 Full 的多轮取证和校准流程。末轮用同一个工具缓存批量读取已声明服务的部署配置、Service 配置和端点，并与报障端的调用观测一起裁决。提交的每个根因都必须引用其组件自身的配置证据。
 
@@ -52,16 +44,12 @@ venv/bin/python .parallel/run_rca60_mechanism_study.py confirmation \
 
 补查版根因 F1 为 99.17%，平均 14.17 分钟、623,959 Token、3.72 轮。相较原版 Full，实测平均耗时降 11.6%，Token 降 5.7%。相较动态团队，实测平均耗时高 41.1%，Token 高 41.7%。
 
-```sh
-venv/bin/python .parallel/run_rca60_mechanism_study.py confirmation \
-  --design experiment_archive/rca60_dual_60/cases.json \
-  --run-name rca60_dual_sweep_60_v1 --full-only --lean-full --dual-evidence-sweep --dry-run
-```
+双故障 Full 默认开启补查。`--no-dual-evidence-sweep` 关闭补查并直接按工作区分数选取根因。补查失败时也按工作区分数选取根因。上面的 59/60 来自已归档的复跑，其中两例使用了当时的原版裁决回退。
 
-检查运行计划
+检查当前 Full 和六组对照的运行计划
 
 ```sh
 venv/bin/python .parallel/run_rca60_mechanism_study.py confirmation \
   --design experiment_archive/rca60_dual_60/cases.json \
-  --run-name rca60_dual_60_v1 --fixed4-additive --with-full --lean-full --dry-run
+  --run-name rca60_dual_full --fixed4-additive --with-full --dry-run
 ```

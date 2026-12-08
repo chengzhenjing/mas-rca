@@ -2,6 +2,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 from paper_experiments.common import ExperimentConfig
 from paper_experiments.multi_root import evaluate_root_causes
 from scenario_augmentation.rca60.dual import DEFAULT_DUAL_PLAN, build_plan, fault_http
@@ -60,7 +62,8 @@ def test_runtime_verifies_both_single_effects_and_restores_each_resource(monkeyp
     assert [(action, member.target) for action in ("inject", "restore") for member in runtime.members] == observed
 
 
-def test_dual_scorer_checks_trace_temperatures_when_result_omits_them(tmp_path, monkeypatch):
+@pytest.mark.parametrize("sweep_enabled", [True, False])
+def test_dual_scorer_checks_trace_temperatures_when_result_omits_them(tmp_path, monkeypatch, sweep_enabled):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / ".parallel"))
     from summarize_rca60_mechanism_study import evaluate_run
 
@@ -73,7 +76,8 @@ def test_dual_scorer_checks_trace_temperatures_when_result_omits_them(tmp_path, 
     path = tmp_path / "result.json"
     path.write_text(json.dumps({
         "episode_id": case["episode_id"], "condition": "full", "method": "ours", "model": "model",
-        "config": ExperimentConfig(lean_full=True).to_dict(), "error": None, "rounds": 1,
+        "config": ExperimentConfig(lean_full=True, dual_evidence_sweep=sweep_enabled).to_dict(),
+        "error": None, "rounds": 1,
         "prediction": case["ground_truth"], "ground_truth": case["ground_truth"],
         "augmentation": {
             "case_profile": case["case_profile"], "baseline_verification": probe(200, 200),
@@ -86,11 +90,14 @@ def test_dual_scorer_checks_trace_temperatures_when_result_omits_them(tmp_path, 
         {"role": "user", "content": "业务日志及由日志聚合的调用观测仅覆盖报障服务"}
     ]}
     t = {"rounds": [{}], "llm_calls": [call], "team_selection": {"roles": []}}
+    if sweep_enabled:
+        t["adjudication"] = {"method": "direct_failed_operation_verification"}
     trace.write_text(json.dumps(t))
 
     def score():
         return evaluate_run({"result_path": str(path)}, case, "full", "model",
-                            fixed4_additive=True, observation_scope="reporter_only", lean_full=True)
+                            fixed4_additive=True, observation_scope="reporter_only", lean_full=True,
+                            dual_evidence_sweep=sweep_enabled)
 
     assert score()["valid"] and score()["pair_at_1"]
     call["temperature"] = 0.5

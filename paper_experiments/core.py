@@ -1073,7 +1073,7 @@ async def collect_evidence(
 
 
 def category_scorecards(outputs: dict) -> list[dict]:
-    """Retain every expert's full category scores for the final adjudicator."""
+    """Record each expert's full category scores for the diagnosis trace."""
     return [
         {
             "agent": agent, "component": candidate["component"],
@@ -1158,54 +1158,6 @@ def build_workspace(outputs: dict) -> dict:
     }
 
 
-def build_expert_combinations(outputs: dict, workspace: dict, round_num: int) -> list[dict]:
-    """Preserve each expert's complete root set as provenance, not as a vote."""
-    by_key = {candidate_key(candidate): candidate for candidate in workspace["candidates"]}
-    by_id = {candidate["id"]: candidate for candidate in workspace["candidates"]}
-    combinations = []
-    for agent, output in outputs.items():
-        candidate_ids = list(dict.fromkeys(
-            by_key[candidate_key(candidate)]["id"] for candidate in output["candidates"]
-        ))
-        components = [by_id[candidate_id]["component"] for candidate_id in candidate_ids]
-        unique_components = {
-            (item.get("namespace"), item["kind"], item["name"]) for item in components
-        }
-        combinations.append({
-            "id": f"r{round_num}_combo_{len(combinations) + 1}",
-            "round": round_num,
-            "expert": agent,
-            "candidate_ids": candidate_ids,
-            "selectable": 1 <= len(candidate_ids) <= 2 and len(unique_components) == len(candidate_ids),
-            "evidence_ids": sorted({
-                ref["id"] for candidate_id in candidate_ids for ref in by_id[candidate_id]["evidence"]
-            }),
-        })
-    return combinations
-
-
-def aggregate_expert_combinations(rounds: list[dict]) -> list[dict]:
-    """Deduplicate complete root sets across rounds while retaining provenance."""
-    grouped: dict[tuple[str, ...], dict] = {}
-    for round_record in rounds:
-        for item in round_record.get("expert_combinations", []):
-            key = tuple(sorted(item["candidate_ids"]))
-            combo = grouped.setdefault(key, {
-                "id": f"combo_{len(grouped) + 1}",
-                "candidate_ids": list(key),
-                "selectable": item["selectable"],
-                "supporters": [],
-            })
-            combo["supporters"].append({
-                "expert": item["expert"], "round": item["round"],
-                "source_combination_id": item["id"],
-            })
-    combinations = list(grouped.values())
-    for combo in combinations:
-        combo["latest_round"] = max(item["round"] for item in combo["supporters"])
-    return combinations
-
-
 def _merge_registry(result: dict, current: dict) -> None:
     registry = {item["id"]: item for item in result.get("evidence", [])}
     for incoming in current.get("evidence", []):
@@ -1255,26 +1207,6 @@ def _workspace_prompt(
             "evidence_count": len(used_evidence_ids),
         },
     }
-
-
-def candidate_evidence(
-    workspace: dict, candidate: dict, selected_ids: set[str] | None = None,
-) -> list[dict]:
-    registry = {item["id"]: item for item in workspace.get("evidence", [])}
-    result = []
-    for ref in candidate["evidence"]:
-        if selected_ids is not None and ref["id"] not in selected_ids:
-            continue
-        record = registry[ref["id"]]
-        sources = [item for item in record.get("sources", []) if item["agent"] in ref["agents"]] or record.get("sources", [])
-        source = sources[0]
-        result.append({
-            "id": ref["id"], "observation": record["observation"], "relation": ref["relation"],
-            "agents": copy.deepcopy(ref["agents"]),
-            "source_ids": [item["source_id"] for item in sources],
-            "source": copy.deepcopy(source["source"]), "time_range": copy.deepcopy(source["time_range"]),
-        })
-    return result
 
 
 def merge_workspace(previous: dict | None, current: dict) -> dict:
@@ -2003,19 +1935,12 @@ async def diagnose(
     *, context: dict | None = None, services: dict | None = None,
     root_cause_count: int = 1, round_callback=None, team_seed=0,
 ) -> dict:
-    """单故障直接输出工作区 top-1；双故障保留独立根因集合裁决。"""
+    """单故障输出工作区 top-1，双故障可补查证据后裁决。"""
     if root_cause_count not in {1, 2}:
         raise ValueError("root_cause_count 当前只支持 1 或 2")
     if root_cause_count == 2:
         from .multi_root import workspace_root_causes
 
-        if config.dual_path_coverage:
-            task += (
-                "\n逐项核实实际失败的子操作：先比较同一入口请求中的各下游状态，并用入口的部署配置确认每个操作的调用路径。"
-                "对每条独立失败路径，各自沿部署配置继续向下游排查；上游仅转发错误时，继续查下一跳。"
-                "优先补齐尚无直接故障证据的失败路径。对可能的故障组件分别核实部署配置、运行状态或端点。"
-                "健康路径无需继续排查；只有存在可引用的局部故障机制时，才将该组件列为根因候选。"
-            )
         task += (
             "\n\n本场景可能存在一个或两个相互独立的故障，具体数量未知。请根据实际证据决定最终根因数量；"
             "可以只报告一个，也可以报告两个指向不同组件的根因，最终最多两个。不得为凑数量输出证据不足的候选，"
@@ -2187,10 +2112,6 @@ async def diagnose(
                 "seed_evidence_ids": sorted(scan_seeds),
             },
         }
-        if root_cause_count == 2 and config.combination_adjudication:
-            round_record["expert_combinations"] = build_expert_combinations(
-                outputs, workspace, round_num,
-            )
         try:
             decision, next_team, next_gap = await stop_or_adjust(
                 workspace, team, roles, round_num, llm, config, previous_top, low_gain_streak,
@@ -2253,12 +2174,14 @@ async def diagnose(
     final = rounds[-1]["workspace"]
     prediction = ranked(final)[0]
     pre_adjudication_executions = cached_backend.executions
-    adjudication = {"method": "workspace_top1" if root_cause_count == 1 else "disabled"}
+    adjudication = {"method": "workspace_top1"}
     if root_cause_count == 2:
-        from .multi_root import adjudicate_root_causes, workspace_root_causes
-
-        root_causes = None
-        direct_error = None
+        root_causes = workspace_root_causes(final, min_confidence=config.tau)
+        adjudication = {
+            "method": "workspace_confidence_threshold",
+            "reason": "evidence_sweep_disabled" if config.adjudication else "adjudication_disabled",
+            "min_confidence": config.tau, "root_count_known_to_agent": False,
+        }
         if config.adjudication and config.dual_evidence_sweep:
             from .dual_evidence import verify_failed_operations
 
@@ -2267,31 +2190,10 @@ async def diagnose(
                     task, namespace, cached_backend, final, llm,
                 )
             except Exception as exc:
-                direct_error = f"{type(exc).__name__}: {exc}"
-        if config.adjudication and root_causes is None:
-            try:
-                root_causes, adjudication = await adjudicate_root_causes(
-                    final, rounds[-1]["category_scores"], history, llm, tau=config.tau,
-                    combinations=(
-                        aggregate_expert_combinations(rounds)
-                        if config.combination_adjudication else None
-                    ),
+                adjudication.update(
+                    method="workspace_fallback", reason="evidence_sweep_failed",
+                    direct_verification_error=f"{type(exc).__name__}: {exc}",
                 )
-            except Exception as exc:
-                adjudication = {
-                    "method": "workspace_fallback",
-                    "error": f"{type(exc).__name__}: {exc}",
-                }
-        elif not config.adjudication:
-            adjudication = {
-                "method": "workspace_confidence_threshold",
-                "reason": "adjudication_disabled", "min_confidence": config.tau,
-                "root_count_known_to_agent": False,
-            }
-        if root_causes is None:
-            root_causes = workspace_root_causes(final, min_confidence=config.tau)
-        if direct_error:
-            adjudication["direct_verification_error"] = direct_error
         prediction = root_causes[0]
     result = {
         "prediction": prediction, "workspace": final, "rounds": rounds,

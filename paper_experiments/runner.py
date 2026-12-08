@@ -7,8 +7,10 @@ import atexit
 import csv
 import hashlib
 import json
+import os
 import re
 import shutil
+import subprocess
 import time
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -23,7 +25,7 @@ from aiopslab.orchestrator import Orchestrator
 from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
 from aiopslab.paths import RESULTS_DIR
 
-from .baselines import FlashAgent, ReActAgent, external_metrics, external_prediction, external_submission
+from .baselines import external_metrics, external_prediction, external_submission
 from .common import (
     ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for, dump,
     ground_truth_for, joint_rca_summary, load_roles, paired_initial_team, vanilla_config_for,
@@ -113,19 +115,49 @@ def error_result(method: str, problem_id: str, repeat: int, condition: str, exc:
     return result
 
 
+def _reset_native_study_namespace(namespace: str) -> bool:
+    """Remove stale native app state only on the official study's assigned Kind worker."""
+    if os.environ.get("AIOPSLAB_DIAGNOSTIC_READ_ONLY") != "1":
+        return False
+    cluster = os.environ.get("AIOPSLAB_CLUSTER", "")
+    kubeconfig = os.environ.get("KUBECONFIG", "")
+    if (namespace not in {"test-social-network", "test-hotel-reservation"}
+            or not re.fullmatch(r"aiops-[a-z]", cluster)
+            or Path(kubeconfig).name != f"{cluster}.kubeconfig"):
+        raise ValueError("Native study namespace reset requires its dedicated Kind worker")
+    kubectl = ["kubectl", "--kubeconfig", kubeconfig, "--request-timeout=30s"]
+    deleted = subprocess.run(
+        [*kubectl, "delete", "namespace", namespace, "--ignore-not-found", "--wait=true", "--timeout=180s"],
+        capture_output=True, text=True, check=False, timeout=210,
+    )
+    if deleted.returncode != 0:
+        remaining = subprocess.run(
+            [*kubectl, "get", "namespace", namespace, "--ignore-not-found", "-o", "name"],
+            capture_output=True, text=True, check=True, timeout=35,
+        )
+        if remaining.stdout.strip():
+            raise RuntimeError(f"Native study namespace {namespace} could not be reset: {deleted.stderr.strip()}")
+    return True
+
+
 def _cleanup(orch: Orchestrator, *, native_recovery: bool = True) -> None:
     problem = orch.session.problem if orch.session else None
+    recover_fault = native_recovery and getattr(orch, "native_fault_started", False)
     if problem is not None:
         try:
-            if native_recovery:
+            if recover_fault:
                 problem.recover_fault()
         finally:
             try:
-                if native_recovery:
+                if recover_fault:
                     atexit.unregister(exit_cleanup_fault)
             except Exception:
                 pass
-            problem.app.cleanup()
+            try:
+                problem.app.cleanup()
+            except RuntimeError:
+                if not native_recovery or not _reset_native_study_namespace(problem.namespace):
+                    raise
     if hasattr(orch, "prometheus"):
         try:
             orch.prometheus.teardown()
@@ -155,6 +187,10 @@ async def run_ours_problem(
 ) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     call_offset = len(llm.calls)
+    root_cause_count = getattr(episode, "root_cause_count", 1)
+    config = replace(config, dual_evidence_sweep=(
+        method == "ours" and root_cause_count == 2 and config.adjudication and config.dual_evidence_sweep
+    ))
     round_answers_path = folder / "round_answers.json"
     round_answers = {
         "provider": llm.provider, "model": llm.model, "problem_id": problem_id,
@@ -175,6 +211,8 @@ async def run_ours_problem(
     orch = Orchestrator(results_dir=folder)
     orch.register_agent(None, name=f"paper-{method}")
     try:
+        if episode is None:
+            _reset_native_study_namespace(GROUND_TRUTH.get(problem_id, {}).get("namespace", ""))
         if episode:
             from scenario_augmentation.rca60.dual import DUAL_MODE
 
@@ -213,7 +251,6 @@ async def run_ours_problem(
             config = replace(config, broadcast_scan=False, scan_signature_rules=False)
             episode.report.update(incident_ticket=ticket, dynamic_design=episode.row["dynamic_design"])
         orch.session.start()
-        root_cause_count = getattr(episode, "root_cause_count", 1)
         context = services = started_at = None
         if method == "ours" or (method == "vanilla_mas" and memory is not None):
             app_name = getattr(problem.app, "name", problem.namespace)
@@ -416,35 +453,157 @@ async def run_ours_problem(
 
 async def run_text_problem(
     method: str, problem_id: str, folder: Path, llm: TrackedLLM, max_steps: int,
-    repeat: int, condition: str,
+    repeat: int, condition: str, episode=None,
 ) -> dict:
+    """Run the official client's action loop against the case's observation interface."""
+    from aiopslab.utils.status import ResponseParsingError
+    from .common import FAULT_TYPES, SYSTEM_LEVELS
+    from .official_clients import OfficialClient, REVISION, SOURCE_SHA256
+
     folder.mkdir(parents=True, exist_ok=True)
     call_offset = len(llm.calls)
-    agent = ReActAgent(llm) if method == "react" else FlashAgent(llm)
+    agent = OfficialClient(method, llm)
     orch = Orchestrator(results_dir=folder)
-    orch.register_agent(agent, name=f"paper-{method}")
-    started = time.monotonic()
+    orch.register_agent(agent, name=f"official-{method}")
+    receipts = []
     try:
-        description, instructions, apis = orch.init_problem(problem_id)
+        if episode is None:
+            _reset_native_study_namespace(GROUND_TRUTH.get(problem_id, {}).get("namespace", ""))
+        if episode:
+            from scenario_augmentation.rca60.dual import DUAL_MODE
+            if episode.row.get("execution_mode") == DUAL_MODE:
+                from scenario_augmentation.rca60.problem import RCA60Analysis
+                orch.probs.PROBLEM_REGISTRY[problem_id] = lambda: RCA60Analysis(episode.row)
+        ticket = episode.row["incident_ticket"] if episode else None
+        options = {
+            "start_scenario": episode.start, "masked_actions": episode.masked_actions,
+            "deploy_prometheus": False,
+        } if ticket else {}
+        description, instructions, _ = orch.init_problem(problem_id, **options)
+        backend = orch.action_backend
+        backend.read_only = True
+        dual = bool(episode and episode.root_cause_count == 2)
+        native = ticket is None
+        if ticket:
+            from scenario_augmentation.rca60.observations import RCA60ObservationBackend
+            # Its scoped read-only tools dispatch trusted commands through the native backend.
+            backend.read_only = False
+            backend = RCA60ObservationBackend(
+                backend, orch.session.problem.namespace, ticket,
+                since=episode.report.get("events", {}).get("injection_started"),
+            )
+            opening = await backend.opening_observation(ticket["reporting_service"])
+            episode.report["opening_observation"] = opening
+            description = f"{description}\n\n{backend.brief(ticket['intake'])}\nOpening observation: {json.dumps(opening, ensure_ascii=False)}"
+            root = {"component": {"namespace": "namespace", "kind": "Deployment or Service", "name": "name"},
+                    "system_level": "level", "fault_type": "type"}
+            contract = {"root_causes": [root]} if dual else root
+            submission = f"submit({json.dumps(contract)})"
+            apis = {"submit(analysis)": submission}
+            for tool in backend.tools:
+                definition = tool["function"]
+                fields = definition["parameters"]["properties"]
+                signature = ", ".join(fields)
+                choices = [f"{key}={value['enum']}" for key, value in fields.items()
+                           if "enum" in value and key not in {"service", "peer"}]
+                apis[f"{definition['name']}({signature})"] = " ".join([definition["description"], *choices])
+            instructions = (
+                "Use one API call in a bare triple-backtick code block per turn. "
+                f"System levels: {', '.join(SYSTEM_LEVELS)}. Fault types: {', '.join(FAULT_TYPES)}. "
+                + ("There may be one or two independent root causes. Report only supported causes on distinct components. "
+                   if dual else "Report the single root cause and its component. ")
+                + f"Submit using this shape: {submission}."
+            )
+        else:
+            apis = dict(backend.actions)
+            if "exec_shell" in apis:
+                apis["exec_shell"] += " Use read-only kubectl get, describe, logs, top or events on this worker."
+
         agent.init_context(description, instructions, apis)
-        await orch.start_problem(max_steps=max_steps)
-        native = dict(orch.session.results or {})
-        solution = orch.session.solution if isinstance(orch.session.solution, dict) else {}
-        if not native.get("TTA"):
-            native["TTA"] = time.monotonic() - started
-        tool_calls = sum(item.role == "assistant" for item in orch.session.history)
-        result = make_result(
-            method, problem_id, repeat, condition, native, prediction=solution, config=None,
-            llm=llm, tool_calls=tool_calls, rounds=None,
-        )
+        session = orch.session
+        session.start()
+        observation = "Please take the next action"
+        solution = {}
+        steps = 0
+        tool_calls = 0
+        for steps in range(1, max_steps + 1):
+            answer = await orch.ask_agent(observation)
+            try:
+                parsed = orch.parser.parse(answer)
+                name, args, kwargs = parsed["api_name"], parsed["args"], parsed["kwargs"]
+                if name == "submit":
+                    if native and not args and not kwargs:
+                        break
+                    if len(args) != 1 or kwargs or not isinstance(args[0], dict):
+                        raise ValueError("Submit one structured analysis dictionary")
+                    proposed = args[0]
+                    roots = proposed.get("root_causes") if dual else [proposed]
+                    if (not isinstance(roots, list) or not 1 <= len(roots) <= (2 if dual else 1)
+                            or any(not isinstance(item, dict) or not {"system_level", "fault_type"} <= item.keys()
+                                   or ticket and (not isinstance(item.get("component"), dict)
+                                                  or not {"namespace", "kind", "name"} <= item["component"].keys())
+                                   for item in roots)):
+                        raise ValueError("Use the disclosed root-cause submission schema")
+                    solution = proposed
+                    break
+                if native:
+                    params = dict(backend.signature(name).bind(*args, **kwargs).arguments)
+                elif kwargs:
+                    if args:
+                        raise ValueError("Use either positional or named arguments")
+                    params = kwargs
+                else:
+                    params = backend.parameters_from_args(name, args)
+                tool_calls += 1
+                output = await backend.execute(name, params)
+                receipts.append({"source": {"tool": name, "parameters": params}, "ok": not output.startswith("[ERROR]"),
+                                 "output": output})
+                feedback = output
+            except (ResponseParsingError, OSError, TypeError, ValueError, RuntimeError) as exc:
+                feedback = str(exc)
+            session.add({"role": "env", "content": feedback})
+            observation = f"{feedback}\nPlease take the next action"
+        session.end()
+        session.set_solution(solution)
+        truth = episode.ground_truth if episode else ground_truth_for(problem_id)
+        if dual:
+            from .multi_root import evaluate_root_causes
+            score = evaluate_root_causes(solution.get("root_causes", []), truth["root_causes"])
+            result = {
+                **score, "method": method, "condition": condition, "problem_id": problem_id, "repeat": repeat,
+                "success": score["root_cause_exact_set"], "prediction": solution, "ground_truth": truth,
+                "provider": llm.provider, "model": llm.model, "temperature": llm.temperature,
+                "TTA": session.get_duration(), "rounds": None, "tool_calls": tool_calls,
+                "error": None, "evaluation_scope": "parallel_independent_dual_root_cause", **llm.totals(),
+            }
+        else:
+            result = make_result(
+                method, problem_id, repeat, condition, {"TTA": session.get_duration()}, prediction=solution,
+                config=None, llm=llm, tool_calls=tool_calls, rounds=None, truth_override=truth,
+            )
+        if episode:
+            episode.finish()
+            result.update(augmentation=episode.report, observation_protocol=ticket["protocol"],
+                          prometheus_deployed=False)
+        result.update(agent_steps=steps, max_steps=max_steps,
+                      official_client={"revision": REVISION, "source_sha256": SOURCE_SHA256[method]})
+        session.set_results(result)
+        session.to_json()
         dump(folder / "result.json", result)
-        dump(folder / "trace.json", {"history": orch.session.to_dict()["trace"], "llm_calls": llm.calls[call_offset:]})
+        dump(folder / "trace.json", {
+            "history": session.to_dict()["trace"], "llm_calls": llm.calls[call_offset:],
+            "official_observations": receipts,
+        })
         return result
     except Exception as exc:
         dump(folder / "trace.json", {"error": f"{type(exc).__name__}: {exc}", "llm_calls": llm.calls[call_offset:]})
         raise
     finally:
-        _cleanup(orch)
+        try:
+            if episode:
+                episode.abort()
+        finally:
+            _cleanup(orch, native_recovery=not episode)
 
 
 def _external_file(root: Path, problem_id: str) -> Path | None:
@@ -514,8 +673,8 @@ async def run_batch(
     required_route_check: bool = False,
 ) -> tuple[Path, dict]:
     multi_agent_methods = {"ours", "vanilla_mas", *STATIC_STYLE_METHODS}
-    if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in multi_agent_methods):
-        raise ValueError("One episode requires one matching multi-agent run")
+    if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in multi_agent_methods | {"react", "flash"}):
+        raise ValueError("One episode requires one matching diagnosis run")
     # Episode plans carry independent ground truth; native batch problems still
     # require the static registry. Do not add generated RCA60 IDs to the legacy
     # all-problems catalogue just to pass this guard.
@@ -580,7 +739,7 @@ async def run_batch(
                             raise ValueError("external_results is required for STRATUS/AOI")
                         row = run_external_problem(method, problem_id, folder, Path(external_results), repeat, ablation)
                     elif method in {"react", "flash"}:
-                        row = await run_text_problem(method, problem_id, folder, llm, max_steps, repeat, ablation)
+                        row = await run_text_problem(method, problem_id, folder, llm, max_steps, repeat, ablation, episode)
                     elif method in multi_agent_methods:
                         memory = None
                         if method in {"ours", "vanilla_mas"} and (config.use_memory or online_memory):

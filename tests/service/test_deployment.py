@@ -4,6 +4,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from kubernetes.client.exceptions import ApiException
+
 from aiopslab.service.helm import Helm
 from aiopslab.service.kubectl import KubeCtl
 from aiopslab.service.telemetry.prometheus import Prometheus
@@ -37,6 +39,17 @@ class HelmTest(unittest.TestCase):
         run.return_value = subprocess.CompletedProcess([], 1, '', 'cannot connect to cluster')
         with self.assertRaisesRegex(RuntimeError, 'cannot connect to cluster'):
             Helm._run(['list'])
+
+    @patch.dict('os.environ', {'AIOPSLAB_DIAGNOSTIC_READ_ONLY': '1', 'HELM_QPS': '6'}, clear=True)
+    @patch('aiopslab.service.helm.subprocess.run')
+    @patch('aiopslab.service.helm.shutil.which', return_value='/tmp/tools/helm')
+    def test_native_study_limits_helm_bursts_and_preserves_explicit_qps(self, which, run):
+        run.return_value = subprocess.CompletedProcess([], 0, 'deployed', '')
+
+        Helm._run(['install', 'demo'])
+
+        self.assertEqual(run.call_args.kwargs['env']['HELM_BURST_LIMIT'], '8')
+        self.assertEqual(run.call_args.kwargs['env']['HELM_QPS'], '6')
 
     def test_release_lookup_does_not_match_name_substrings(self):
         with patch.object(Helm, '_run', return_value='demo-other\n'):
@@ -84,6 +97,18 @@ class PrometheusTest(unittest.TestCase):
 
 
 class KubectlCommandTest(unittest.TestCase):
+    @patch('aiopslab.service.kubectl.time')
+    def test_readiness_deadline_includes_api_request_time(self, clock):
+        kubectl = KubeCtl.__new__(KubeCtl)
+        kubectl.core_v1_api = Mock()
+        kubectl.core_v1_api.list_namespaced_pod.return_value.items = []
+        clock.monotonic.side_effect = [0, 0, 601, 601]
+
+        with self.assertRaisesRegex(TimeoutError, 'reached Ready within 600 seconds'):
+            kubectl.wait_for_ready('test')
+
+        kubectl.core_v1_api.list_namespaced_pod.assert_called_once_with('test', _request_timeout=15)
+
     @patch('aiopslab.service.kubectl.subprocess.run')
     def test_checked_command_reports_install_failure(self, run):
         run.side_effect = subprocess.CalledProcessError(
@@ -99,6 +124,14 @@ class WorkloadTest(unittest.TestCase):
         self.wrk = Wrk.__new__(Wrk)
         self.wrk.duration = 10
         self.api = Mock()
+
+    @patch('aiopslab.generators.workload.wrk.time.sleep')
+    def test_waits_until_previous_job_is_deleted(self, sleep):
+        self.api.read_namespaced_job.side_effect = [Mock(), Mock(), ApiException(status=404)]
+        self.wrk.delete_previous_job(self.api, 'wrk2-job', 'default')
+        self.assertEqual(self.api.read_namespaced_job.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.api.delete_namespaced_job.assert_called_once()
 
     @patch('aiopslab.generators.workload.wrk.time.sleep')
     def test_ready_pod_does_not_mean_job_completed(self, sleep):

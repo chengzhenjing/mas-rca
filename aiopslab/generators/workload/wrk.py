@@ -79,26 +79,36 @@ class Wrk:
         ]
 
         api_instance = client.BatchV1Api()
-        try:
-            existing_job = api_instance.read_namespaced_job(name=job_name, namespace=namespace)
-            if existing_job:
-                print(f"Job '{job_name}' already exists. Deleting it...")
-                api_instance.delete_namespaced_job(
-                    name=job_name,
-                    namespace=namespace,
-                    body=client.V1DeleteOptions(
-                        propagation_policy="Foreground"
-                    )
-                )
-                time.sleep(5)
-        except client.exceptions.ApiException as e:
-            if e.status != 404:
-                raise
+        self.delete_previous_job(api_instance, job_name, namespace)
 
         response = api_instance.create_namespaced_job(namespace=namespace, body=job_template)
         print(f"Job created: {response.metadata.name}")
 
         self.wait_for_job(api_instance, job_name, namespace)
+
+    def delete_previous_job(self, api_instance, job_name, namespace):
+        """Wait for foreground deletion before reusing the workload job name."""
+        try:
+            api_instance.delete_namespaced_job(
+                name=job_name, namespace=namespace,
+                body=client.V1DeleteOptions(propagation_policy="Foreground"),
+                _request_timeout=30,
+            )
+        except client.exceptions.ApiException as exc:
+            if exc.status == 404:
+                return
+            raise
+
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            try:
+                api_instance.read_namespaced_job(name=job_name, namespace=namespace, _request_timeout=30)
+            except client.exceptions.ApiException as exc:
+                if exc.status == 404:
+                    return
+                raise
+            time.sleep(2)
+        raise TimeoutError(f"Previous workload job {namespace}/{job_name} is still being deleted")
 
     def wait_for_job(self, api_instance, job_name, namespace, timeout=None):
         """Wait for actual completion, with a bound on image pulls and execution."""

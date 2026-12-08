@@ -66,10 +66,6 @@ async def main() -> None:
         help="Enable scan-level signature forensics rules (default: off)",
     )
     parser.add_argument(
-        "--combination-adjudication", action="store_true",
-        help="Dual-fault ours only: select/repair/synthesize expert root sets while inheriting candidate labels",
-    )
-    parser.add_argument(
         "--max-team-size", type=int, default=None,
         help="Expert count: dynamic-team cap for ours; random team size for vanilla_mas (default: 3)",
     )
@@ -86,12 +82,10 @@ async def main() -> None:
         "--no-tool-optimization", action="store_false", dest="tool_optimization", default=True,
         help="Disable tool-output trimming and per-round query caching for ours/vanilla_mas",
     )
-    parser.add_argument("--lean-full", action="store_true",
+    parser.add_argument("--lean-full", action=argparse.BooleanOptionalAction, default=None,
                         help="Use compact tool replies and a guarded three-round stop for RCA60 Full")
-    parser.add_argument("--dual-path-coverage", action="store_true",
-                        help="Ask Full to collect separate evidence along each observed failed operation")
-    parser.add_argument("--dual-evidence-sweep", action="store_true",
-                        help="Verify dual-fault roots with a bounded set of scoped configuration and endpoint observations")
+    parser.add_argument("--dual-evidence-sweep", action=argparse.BooleanOptionalAction, default=True,
+                        help="Recheck scoped evidence for dual-fault Full (on by default)")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--memory-snapshot", type=Path, help="Initial memory copied independently into each repeat")
     parser.add_argument("--online-memory", action="store_true", help="Append the episode's evidence and unverified diagnosis to its private memory copy")
@@ -104,8 +98,8 @@ async def main() -> None:
     if args.episode_id:
         from scenario_augmentation.episode import Episode
         from scenario_augmentation.target_topology_adapter import DEFAULT_PLAN, load_episode
-        if args.method not in {"ours", "vanilla_mas", "trioxpert_style", "mabc_style"} or args.repeats != 1:
-            parser.error("--episode-id selects one multi-agent run including its planned repeat")
+        if args.method not in {"ours", "vanilla_mas", "trioxpert_style", "mabc_style", "flash", "react"} or args.repeats != 1:
+            parser.error("--episode-id selects one diagnosis run including its planned repeat")
         try:
             plan = args.plan or DEFAULT_PLAN
             import yaml
@@ -114,6 +108,8 @@ async def main() -> None:
             from scenario_augmentation.rca60.dual import DUAL_MODE, load_dual_episode
 
             plan_data = yaml.safe_load(plan.read_text(encoding="utf-8"))
+            if args.method in {"flash", "react"} and plan_data.get("mode") not in {RCA60_MODE, DUAL_MODE}:
+                parser.error("Official text agents require RCA60 scoped observations for augmented cases")
             row = (
                 load_dual_episode(plan, args.episode_id) if plan_data.get("mode") == DUAL_MODE
                 else load_rca60_episode(plan, args.episode_id) if plan_data.get("mode") == RCA60_MODE
@@ -161,7 +157,7 @@ async def main() -> None:
            sorted(GROUND_TRUTH) if args.problems == "all" else args.problems.split(","))
     config = None
     static_styles = {"trioxpert_style", "mabc_style"}
-    max_steps = args.max_steps or 20
+    max_steps = args.max_steps or 30
     if args.method in {"ours", "vanilla_mas", *static_styles}:
         max_steps = args.max_steps or 6
     if args.v2 and args.method != "ours":
@@ -202,19 +198,18 @@ async def main() -> None:
         and args.ablation != "vanilla_memory" and not (args.online_memory and args.ablation == "vanilla_calibration")
     ):
         parser.error("For vanilla_mas, --memory-snapshot is only valid for vanilla_memory")
-    if args.combination_adjudication and args.method != "ours":
-        parser.error("--combination-adjudication is only supported for ours")
     if args.online_memory and ((args.method, args.ablation) not in {("ours", "full"), ("vanilla_mas", "vanilla_memory"),
                                                                     ("vanilla_mas", "vanilla_calibration")}
                                or not episode or not args.memory_snapshot):
         parser.error("--online-memory requires an eligible episode and --memory-snapshot")
-    if args.lean_full and ((args.method, args.ablation) != ("ours", "full") or not episode
-                          or episode.row.get("incident_ticket", {}).get("protocol") != "rca60_controlled_v1"):
+    rca60_full = bool(
+        (args.method, args.ablation) == ("ours", "full") and episode
+        and episode.row.get("incident_ticket", {}).get("protocol") == "rca60_controlled_v1"
+    )
+    if args.lean_full is None:
+        args.lean_full = rca60_full and episode.root_cause_count == 2
+    if args.lean_full and not rca60_full:
         parser.error("--lean-full requires a Full RCA60 episode")
-    if args.dual_path_coverage and (not args.lean_full or episode.root_cause_count != 2):
-        parser.error("--dual-path-coverage requires a dual-fault RCA60 Full episode with --lean-full")
-    if args.dual_evidence_sweep and (not args.lean_full or episode.root_cause_count != 2 or not args.tool_optimization):
-        parser.error("--dual-evidence-sweep requires dual-fault RCA60 lean Full with tool caching")
     if args.initial_team and (args.method, args.ablation) not in {("ours", "static_initial"), ("vanilla_mas", "vanilla")}:
         parser.error("--initial-team requires a fixed-team condition")
     if args.method == "ours":
@@ -223,10 +218,8 @@ async def main() -> None:
             max_team_size=max_team_size, tool_optimization=args.tool_optimization,
             force_rounds=args.force_rounds, epsilon=args.epsilon if args.epsilon is not None else 0.075,
             v2=args.v2, scan_rules=args.scan_rules,
-            combination_adjudication=args.combination_adjudication,
             initial_team=tuple(args.initial_team) if args.initial_team else None,
-            lean_full=args.lean_full, dual_path_coverage=args.dual_path_coverage,
-            dual_evidence_sweep=args.dual_evidence_sweep,
+            lean_full=args.lean_full, dual_evidence_sweep=args.dual_evidence_sweep,
         )
     elif args.method == "vanilla_mas":
         config = vanilla_config_for(

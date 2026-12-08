@@ -78,7 +78,8 @@ def answer_text(answer: dict) -> str:
 def expected_config(case: str, arm: str):
     if arm != "full":
         return vanilla_config_for(arm, max_steps=6, max_team_size=3, epsilon=EPSILON)
-    expected = config_for("full", max_rounds=4, max_steps=6, max_team_size=3, epsilon=EPSILON)
+    expected = config_for("full", max_rounds=4, max_steps=6, max_team_size=3, epsilon=EPSILON,
+                          dual_evidence_sweep=False)
     if expected.initial_team is None:
         roles = scoped_roles(load_roles("observability"))
         opening = paired_initial_team(
@@ -86,6 +87,16 @@ def expected_config(case: str, arm: str):
         )
         expected = replace(expected, initial_team=tuple(role.id for role in opening))
     return expected
+
+
+def matches_config(config: dict, expected) -> bool:
+    recorded = dict(config)
+    for retired in ("combination_adjudication", "dual_path_coverage"):
+        if recorded.get(retired) is False:
+            del recorded[retired]
+    recorded.setdefault("dual_evidence_sweep", False)
+    # JSON artifacts serialize the paired initial-team tuple as a list.
+    return recorded == json.loads(json.dumps(expected.to_dict()))
 
 
 def mechanism_observations(arm: str, rounds: list[dict]) -> dict[str, bool]:
@@ -202,8 +213,7 @@ def main() -> None:
                 "condition": result.get("condition") == arm,
                 "no_error": result.get("error") is None,
                 "recovered": ((result.get("augmentation") or {}).get("recovery") or {}).get("passed") is True,
-                # JSON artifacts serialize the paired initial-team tuple as a list.
-                "exact_config": config == json.loads(json.dumps(expected.to_dict())),
+                "exact_config": matches_config(config, expected),
                 "round_budget": (
                     result.get("rounds") is not None
                     and result["rounds"] <= expected.max_rounds
