@@ -40,6 +40,24 @@ venv/bin/python .parallel/run_rca60_mechanism_study.py confirmation \
   --run-name rca60_dual_path_60_v1 --full-only --lean-full --dual-path-coverage --dry-run
 ```
 
+## 补查配置与端点的 Full
+
+原版 Full 漏判的 26 个根因中，有 16 个缺少对应的 Deployment 配置，或在根因属于 Service 时缺少相应的 Service 配置。补查版保留 Full 的多轮取证和校准流程。末轮用同一个工具缓存批量读取已声明服务的部署配置、Service 配置和端点，并与报障端的调用观测一起裁决。提交的每个根因都必须引用其组件自身的配置证据。
+
+八例开发对照使用与正式评测及冻结记忆无交集的源拓扑。补查版答对 7/8，原版 Full 答对 3/8。两版的平均耗时分别为 14.31 和 17.73 分钟，平均 Token 分别为 648,608 和 663,391。全部 16 次运行通过证据范围审计。
+
+正式复跑沿用锁定的 60 例、模型、初始专家名单和十个记忆批次。只新增 60 次补查版 Full 运行，复用六组对照的 360 次有效运行。60 次全部通过校验和证据范围审计。其中 58 次由补查裁决提交结果，另有 2 次沿用原裁决，两例均答对。 [逐例结果与配对统计](results_evidence_sweep.json)
+
+补查版完全正确 **59/60（98.33%）**，超过全部六组对照。原版 Full 完全正确 39/60，表现最好的对照是动态团队的 40/60。逐例比较补查版与动态团队，补查版独自答对 20 例，动态团队独自答对 1 例，其余 39 例一致。
+
+补查版根因 F1 为 99.17%，平均 14.17 分钟、623,959 Token、3.72 轮。相较原版 Full，实测平均耗时降 11.6%，Token 降 5.7%。相较动态团队，实测平均耗时高 41.1%，Token 高 41.7%。
+
+```sh
+venv/bin/python .parallel/run_rca60_mechanism_study.py confirmation \
+  --design experiment_archive/rca60_dual_60/cases.json \
+  --run-name rca60_dual_sweep_60_v1 --full-only --lean-full --dual-evidence-sweep --dry-run
+```
+
 检查运行计划
 
 ```sh

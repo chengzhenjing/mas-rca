@@ -1,0 +1,742 @@
+{
+  "run": "rca60_dual_sweep_60_v1",
+  "comparison_control_run": "rca60_dual_60_v1",
+  "model": "qwen3.8-flash",
+  "design_sha256": "cea2953521a6c0a2c926e3711726fe1f02e87c0b5a990fe59483920fa2ca4de1",
+  "frozen_memory_sha256": "0e5ceb29cdbbd9a298e4e0fc42158ef7b4145672ce81c588c387ea72683247b2",
+  "verified_code_sha256": {
+    "paper_experiments/common.py": "f0b825cdddc4423402e5fe072e9909e4fe3564471a65a4e6ccb1bbfd604877b0",
+    "paper_experiments/core.py": "8fcf0df03f1baa1ca07637ed5c906f6b80f76a1a7e6c01d9db99ce210a4ccb5b",
+    "paper_experiments/runner.py": "ab168f003581d0e4882e7a01eee4f61a51dea9b65919ffc276e579ff74e90cb3",
+    "paper_experiments/vanilla_mas.py": "e4cc4effa4e8faec90832ec9f70f922c0f59190700a3ebda9bd0966e124940b2",
+    "scenario_augmentation/rca60/observations.py": "3a748b3844b7e2a7f3f187d65aab89fa5b18d2e83dc6a4422842685f38236e1e",
+    "scenario_augmentation/rca60/problem.py": "11475cf31a0d66b124fead30564d175daa27612238b2fccece9b400d2349887d",
+    "scenario_augmentation/rca60/runtime.py": "d17f8e1a6ffe784e57822cc8c11d5195014ac54fa297b4e3bea9bcbbd8ea734a",
+    "scenario_augmentation/rca60/case_profile.py": "ad763f52d1fda11089a675522f37c3ef71f5471a941ef13a0af79252756b81e9",
+    "scenario_augmentation/rca60/episode.py": "84ad5c893297f892fd990900f6527d8cbe292f7e94b88f3c76b0b4d81f37c11e",
+    "scenario_augmentation/rca60/manifests.py": "ac6237d0df612b650884b20f18b21ba487797f6d673248f1529fce7dd48f5fea",
+    "scenario_augmentation/rca60/dual.py": "e5265888739f72b122655598795aa90102f6021183efaa37831ce13dfa2e64c0",
+    "scenario_augmentation/rca60/dual_runtime.py": "ce1ce6a2aea4673a73b61bdbbb23d0f16a2e1c15980f6ed431dae669ff138632",
+    "paper_experiments/multi_root.py": "b425453fb49dc3c5d54a7d83dd829bf3a62296fbe8721c1501bc043767a8f375",
+    ".parallel/run_rca60_mechanism_study.py": "871c52dacc9f7fd470d32ddb5ebb918b9a1a8125fd3abb8c1781b5bb3fe313c0",
+    ".parallel/run_rca60_g001_additive.py": "f4d47059e382b71e7d6983dece39192a7e9039f21530e323324c44f083b6bf5e",
+    ".parallel/summarize_rca60_mechanism_study.py": "5ea71ba00ebce80633934464febca2a5d010d416af2c870585d3e56d28134a4b",
+    "paper_experiments/run.py": "929b3beff1437a50cae6563b0d075e6656e4fcc5fd4c0ee50cc3eba1a3aceb09",
+    "paper_experiments/dual_evidence.py": "3cb03b147a3c48be7a31461f07dc7f4ea6cdd15c53391adef0caddc0ecafcc73"
+  },
+  "definitions": {
+    "success_rate": "Fraction with both root components and their system levels and fault types exactly correct",
+    "mean_diagnosis_seconds": "Mean diagnosis duration (TTA), in seconds",
+    "mean_llm_tokens": "Mean sum of model input and output tokens per case",
+    "mean_rounds": "Mean number of diagnostic rounds completed per case"
+  },
+  "new_valid_runs": 60,
+  "reused_control_runs": 360,
+  "per_arm": {
+    "vanilla_fixed4": {
+      "cases": 60,
+      "correct": 23,
+      "success_rate": 0.38333333333333336,
+      "mean_diagnosis_seconds": 396.5879796624184,
+      "mean_llm_tokens": 376339.15,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.4666666666666667,
+      "mean_root_cause_recall": 0.45
+    },
+    "vanilla_dynamic_team": {
+      "cases": 60,
+      "correct": 40,
+      "success_rate": 0.6666666666666666,
+      "mean_diagnosis_seconds": 602.6611540198326,
+      "mean_llm_tokens": 440190.4,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.8194444444444444,
+      "mean_root_cause_recall": 0.8
+    },
+    "vanilla_marginal_stop": {
+      "cases": 60,
+      "correct": 23,
+      "success_rate": 0.38333333333333336,
+      "mean_diagnosis_seconds": 483.6299562811852,
+      "mean_llm_tokens": 368060.2833333333,
+      "mean_rounds": 3.533333333333333,
+      "mean_root_cause_f1": 0.4444444444444444,
+      "mean_root_cause_recall": 0.43333333333333335
+    },
+    "vanilla_calibration": {
+      "cases": 60,
+      "correct": 21,
+      "success_rate": 0.35,
+      "mean_diagnosis_seconds": 689.9628972053528,
+      "mean_llm_tokens": 444684.3333333333,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.40555555555555556,
+      "mean_root_cause_recall": 0.4
+    },
+    "vanilla_memory": {
+      "cases": 60,
+      "correct": 25,
+      "success_rate": 0.4166666666666667,
+      "mean_diagnosis_seconds": 433.9527842362722,
+      "mean_llm_tokens": 734407.9166666666,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.4666666666666667,
+      "mean_root_cause_recall": 0.4583333333333333
+    },
+    "vanilla_fixed4_experts4": {
+      "cases": 60,
+      "correct": 32,
+      "success_rate": 0.5333333333333333,
+      "mean_diagnosis_seconds": 564.7745953798294,
+      "mean_llm_tokens": 535226.7166666667,
+      "mean_rounds": 4,
+      "mean_root_cause_f1": 0.5916666666666667,
+      "mean_root_cause_recall": 0.5833333333333334
+    },
+    "full": {
+      "cases": 60,
+      "correct": 59,
+      "success_rate": 0.9833333333333333,
+      "mean_diagnosis_seconds": 850.258138481776,
+      "mean_llm_tokens": 623958.9666666667,
+      "mean_rounds": 3.716666666666667,
+      "mean_root_cause_f1": 0.9916666666666667,
+      "mean_root_cause_recall": 0.9916666666666667
+    }
+  },
+  "original_full": {
+    "cases": 60,
+    "correct": 39,
+    "success_rate": 0.65,
+    "mean_diagnosis_seconds": 961.6613125046094,
+    "mean_llm_tokens": 661662.6833333333,
+    "mean_rounds": 3.7666666666666666,
+    "mean_root_cause_f1": 0.8027777777777778,
+    "mean_root_cause_recall": 0.7833333333333333
+  },
+  "paired_full": {
+    "vanilla_fixed4": {
+      "n": 60,
+      "wins": 36,
+      "ties": 24,
+      "losses": 0
+    },
+    "vanilla_dynamic_team": {
+      "n": 60,
+      "wins": 20,
+      "ties": 39,
+      "losses": 1
+    },
+    "vanilla_marginal_stop": {
+      "n": 60,
+      "wins": 36,
+      "ties": 24,
+      "losses": 0
+    },
+    "vanilla_calibration": {
+      "n": 60,
+      "wins": 38,
+      "ties": 22,
+      "losses": 0
+    },
+    "vanilla_memory": {
+      "n": 60,
+      "wins": 34,
+      "ties": 26,
+      "losses": 0
+    },
+    "vanilla_fixed4_experts4": {
+      "n": 60,
+      "wins": 27,
+      "ties": 33,
+      "losses": 0
+    },
+    "original_full": {
+      "n": 60,
+      "wins": 21,
+      "ties": 38,
+      "losses": 1
+    }
+  },
+  "wins_every_original_control": true,
+  "evidence_audit": {
+    "counts": {
+      "runs": 60,
+      "trace_queries": 623,
+      "trace_log_origins": 4235,
+      "masked_log_attempts": 457
+    },
+    "violations": []
+  },
+  "new_full_cases": {
+    "rcad-67520f265e": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1005.5375814437866,
+      "llm_tokens": 681310,
+      "rounds": 4
+    },
+    "rcad-4957005efb": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 948.0418448448181,
+      "llm_tokens": 761581,
+      "rounds": 4
+    },
+    "rcad-8b73e86d8b": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 959.0261571407318,
+      "llm_tokens": 729022,
+      "rounds": 4
+    },
+    "rcad-2dffd6d97e": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 668.2944386005402,
+      "llm_tokens": 426483,
+      "rounds": 3
+    },
+    "rcad-414cb8f5cd": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 685.3795368671417,
+      "llm_tokens": 384429,
+      "rounds": 3
+    },
+    "rcad-71b9d52001": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 792.5443999767303,
+      "llm_tokens": 549617,
+      "rounds": 3
+    },
+    "rcad-c016c6d678": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 727.9859502315521,
+      "llm_tokens": 456830,
+      "rounds": 3
+    },
+    "rcad-6c75dd4df7": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 806.9833977222443,
+      "llm_tokens": 728351,
+      "rounds": 4
+    },
+    "rcad-5e3c053608": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 965.7453498840332,
+      "llm_tokens": 637130,
+      "rounds": 4
+    },
+    "rcad-ba4dd25753": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 770.753201007843,
+      "llm_tokens": 497422,
+      "rounds": 3
+    },
+    "rcad-933ce0cc64": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1047.7887825965881,
+      "llm_tokens": 746170,
+      "rounds": 4
+    },
+    "rcad-b0eedd67c2": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 835.6559753417969,
+      "llm_tokens": 616074,
+      "rounds": 4
+    },
+    "rcad-77e6ff05f1": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1028.4179375171661,
+      "llm_tokens": 642036,
+      "rounds": 4
+    },
+    "rcad-faac47181c": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 863.9706428050995,
+      "llm_tokens": 639057,
+      "rounds": 4
+    },
+    "rcad-735f1452a6": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 840.135223865509,
+      "llm_tokens": 742791,
+      "rounds": 4
+    },
+    "rcad-5cff2ea335": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 540.8075683116913,
+      "llm_tokens": 301752,
+      "rounds": 2
+    },
+    "rcad-41467eab7d": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1215.2212533950806,
+      "llm_tokens": 694581,
+      "rounds": 4
+    },
+    "rcad-394cef3051": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 688.4799120426178,
+      "llm_tokens": 489076,
+      "rounds": 3
+    },
+    "rcad-76c8baf13a": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 900.3208603858948,
+      "llm_tokens": 623214,
+      "rounds": 4
+    },
+    "rcad-1f04518c12": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 780.5785236358643,
+      "llm_tokens": 596593,
+      "rounds": 4
+    },
+    "rcad-0d13cc9a2f": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 714.6694853305817,
+      "llm_tokens": 515360,
+      "rounds": 3
+    },
+    "rcad-1728868ebd": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 755.5792474746704,
+      "llm_tokens": 508501,
+      "rounds": 3
+    },
+    "rcad-5f065d490f": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 954.8175060749054,
+      "llm_tokens": 699136,
+      "rounds": 4
+    },
+    "rcad-99eff42fff": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 793.7028541564941,
+      "llm_tokens": 663806,
+      "rounds": 4
+    },
+    "rcad-1f91f45e42": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 793.4687614440918,
+      "llm_tokens": 488966,
+      "rounds": 3
+    },
+    "rcad-c291e1ee56": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1199.2554874420166,
+      "llm_tokens": 715660,
+      "rounds": 4
+    },
+    "rcad-98332a3c31": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 867.3216576576233,
+      "llm_tokens": 584008,
+      "rounds": 4
+    },
+    "rcad-7bf133174a": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 925.5284423828125,
+      "llm_tokens": 665130,
+      "rounds": 4
+    },
+    "rcad-d7ec669c14": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 692.3485317230225,
+      "llm_tokens": 679778,
+      "rounds": 4
+    },
+    "rcad-96474fa67a": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 684.9402301311493,
+      "llm_tokens": 459068,
+      "rounds": 3
+    },
+    "rcad-82c4d86209": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 830.4170072078705,
+      "llm_tokens": 619835,
+      "rounds": 4
+    },
+    "rcad-a05bc7470e": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 773.4194204807281,
+      "llm_tokens": 546787,
+      "rounds": 3
+    },
+    "rcad-5797e03e43": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 952.7085893154144,
+      "llm_tokens": 712897,
+      "rounds": 4
+    },
+    "rcad-59f125d74a": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 723.0440356731415,
+      "llm_tokens": 637019,
+      "rounds": 4
+    },
+    "rcad-bf5ce2a5fc": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 724.7894036769867,
+      "llm_tokens": 646707,
+      "rounds": 4
+    },
+    "rcad-1d21d66b5a": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1032.76136302948,
+      "llm_tokens": 641179,
+      "rounds": 4
+    },
+    "rcad-10abbf7d5e": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 899.470057964325,
+      "llm_tokens": 676829,
+      "rounds": 4
+    },
+    "rcad-f90fdeeeb6": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 662.8971085548401,
+      "llm_tokens": 437834,
+      "rounds": 3
+    },
+    "rcad-6f7a51f2ab": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1079.502685546875,
+      "llm_tokens": 724471,
+      "rounds": 4
+    },
+    "rcad-b35e26f032": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 820.4540958404541,
+      "llm_tokens": 731353,
+      "rounds": 4
+    },
+    "rcad-d68ceb8c54": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 799.8276081085205,
+      "llm_tokens": 641819,
+      "rounds": 4
+    },
+    "rcad-1d5764fae0": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 883.2313952445984,
+      "llm_tokens": 866882,
+      "rounds": 4
+    },
+    "rcad-02578f5780": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1074.8974251747131,
+      "llm_tokens": 645484,
+      "rounds": 4
+    },
+    "rcad-b17ed65beb": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1019.2066779136658,
+      "llm_tokens": 774297,
+      "rounds": 4
+    },
+    "rcad-bbdc4a4dc7": {
+      "exact": false,
+      "root_f1": 0.5,
+      "root_recall": 0.5,
+      "diagnosis_seconds": 976.8145809173584,
+      "llm_tokens": 758838,
+      "rounds": 4
+    },
+    "rcad-bd239c67e9": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 1018.9309823513031,
+      "llm_tokens": 682103,
+      "rounds": 4
+    },
+    "rcad-a17a9e95cf": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 719.032012462616,
+      "llm_tokens": 494623,
+      "rounds": 3
+    },
+    "rcad-98f3eb063b": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 803.516275882721,
+      "llm_tokens": 740372,
+      "rounds": 4
+    },
+    "rcad-58f0d98d11": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 799.2349905967712,
+      "llm_tokens": 630017,
+      "rounds": 4
+    },
+    "rcad-2cc34a7504": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 859.6683874130249,
+      "llm_tokens": 683641,
+      "rounds": 4
+    },
+    "rcad-6c50af9d96": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 788.7150151729584,
+      "llm_tokens": 501522,
+      "rounds": 3
+    },
+    "rcad-f868479c02": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 694.5980091094971,
+      "llm_tokens": 591713,
+      "rounds": 4
+    },
+    "rcad-a60f12b267": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 721.8688242435455,
+      "llm_tokens": 495027,
+      "rounds": 3
+    },
+    "rcad-d47694ea18": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 768.2471394538879,
+      "llm_tokens": 675920,
+      "rounds": 4
+    },
+    "rcad-8e46166064": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 814.0421333312988,
+      "llm_tokens": 623147,
+      "rounds": 4
+    },
+    "rcad-04b7f6cda4": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 876.7986671924591,
+      "llm_tokens": 696410,
+      "rounds": 4
+    },
+    "rcad-40251ea30b": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 874.4829471111298,
+      "llm_tokens": 660423,
+      "rounds": 4
+    },
+    "rcad-5af9b48632": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 864.6799139976501,
+      "llm_tokens": 717290,
+      "rounds": 4
+    },
+    "rcad-99d9e660e8": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 868.1039869785309,
+      "llm_tokens": 636312,
+      "rounds": 4
+    },
+    "rcad-d1c102bdbd": {
+      "exact": true,
+      "root_f1": 1.0,
+      "root_recall": 1.0,
+      "diagnosis_seconds": 836.8268275260925,
+      "llm_tokens": 623855,
+      "rounds": 4
+    }
+  },
+  "decision_audit": {
+    "methods": {
+      "direct_failed_operation_verification": 58,
+      "evidence_aware_parallel_root_selection": 2
+    },
+    "falling_back": 2,
+    "cited_roots": 116
+  },
+  "development_pilot": {
+    "verified_runs": 16,
+    "expected_runs": 16,
+    "paired_cases": [
+      "rcad-669b9b88be",
+      "rcad-23d55993e7",
+      "rcad-659174b631",
+      "rcad-e52e398e95",
+      "rcad-9839d77b1e",
+      "rcad-227ae0023b",
+      "rcad-4e6174082d",
+      "rcad-ba8c62f72b"
+    ],
+    "problems": {},
+    "sweep_decisions": {
+      "direct_failed_operation_verification": 8
+    },
+    "per_arm": {
+      "full": {
+        "exact": 3,
+        "time_seconds": 1064.0613515675068,
+        "tokens": 663390.625,
+        "rounds": 3.875,
+        "mean_root_f1": 0.6666666666666666
+      },
+      "sweep_full": {
+        "exact": 7,
+        "time_seconds": 858.8551499545574,
+        "tokens": 648607.5,
+        "rounds": 3.875,
+        "mean_root_f1": 0.9375
+      }
+    },
+    "paired_correct": {
+      "full": 3,
+      "sweep_full": 7
+    },
+    "evidence_audit": {
+      "counts": {
+        "runs": 16,
+        "trace_queries": 163,
+        "trace_log_origins": 1022,
+        "masked_log_attempts": 143
+      },
+      "violations": []
+    },
+    "case_exact": {
+      "rcad-669b9b88be": {
+        "full": false,
+        "sweep_full": true
+      },
+      "rcad-23d55993e7": {
+        "full": true,
+        "sweep_full": true
+      },
+      "rcad-659174b631": {
+        "full": false,
+        "sweep_full": true
+      },
+      "rcad-e52e398e95": {
+        "full": false,
+        "sweep_full": true
+      },
+      "rcad-9839d77b1e": {
+        "full": false,
+        "sweep_full": true
+      },
+      "rcad-227ae0023b": {
+        "full": false,
+        "sweep_full": true
+      },
+      "rcad-4e6174082d": {
+        "full": true,
+        "sweep_full": false
+      },
+      "rcad-ba8c62f72b": {
+        "full": true,
+        "sweep_full": true
+      }
+    }
+  }
+}
