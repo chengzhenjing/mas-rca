@@ -26,7 +26,7 @@ def test_force_rounds_suppresses_threshold_and_low_gain_early_stops():
     workspace = {"candidates": [{**candidate(), "id": "c1"}]}
     previous = dict(workspace["candidates"][0])
     for config in (
-        config_for("threshold_stop", max_rounds=3, force_rounds=True),
+        ExperimentConfig(stop_rule="threshold", max_rounds=3, force_rounds=True),
         ExperimentConfig(max_rounds=3, force_rounds=True),
     ):
         decision, _, _ = asyncio.run(stop_or_adjust(

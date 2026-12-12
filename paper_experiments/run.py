@@ -2,11 +2,9 @@
 
 Examples (from the AIOpsLab repository root):
   python -m paper_experiments.run --method ours --problem scale_pod_zero_social_net-analysis-1
-  python -m paper_experiments.run --method ours --problems all --ablation no_memory --repeats 3
+  python -m paper_experiments.run --method vanilla_mas --problems all --max-team-size 4
   python -m paper_experiments.run --method react --problems all --max-steps 20
   python -m paper_experiments.run --method flash --problems all --max-steps 20
-  python -m paper_experiments.run --method stratus --problems all --external-results /path/to/stratus
-  python -m paper_experiments.run --method aoi --problems all --external-results /path/to/aoi
 """
 
 import argparse
@@ -15,7 +13,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from .common import (
-    ABLATIONS, GROUND_TRUTH, VANILLA_ADDITIONS, ExperimentConfig, config_for,
+    ABLATIONS, FULL_VARIANTS, GROUND_TRUTH, ONLINE_MEMORY_CONDITIONS, SUPPORTED_METHODS,
+    VANILLA_ADDITIONS, ExperimentConfig, config_for,
     vanilla_config_for,
 )
 from .runner import run_batch
@@ -23,9 +22,7 @@ from .runner import run_batch
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--method", required=True, choices=[
-        "ours", "vanilla_mas", "trioxpert_style", "mabc_style", "react", "stratus", "aoi", "flash",
-    ])
+    parser.add_argument("--method", required=True, choices=SUPPORTED_METHODS)
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--episode-id", help="One augmentation episode from --plan")
     parser.add_argument("--plan", type=Path, help="Scenario plan (defaults to the generated RCA60 single-fault plan)")
@@ -39,14 +36,14 @@ async def main() -> None:
         help="Optional provider reasoning effort; omitted by default for baseline compatibility",
     )
     parser.add_argument(
-        "--ablation", choices=[*ABLATIONS, *VANILLA_ADDITIONS], default="full",
-        help="Ours full-minus-one condition, or an explicit Vanilla/Vanilla+one condition",
+        "--ablation", metavar="{" + ",".join((*ABLATIONS, *VANILLA_ADDITIONS)) + "}",
+        help="Full, frozen-team Full, fixed-team baseline, or one additive mechanism",
     )
     parser.add_argument("--classification", choices=["system_layer", "fault_type", "observability"],
                         help="Default: observability for scoped incident tickets, otherwise system_layer")
     parser.add_argument(
         "--max-rounds", type=int,
-        help="Round override (defaults: ours 4; legacy Vanilla 3; Vanilla+one 1 or 4)",
+        help="Round budget (default: 4 for Full and fixed-team comparisons)",
     )
     parser.add_argument(
         "--epsilon", type=float,
@@ -71,11 +68,11 @@ async def main() -> None:
     )
     parser.add_argument(
         "--initial-team", nargs="+",
-        help="Exact roster for Ours static_initial or a fixed-team comparison",
+        help="Exact opening roster for Full, frozen-team Full or a fixed-team comparison",
     )
     parser.add_argument(
         "--vanilla-seed", type=int, default=0,
-        help="Base seed for reproducible random expert selection in vanilla_mas and Ours static_team (default: 0)",
+        help="Base seed for reproducible random expert selection in the multi-expert comparisons (default: 0)",
     )
     parser.add_argument("--max-steps", type=int, help="Our method/vanilla_mas: default 6; ReAct/FLASH: default 20")
     parser.add_argument(
@@ -89,16 +86,21 @@ async def main() -> None:
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--memory-snapshot", type=Path, help="Initial memory copied independently into each repeat")
     parser.add_argument("--online-memory", action="store_true", help="Append the episode's evidence and unverified diagnosis to its private memory copy")
-    parser.add_argument("--required-route-check", action="store_true", help="Reconcile a matched-branch Full prediction using observed deployment routing")
-    parser.add_argument("--external-results", type=Path, help="Existing STRATUS/AOI output directory")
     parser.add_argument("--output-root", type=Path, help="Output base; a timestamped batch directory is added")
     args = parser.parse_args()
+    if args.ablation is None:
+        args.ablation = "vanilla" if args.method == "vanilla_mas" else "full"
+    # Frozen plans and taxonomy runners use this spelling for Full with memory disabled.
+    full_without_memory = args.method == "ours" and args.ablation == "no_memory"
+    allowed = VANILLA_ADDITIONS if args.method == "vanilla_mas" else ABLATIONS if args.method == "ours" else {"full"}
+    if args.ablation not in allowed and not full_without_memory:
+        parser.error(f"Invalid condition {args.ablation!r} for {args.method}")
 
     episode = None
     if args.episode_id:
         from scenario_augmentation.episode import Episode
         from scenario_augmentation.target_topology_adapter import load_episode
-        if args.method not in {"ours", "vanilla_mas", "trioxpert_style", "mabc_style", "flash", "react"} or args.repeats != 1:
+        if args.repeats != 1:
             parser.error("--episode-id selects one diagnosis run including its planned repeat")
         try:
             import yaml
@@ -147,30 +149,24 @@ async def main() -> None:
             parser.error(str(exc))
     elif args.plan or not (args.problem or args.problems):
         parser.error("Use --episode-id with a plan, or select --problem/--problems")
-    if args.method in {"stratus", "aoi"} and not args.external_results:
-        parser.error("STRATUS/AOI require --external-results")
-    if args.method not in {"stratus", "aoi"} and args.external_results:
-        parser.error("--external-results is only valid for STRATUS/AOI")
     if args.memory_snapshot and not args.memory_snapshot.is_dir():
         parser.error("--memory-snapshot must be an existing directory")
     ids = ([episode.problem_id] if episode else [args.problem] if args.problem else
            sorted(GROUND_TRUTH) if args.problems == "all" else args.problems.split(","))
     config = None
-    static_styles = {"trioxpert_style", "mabc_style"}
     max_steps = args.max_steps or 30
-    if args.method in {"ours", "vanilla_mas", *static_styles}:
+    if args.method in {"ours", "vanilla_mas", "mabc_style"}:
         max_steps = args.max_steps or 6
     if args.v2 and args.method != "ours":
         parser.error("--v2 is only supported for ours")
-    if args.method in static_styles and args.max_team_size is not None:
+    if args.method == "mabc_style" and args.max_team_size is not None:
         parser.error("Paper-style baselines always use all original roles; do not set --max-team-size")
-    if args.method in static_styles and args.max_rounds not in {None, 1}:
+    if args.method == "mabc_style" and args.max_rounds not in {None, 1}:
         parser.error("Paper-style static baselines use exactly one coordination pass")
     default_team_size = 7 if args.method == "mabc_style" else 3
     max_team_size = args.max_team_size if args.max_team_size is not None else default_team_size
     default_classification = "observability" if episode and episode.row.get("incident_ticket") else "system_layer"
     classification = (
-        "trioxpert" if args.method == "trioxpert_style" else
         "mabc" if args.method == "mabc_style" else
         "channels" if args.v2 else args.classification or default_classification
     )
@@ -180,10 +176,6 @@ async def main() -> None:
         parser.error("--max-team-size must be >= 1")
     if args.epsilon is not None and not 0 <= args.epsilon <= 1:
         parser.error("--epsilon must be between 0 and 1")
-    if args.method != "vanilla_mas" and args.ablation in VANILLA_ADDITIONS:
-        parser.error("Vanilla additive conditions require --method vanilla_mas")
-    if args.method == "vanilla_mas" and args.ablation not in {"full", *VANILLA_ADDITIONS}:
-        parser.error("Ours ablations cannot be applied to vanilla_mas")
     if args.epsilon is not None and not (
         args.method == "ours"
         or (args.method == "vanilla_mas" and args.ablation == "vanilla_marginal_stop")
@@ -198,23 +190,24 @@ async def main() -> None:
         and args.ablation != "vanilla_memory" and not (args.online_memory and args.ablation == "vanilla_calibration")
     ):
         parser.error("For vanilla_mas, --memory-snapshot is only valid for vanilla_memory")
-    if args.online_memory and ((args.method, args.ablation) not in {("ours", "full"), ("vanilla_mas", "vanilla_memory"),
-                                                                    ("vanilla_mas", "vanilla_calibration")}
-                               or not episode or not args.memory_snapshot):
-        parser.error("--online-memory requires an eligible episode and --memory-snapshot")
+    if args.online_memory and ((args.method, args.ablation) not in ONLINE_MEMORY_CONDITIONS
+                               or not (episode or args.problem) or args.repeats != 1 or not args.memory_snapshot):
+        parser.error("--online-memory requires one eligible case, one repeat and --memory-snapshot")
     rca60_full = bool(
-        (args.method, args.ablation) == ("ours", "full") and episode
+        args.method == "ours" and args.ablation in FULL_VARIANTS and episode
         and episode.row.get("incident_ticket", {}).get("protocol") == "rca60_controlled_v1"
     )
     if args.lean_full is None:
         args.lean_full = rca60_full and episode.root_cause_count == 2
     if args.lean_full and not rca60_full:
         parser.error("--lean-full requires a Full RCA60 episode")
-    if args.initial_team and (args.method, args.ablation) not in {("ours", "static_initial"), ("vanilla_mas", "vanilla")}:
-        parser.error("--initial-team requires a fixed-team condition")
+    if args.initial_team and not (args.method == "ours" and args.ablation in FULL_VARIANTS
+                                  or (args.method, args.ablation) == ("vanilla_mas", "vanilla")):
+        parser.error("--initial-team requires a Full variant or a fixed-team baseline")
     if args.method == "ours":
         config = config_for(
-            args.ablation, max_rounds=args.max_rounds or 4, max_steps=max_steps,
+            "full" if full_without_memory else args.ablation,
+            max_rounds=args.max_rounds or 4, max_steps=max_steps, use_memory=not full_without_memory,
             max_team_size=max_team_size, tool_optimization=args.tool_optimization,
             force_rounds=args.force_rounds, epsilon=args.epsilon if args.epsilon is not None else 0.075,
             v2=args.v2, scan_rules=args.scan_rules,
@@ -229,7 +222,7 @@ async def main() -> None:
         )
         if args.initial_team:
             config = replace(config, initial_team=tuple(args.initial_team))
-    elif args.method in static_styles:
+    elif args.method == "mabc_style":
         config = ExperimentConfig(
             max_rounds=1, max_steps=max_steps, dynamic_team=False, max_team_size=max_team_size,
             use_memory=False, calibration=False, share_evidence=False, adjudication=False,
@@ -238,11 +231,10 @@ async def main() -> None:
     root, summary = await run_batch(
         args.method, ids, provider=args.provider, model=args.model, ablation=args.ablation, config=config,
         repeats=args.repeats, max_steps=max_steps, classification=classification,
-        memory_snapshot=args.memory_snapshot, external_results=args.external_results,
+        memory_snapshot=args.memory_snapshot,
         output_root=args.output_root, episode=episode, reasoning_effort=args.reasoning_effort,
         vanilla_seed=args.vanilla_seed,
         **({"online_memory": True} if args.online_memory else {}),
-        **({"required_route_check": True} if args.required_route_check else {}),
     )
     print(
         f"\nDone: {summary['completed']}/{summary['runs']} completed; "

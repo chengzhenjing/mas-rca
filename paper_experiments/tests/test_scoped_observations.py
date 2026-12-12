@@ -12,7 +12,7 @@ from aiopslab.orchestrator.action_backend import NativeActionBackend
 from aiopslab.orchestrator.actions.analysis import AnalysisActions
 from aiopslab.utils.actions import get_actions
 from paper_experiments import runner
-from paper_experiments.common import config_for
+from paper_experiments.common import config_for, vanilla_config_for
 from paper_experiments.tests.test_dynamic_single import FakeLLM, FakeOrchestrator, FakeSingleEpisode
 from scenario_augmentation.dynamic_single.investigations import PROTOCOL
 from scenario_augmentation.dynamic_single.observations import ObservationBackend
@@ -93,8 +93,7 @@ def test_runner_uses_same_ticket_and_role_sources_for_both_methods(method, tmp_p
                 "rounds": [{"tool_calls": 0}], "inter_round_context": {}, "expert_proposals": [], "votes": []}
     monkeypatch.setattr(runner, "diagnose" if method == "ours" else "diagnose_vanilla", diagnose)
     result = asyncio.run(runner.run_ours_problem(
-        episode.problem_id, tmp_path, FakeLLM(), config_for("no_memory" if method == "ours" else "static_team",
-            scan_rules=True), None, "observability", 1, "test", method=method, episode=episode))
+        episode.problem_id, tmp_path, FakeLLM(), (config_for(use_memory=False, scan_rules=True) if method == "ours" else vanilla_config_for()), None, "observability", 1, "test", method=method, episode=episode))
     assert result["observation_protocol"] == PROTOCOL
     assert result["augmentation"]["opening_observation"]["status"] == "unavailable"
     assert json.loads((tmp_path / "trace.json").read_text())["observation_protocol"] == PROTOCOL

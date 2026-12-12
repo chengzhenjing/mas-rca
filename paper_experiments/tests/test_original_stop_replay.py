@@ -112,6 +112,35 @@ def test_llm_cost_split_separates_setup_and_assigns_each_call_once():
     assert costs["rounds"][0]["in_tokens"] == 101 + 201 + 301
 
 
+def test_current_native_grid_respects_deferral_and_skips_stop_cost_at_budget():
+    from scripts.summarize_native_full_stop_grid import replay_current
+
+    case = make_case()
+    rounds = case["rounds"]
+    for index, row in enumerate(rounds):
+        row.update(label_correct=index >= 1, component_and_labels_correct=index >= 2,
+                   stop_adjust_cost={"in_tokens": 15, "llm_calls": 1})
+        if index < 4:
+            row["decision"].update(low_gain_stop_deferred=index == 0)
+    early = replay_current(case, 0.075, 4)
+    assert early["stop_round"] == 2 and early["correct"] and not early["component_and_labels_correct"]
+    capped = replay_current(case, 0.075, 2)
+    assert capped["stop_reason"] == "round_budget"
+    assert early["cost"]["in_tokens"] - capped["cost"]["in_tokens"] == 15
+    assert replay_current(case, 0.01, 5)["stop_round"] == 5
+    rounds[2]["answer"] = {}
+    rounds[2].update(label_correct=False, component_and_labels_correct=False)
+    assert replay_current(case, 0.0, 5)["stop_reason"] == "unsubmitted_diagnosis"
+
+
+def test_stop_adjust_repair_shares_the_round_and_budget_cost():
+    calls = [call("expert:app:round_step1"), call("stop_adjust"), call("stop_adjust:repair"),
+             call("expert:other:round_step1")]
+    costs = split_llm_costs(calls, round_count=2)
+    assert [row["llm_calls"] for row in costs["rounds"]] == [3, 1]
+    assert [row["llm_calls"] for row in costs["stop_adjust"]] == [2, 0]
+
+
 def test_llm_cost_split_handles_round_without_workspace_assessment():
     calls = [call("team_selection", prompt=50)]
     for round_num in range(1, 6):

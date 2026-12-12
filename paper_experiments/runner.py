@@ -1,4 +1,4 @@
-"""AIOpsLab lifecycle, native scoring, external adapters, and batch summaries."""
+"""AIOpsLab lifecycle, diagnostic scoring, and batch summaries."""
 
 from __future__ import annotations
 
@@ -25,16 +25,13 @@ from aiopslab.orchestrator import Orchestrator
 from aiopslab.orchestrator.orchestrator import exit_cleanup_fault
 from aiopslab.paths import RESULTS_DIR
 
-from .baselines import external_metrics, external_prediction, external_submission
 from .common import (
-    ROOT, GROUND_TRUTH, ExperimentConfig, TrackedLLM, config_for, dump,
-    ground_truth_for, joint_rca_summary, load_roles, paired_initial_team, vanilla_config_for,
+    ROOT, GROUND_TRUTH, ONLINE_MEMORY_CONDITIONS, ExperimentConfig, TrackedLLM, config_for, dump,
+    SUPPORTED_METHODS, ground_truth_for, load_roles, paired_initial_team, vanilla_config_for,
 )
 from .core import MemoryStore, diagnose
 from .vanilla_mas import diagnose_vanilla
-from .static_mas import diagnose_mabc, diagnose_trioxpert
-
-STATIC_STYLE_METHODS = {"trioxpert_style", "mabc_style"}
+from .static_mas import diagnose_mabc
 
 RESULT_FIELDS = [
     "method", "condition", "problem_id", "episode_id", "pair_id", "observability_pair_id",
@@ -53,7 +50,7 @@ def _same(left, right) -> bool:
 
 def make_result(
     method: str, problem_id: str, repeat: int, condition: str, native: dict,
-    *, prediction: dict | None, config: ExperimentConfig | None, llm: TrackedLLM,
+    *, prediction: dict | None, config: ExperimentConfig | None, llm: TrackedLLM | None,
     tool_calls: int, rounds: int | None, truth_override: dict | None = None,
 ) -> dict:
     truth = truth_override or ground_truth_for(problem_id)
@@ -81,7 +78,7 @@ def make_result(
         "method": method, "problem_id": problem_id, "repeat": repeat, "condition": condition,
         "provider": llm.provider if llm else None, "model": llm.model if llm else None,
         "reasoning_effort": llm.reasoning_effort if llm else None,
-        "temperature": getattr(llm, "temperature", None) if llm else None,
+        "temperature": getattr(llm, "temperature", None),
         "config": config.to_dict() if config else None,
         "prediction": prediction, "ground_truth": truth,
         "success": bool(native.get("success", level_correct and fault_correct)),
@@ -183,7 +180,6 @@ async def run_ours_problem(
     problem_id: str, folder: Path, llm: TrackedLLM, config: ExperimentConfig,
     memory: MemoryStore | None, classification: str, repeat: int, condition: str,
     method: str = "ours", episode=None, vanilla_seed: int | str = 0, online_memory: bool = False,
-    required_route_check: bool = False,
 ) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     call_offset = len(llm.calls)
@@ -227,12 +223,14 @@ async def run_ours_problem(
             }
             if episode else {}
         )
+        ticket = episode.row.get("incident_ticket") if episode else None
+        if ticket and ticket.get("protocol") == "rca60_controlled_v1":
+            options["deploy_prometheus"] = False
         description, instructions, _ = orch.init_problem(problem_id, **options)
         task = f"{description}\n\n{instructions}"
         problem = orch.session.problem
         roles = load_roles(classification)
         backend = orch.action_backend
-        ticket = episode.row.get("incident_ticket") if episode else None
         if ticket:
             since = episode.report.get("events", {}).get("injection_started")
             if ticket.get("protocol") == "rca60_controlled_v1":
@@ -268,9 +266,8 @@ async def run_ours_problem(
                 round_callback=save_round,
                 **({"calibration_history": True} if online_memory and config.calibration else {}),
             )
-        elif method in STATIC_STYLE_METHODS:
-            diagnose_static = diagnose_trioxpert if method == "trioxpert_style" else diagnose_mabc
-            outcome = await diagnose_static(
+        elif method == "mabc_style":
+            outcome = await diagnose_mabc(
                 task, problem.namespace, backend, roles, llm, config,
                 root_cause_count=root_cause_count, round_callback=save_round,
             )
@@ -285,24 +282,11 @@ async def run_ours_problem(
                 context=context, services=services, root_cause_count=root_cause_count,
                 round_callback=save_round, team_seed=team_seed,
             )
-        route_check = None
-        if required_route_check:
-            from scenario_augmentation.rca60.required_route import reconcile_prediction
-
-            original = outcome["prediction"]
-            chosen, route = reconcile_prediction(original, outcome["rounds"], llm.calls[call_offset:])
-            outcome["prediction"] = chosen
-            route_check = {
-                "observed_required_route": route,
-                "changed": chosen is not original,
-                "original_component": original["component"],
-                "submitted_component": chosen["component"],
-            }
         if root_cause_count == 2:
             from .multi_root import evaluate_root_causes, workspace_root_causes
 
-            root_causes = outcome.get("root_causes") or workspace_root_causes(
-                outcome["workspace"], min_confidence=config.tau,
+            root_causes = [] if outcome.get("diagnosis_abstention") else (
+                outcome.get("root_causes") or workspace_root_causes(outcome["workspace"], min_confidence=config.tau)
             )
             outcome["root_causes"] = root_causes
             submission = {
@@ -339,11 +323,13 @@ async def run_ours_problem(
             }
         else:
             top = outcome["prediction"]
-            submission = {"system_level": top["system_level"], "fault_type": top["fault_type"]}
-            orch.action_backend.perform("submit", submission)
+            submission = {"system_level": top["system_level"], "fault_type": top["fault_type"]} if top else {}
+            if submission:
+                orch.action_backend.perform("submit", submission)
             orch.session.set_solution(submission)
             orch.session.end()
-            native = dict(problem.eval(submission, [], orch.session.get_duration()))
+            duration = orch.session.get_duration()
+            native = dict(problem.eval(submission, [], duration)) if submission else {"TTA": duration}
             if episode:
                 # The host Problem only supplies deployment and workload. Its hard-coded
                 # labels belong to the original case, not to this transferred fault.
@@ -356,8 +342,10 @@ async def run_ours_problem(
                 truth_override=episode.ground_truth if episode else None,
             )
         result["scan_followup_triggers"] = outcome.get("scan_followup_triggers", [])
-        if route_check is not None:
-            result["required_route_check"] = route_check
+        if abstention := outcome.get("diagnosis_abstention"):
+            result["diagnosis_abstention"] = abstention
+            if not round_answers["rounds"] or round_answers["rounds"][-1]["round"] != outcome["rounds"][-1]["round"]:
+                save_round(outcome["rounds"][-1])
         if episode:
             episode.finish()
             result.update(
@@ -391,7 +379,7 @@ async def run_ours_problem(
                 for record in outcome["tool_records"].values() if record["ok"]
             ]}
             prediction = (
-                submission if root_cause_count == 2
+                submission if root_cause_count == 2 or not outcome["prediction"]
                 else {key: outcome["prediction"][key] for key in ("component", "system_level", "fault_type")}
             )
             result["memory_record"] = memory.record(
@@ -410,13 +398,11 @@ async def run_ours_problem(
             "scan_followup_triggers": outcome.get("scan_followup_triggers", []),
             "llm_calls": llm.calls[call_offset:],
         }
-        if route_check is not None:
-            trace["required_route_check"] = route_check
         if ticket:
             trace["observation_protocol"] = ticket["protocol"]
         if root_cause_count == 2:
             trace["root_causes"] = outcome["root_causes"]
-        if method == "vanilla_mas" or method in STATIC_STYLE_METHODS:
+        if method in {"vanilla_mas", "mabc_style"}:
             trace[method] = {
                 "inter_round_context": outcome["inter_round_context"],
                 "expert_proposals": outcome["expert_proposals"],
@@ -606,31 +592,6 @@ async def run_text_problem(
             _cleanup(orch, native_recovery=not episode)
 
 
-def _external_file(root: Path, problem_id: str) -> Path | None:
-    return next((path for path in (
-        root / f"{problem_id}.json", root / problem_id / "result.json", root / problem_id / "output.json",
-    ) if path.exists()), None)
-
-
-def run_external_problem(
-    method: str, problem_id: str, folder: Path, source: Path, repeat: int, condition: str,
-) -> dict:
-    import json
-    path = _external_file(source, problem_id)
-    if path is None:
-        raise FileNotFoundError(f"No {method} result for {problem_id}")
-    raw = external_submission(method, json.loads(path.read_text(encoding="utf-8")))
-    prediction = external_prediction(method, raw)
-    result = make_result(
-        method, problem_id, repeat, condition, {}, prediction=prediction, config=None,
-        llm=None, tool_calls=None, rounds=raw.get("rounds"),
-    )
-    result.update({key: value for key, value in external_metrics(raw).items() if value is not None})
-    result["external_raw"] = raw
-    dump(folder / "result.json", result)
-    return result
-
-
 def write_summary(root: Path, rows: list[dict], metadata: dict) -> dict:
     done = [row for row in rows if not row.get("error")]
 
@@ -653,9 +614,6 @@ def write_summary(root: Path, rows: list[dict], metadata: dict) -> dict:
         "total_out_tokens": sum(row.get("out_tokens") or 0 for row in done),
         "rows": rows,
     }
-    if metadata.get("method") in {"stratus", "aoi"}:
-        summary.update(joint_rca_summary(rows))
-        summary["success_rate"] = summary["joint_accuracy"]
     dump(root / "summary.json", summary)
     with (root / "results.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=RESULT_FIELDS, extrasaction="ignore")
@@ -666,14 +624,17 @@ def write_summary(root: Path, rows: list[dict], metadata: dict) -> dict:
 
 async def run_batch(
     method: str, problem_ids: list[str], *, provider: str = "qwen", model: str | None = None,
-    ablation: str = "full", config: ExperimentConfig | None = None, repeats: int = 1, max_steps: int = 20,
+    ablation: str | None = None, config: ExperimentConfig | None = None, repeats: int = 1, max_steps: int = 20,
     classification: str = "system_layer", memory_snapshot: str | Path | None = None,
-    external_results: str | Path | None = None, output_root: str | Path | None = None, episode=None,
+    output_root: str | Path | None = None, episode=None,
     reasoning_effort: str | None = None, vanilla_seed: int | str = 0, online_memory: bool = False,
-    required_route_check: bool = False,
 ) -> tuple[Path, dict]:
-    multi_agent_methods = {"ours", "vanilla_mas", *STATIC_STYLE_METHODS}
-    if episode and (problem_ids != [episode.problem_id] or repeats != 1 or method not in multi_agent_methods | {"react", "flash"}):
+    if method not in SUPPORTED_METHODS:
+        raise ValueError(f"Unknown method: {method}")
+    if ablation is None:
+        ablation = "vanilla" if method == "vanilla_mas" else "full"
+    multi_agent_methods = {"ours", "vanilla_mas", "mabc_style"}
+    if episode and (problem_ids != [episode.problem_id] or repeats != 1):
         raise ValueError("One episode requires one matching diagnosis run")
     # Episode plans carry independent ground truth; native batch problems still
     # require the static registry. Do not add generated RCA60 IDs to the legacy
@@ -686,43 +647,31 @@ async def run_batch(
         raise ValueError(f"Unknown analysis problems: {unknown}")
     if repeats < 1:
         raise ValueError("repeats must be >= 1")
-    if method == "trioxpert_style":
-        classification = "trioxpert"
-    elif method == "mabc_style":
+    if method == "mabc_style":
         classification = "mabc"
     if method == "ours" and config is None:
-        config = config_for(ablation, max_steps=max_steps)
+        config = config_for("full" if ablation == "no_memory" else ablation,
+                            max_steps=max_steps, use_memory=ablation != "no_memory")
     if method == "vanilla_mas" and config is None:
         config = vanilla_config_for(ablation, max_steps=max_steps)
-    if method in STATIC_STYLE_METHODS and config is None:
+    if method == "mabc_style" and config is None:
         config = ExperimentConfig(
             max_rounds=1, max_steps=max_steps, dynamic_team=False,
-            max_team_size=3 if method == "trioxpert_style" else 7,
+            max_team_size=7,
             use_memory=False, calibration=False, share_evidence=False, adjudication=False,
         )
     if method == "vanilla_mas" and config.use_memory and memory_snapshot is None:
         raise ValueError("vanilla_memory requires memory_snapshot")
-    if online_memory and ((method, ablation) not in {("ours", "full"), ("vanilla_mas", "vanilla_memory"),
-                                                     ("vanilla_mas", "vanilla_calibration")}
-                          or not episode or not memory_snapshot or not (Path(memory_snapshot) / "memory.json").is_file()):
-        raise ValueError("Online memory requires a memory or calibration episode and an input memory.json")
-    if required_route_check:
-        from scenario_augmentation.rca60.case_profile import MATCHED_BRANCH
-
-        if ((method, ablation) != ("ours", "full") or episode is None
-                or episode.row.get("case_profile") != MATCHED_BRANCH or episode.root_cause_count != 1):
-            raise ValueError("Required-route checking needs a single-root matched-branch Full episode")
+    if online_memory and ((method, ablation) not in ONLINE_MEMORY_CONDITIONS or len(problem_ids) != 1
+                          or repeats != 1 or not memory_snapshot or not (Path(memory_snapshot) / "memory.json").is_file()):
+        raise ValueError("Online memory requires one eligible case, one repeat and an input memory.json")
     stamp = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d_%H%M%S")
     if online_memory:
         stamp += f"_{time.time_ns() % 1_000_000_000:09d}"
     base = Path(output_root) if output_root else RESULTS_DIR / "paper_experiments" / method / ablation
     root = (base / episode.row["episode_id"] / stamp) if episode else base / stamp
     root.mkdir(parents=True, exist_ok=True)
-    llm = (
-        None
-        if method in {"stratus", "aoi"}
-        else TrackedLLM.from_env(provider, reasoning_effort=reasoning_effort, model=model)
-    )
+    llm = TrackedLLM.from_env(provider, reasoning_effort=reasoning_effort, model=model)
     retriever = None
     if method in {"ours", "vanilla_mas"} and (config.use_memory or online_memory):
         retriever = SemanticMemoryRetriever.from_settings(
@@ -734,13 +683,9 @@ async def run_batch(
             for repeat in ([episode.row["repeat"]] if episode else range(1, repeats + 1)):
                 folder = root / problem_id / f"repeat{repeat}"
                 try:
-                    if method in {"stratus", "aoi"}:
-                        if not external_results:
-                            raise ValueError("external_results is required for STRATUS/AOI")
-                        row = run_external_problem(method, problem_id, folder, Path(external_results), repeat, ablation)
-                    elif method in {"react", "flash"}:
+                    if method in {"react", "flash"}:
                         row = await run_text_problem(method, problem_id, folder, llm, max_steps, repeat, ablation, episode)
-                    elif method in multi_agent_methods:
+                    else:
                         memory = None
                         if method in {"ours", "vanilla_mas"} and (config.use_memory or online_memory):
                             # Each attempt writes its own copy of its assigned input snapshot.
@@ -755,7 +700,6 @@ async def run_batch(
                             problem_id, folder, llm, config, memory, classification, repeat, ablation,
                             method=method, episode=episode, vanilla_seed=vanilla_seed,
                             **({"online_memory": True} if online_memory else {}),
-                            **({"required_route_check": True} if required_route_check else {}),
                         )
                         if online_memory:
                             row["online_memory"] = {
@@ -763,8 +707,6 @@ async def run_batch(
                                 "output_sha256": hashlib.sha256(memory.file.read_bytes()).hexdigest(),
                                 "output_count": len(memory.records), "output_path": str(memory.path.resolve()),
                             }
-                    else:
-                        raise ValueError(f"Unknown method: {method}")
                 except Exception as exc:
                     import traceback
                     traceback.print_exc()
@@ -785,20 +727,19 @@ async def run_batch(
                     f"RCA={row.get('rca_succ_stratus')} error={row.get('error')}", flush=True,
                 )
     finally:
-        if llm:
-            try:
-                await asyncio.wait_for(llm.close(), timeout=30)
-            except Exception as exc:
-                print(f"warning: llm.close() did not complete cleanly: {exc!r}", flush=True)
+        try:
+            await asyncio.wait_for(llm.close(), timeout=30)
+        except Exception as exc:
+            print(f"warning: llm.close() did not complete cleanly: {exc!r}", flush=True)
         if retriever:
             try:
                 retriever.close()
             except Exception as exc:
                 print(f"warning: retriever.close() failed: {exc!r}", flush=True)
     metadata = {
-        "method": method, "provider": provider if llm else None, "model": llm.model if llm else None,
-        "reasoning_effort": llm.reasoning_effort if llm else None,
-        "temperature": getattr(llm, "temperature", None) if llm else None,
+        "method": method, "provider": provider, "model": llm.model,
+        "reasoning_effort": llm.reasoning_effort,
+        "temperature": getattr(llm, "temperature", None),
         "ablation": ablation, "config": config.to_dict() if config else None,
         "classification": classification if method in multi_agent_methods else None,
         "memory_snapshot": str(memory_snapshot) if memory_snapshot else None,

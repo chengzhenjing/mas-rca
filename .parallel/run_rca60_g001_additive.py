@@ -43,7 +43,7 @@ SUPPORTED_ARMS = (
 )
 ARMS = SUPPORTED_ARMS
 PREDECESSORS: dict[str, str] = {}
-SEEDED_RUNS: dict[str, dict] = {}
+RETRY_ON_FAILURE_ARMS: set[str] = set()
 CLUSTERS = (
     ("aiops-g", ROOT / ".parallel/aiops-g.kubeconfig"),
     ("aiops-d", ROOT / ".parallel/aiops-d.kubeconfig"),
@@ -66,12 +66,11 @@ def command_for(case: str, arm: str) -> list[str]:
     if arm not in SUPPORTED_ARMS or case not in CASES:
         raise ValueError(f"Unknown additive run: {case}:{arm}")
     method = "ours" if arm == "full" else "vanilla_mas"
-    max_rounds = 4 if arm in {"full", "vanilla_dynamic_team", "vanilla_marginal_stop"} else 1
     command = [
         str(PYTHON), "-m", "paper_experiments.run", "--method", method,
         "--provider", "qwen", "--model", MODEL, "--ablation", arm,
         "--classification", "observability", "--episode-id", case, "--plan", str(PLAN),
-        "--max-team-size", "3", "--max-rounds", str(max_rounds), "--max-steps", "6",
+        "--max-team-size", "3", "--max-rounds", "4", "--max-steps", "6",
         "--repeats", "1", "--output-root", str(OUTPUT / arm),
     ]
     if arm in {"full", "vanilla_memory"}:
@@ -180,7 +179,7 @@ def main() -> int:
         return 0
 
     started_at = now()
-    runs = dict(SEEDED_RUNS)
+    runs = {}
     if STATUS.exists():
         previous = json.loads(STATUS.read_text(encoding="utf-8"))
         if (
@@ -210,6 +209,7 @@ def main() -> int:
                     "expected_runs": len(jobs()), "runs": runs,
     })
     running = {}
+    retried = set()
     available = list(CLUSTERS)
     stagger = float(os.environ.get("RCA60_WORKER_START_STAGGER_SECONDS", "0"))
     if not math.isfinite(stagger) or stagger < 0:
@@ -261,6 +261,11 @@ def main() -> int:
                         **job, "cluster": cluster, "status": "failed",
                         "error": f"{type(exc).__name__}: {exc}",
                     }
+                if (job["arm"] in RETRY_ON_FAILURE_ARMS and key not in retried and not drained
+                        and runs[key]["status"] == "failed" and runs[key].get("returncode") != 75):
+                    # An invalid setup must not stall a dependent memory chain for an entire pass.
+                    retried.add(key)
+                    pending.insert(0, job)
                 save({
                     "started_at": started_at, "updated_at": now(), "mode": "vanilla_plus_one",
                     "model": MODEL, "temperature": TEMPERATURE,

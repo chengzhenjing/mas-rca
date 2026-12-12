@@ -16,6 +16,13 @@ CALL_CHAIN = "inspect_call_chain"
 REMOVED_NATIVE_TOOLS = {"get_traces", "read_traces", "get_metrics", "read_metrics"}
 TELEMETRY_GAP_BRIEF = "遥测缺失：业务日志和调用链不可用，部署配置中的调用路由和监听端口变量及 Service 选择器不可见。"
 TELEMETRY_GAP_ENV_FIELDS = {"MAIN_NEXT", "INDEPENDENT_NEXTS", "BACKGROUND_NEXT", "PORT"}
+MABC_SCOPED_TOOLS = {
+    "data_detective": ("inspect_logs", "inspect_usage", "inspect_runtime", CALL_CHAIN),
+    "dependency_explorer": (CALL_CHAIN, "inspect_config", "probe_peer"),
+    "probability_oracle": ("inspect_usage", "inspect_runtime", "probe_peer"),
+    "solution_engineer": ("inspect_logs", CALL_CHAIN, "inspect_usage", "inspect_config",
+                          "inspect_runtime", "inspect_events", "probe_peer"),
+}
 
 
 def scoped_roles(roles):
@@ -29,6 +36,9 @@ def scoped_roles(roles):
         elif role.id == "metrics_resource_expert":
             tools = ("inspect_usage",)
             description = original_descriptions[role.id] + " 可用观测工具：inspect_usage。RCA60 不伪造 Jaeger／Prometheus 导出，仅提供容器原始资源读数。"
+        elif role.id in MABC_SCOPED_TOOLS:
+            tools = MABC_SCOPED_TOOLS[role.id]
+            description = original_descriptions[role.id] + " 可用观测工具：" + ", ".join(tools)
         else:
             description = role.description
         adjusted.append(replace(role, description=description, tools=tools))

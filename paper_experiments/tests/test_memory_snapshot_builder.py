@@ -68,7 +68,16 @@ def test_builder_rejects_incomplete_round_answers(tmp_path):
         builder.collect_valid_artifacts(task, args)
 
 
-def test_frozen_training_split_has_85_unique_jobs_per_model():
+def test_training_plan_creates_85_unique_jobs_per_model(tmp_path, monkeypatch):
+    monkeypatch.setattr(builder, "TRAIN", tmp_path)
+    for fault, count in (("single", 81), ("double", 4)):
+        write(tmp_path / f"{fault}_fault_plan.yaml", {
+            "episodes": [
+                {"episode_id": f"{fault}-{index:03d}", "repeat": 1}
+                for index in range(count)
+            ],
+        })
+
     tasks = builder.training_tasks("qwen3.8-max")
     assert len(tasks) == 85
     assert len({task["episode_id"] for task in tasks}) == 85

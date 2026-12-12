@@ -17,9 +17,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .common import (
-    FAULT_TYPES, SYSTEM_LEVELS, ExperimentConfig, Role, TrackedLLM, dump, parse_json,
+    FAULT_TYPES, SYSTEM_LEVELS, ExperimentConfig, Role, TrackedLLM, UnsubmittedAgentOutput, dump, parse_json,
     probability,
 )
+from .memory_evidence import compact_memory_record, history_observations
 
 
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -398,7 +399,7 @@ class MemoryStore:
             data = json.loads(self.file.read_text(encoding="utf-8"))
             if not isinstance(data, list):
                 raise ValueError("Memory file must contain a JSON array")
-            self.records = data
+            self.records = [compact_memory_record(record, structure_tool_output) for record in data]
         elif self.path.exists():
             # Reuse the original SharedMemory snapshots without a migration step.
             marker = "<!-- shared-memory-record -->\n```json\n"
@@ -408,7 +409,7 @@ class MemoryStore:
                     raise ValueError(f"Missing structured memory record in {path}")
                 record = json.loads(text.split(marker, 1)[1].split("\n```", 1)[0])
                 record["id"] = record.get("id", record["round_id"])
-                self.records.append(record)
+                self.records.append(compact_memory_record(record, structure_tool_output))
 
     def retrieve(
         self, *, context: dict, services: dict, before: str,
@@ -482,6 +483,7 @@ class MemoryStore:
         }
         if prediction is not None:
             item["unverified_prediction"] = prediction
+        item = compact_memory_record(item, structure_tool_output)
         self.records.append(item)
         dump(self.file, self.records)
         return item
@@ -503,7 +505,7 @@ async def select_team(
         }
     catalog = [{"role_id": role.id, "description": role.description} for role in roles]
     past = [
-        {"observations": [node["value"] for node in item.get("observed_evidence", {}).values()][:5], "ground_truth": item["ground_truth"]}
+        {"observations": history_observations(item), "ground_truth": item["ground_truth"]}
         for item in history
     ]
     messages = [
@@ -887,7 +889,7 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                     evidence_warnings=evidence_warnings,
                     external_evidence=external_evidence,
                 )
-            except Exception as exc:
+            except (KeyError, TypeError, ValueError) as exc:
                 error = f"{type(exc).__name__}: {exc}"
                 if submitting and not final:
                     repair = {"error": error, "recovered": False}
@@ -911,8 +913,8 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                         )},
                     ])
                     continue
-                raise ValueError(
-                    f"{role.id} exhausted its {config.max_steps}-step budget: {error}"
+                raise UnsubmittedAgentOutput(
+                    f"{role.id} exhausted its {config.max_steps}-step budget: {error}", records,
                 ) from exc
             if repair:
                 repair["recovered"] = True
@@ -956,7 +958,7 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                 "protocol_corrections": protocol_corrections,
             }
         if submitting:
-            raise ValueError("Evidence collection has ended; final answer must be JSON")
+            raise UnsubmittedAgentOutput("Evidence collection has ended; final answer must be JSON", records)
         messages.append(message.model_dump(exclude_none=True))
         for call in message.tool_calls:
             source_id = f"{role.id}:q{len(records) + 1}"
@@ -1013,7 +1015,7 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                 "role": "tool", "tool_call_id": call.id,
                 "content": json.dumps({"source_id": source_id, **prompt_record}, ensure_ascii=False),
             })
-    raise ValueError(f"{role.id} did not submit a diagnosis")
+    raise UnsubmittedAgentOutput(f"{role.id} did not submit a diagnosis", records)
 
 
 async def collect_evidence(
@@ -1069,6 +1071,8 @@ async def collect_evidence(
         "tool_optimization": config.tool_optimization,
         "tool_output_chars": config.tool_output_chars if config.tool_optimization else None,
     }
+    if unsubmitted := [role.id for role, result in zip(team, results) if isinstance(result, UnsubmittedAgentOutput)]:
+        stats["unsubmitted_roles"] = unsubmitted
     return outputs, errors, executions, stats
 
 
@@ -1379,7 +1383,7 @@ def observations(workspace: dict) -> dict:
 def _calibration_history_payload(item: dict) -> dict:
     return {
         "id": item["id"],
-        "observations": [node["value"] for node in item.get("observed_evidence", {}).values()],
+        "observations": history_observations(item),
         **({"unverified_prediction": item["unverified_prediction"]} if "unverified_prediction" in item
            else {"ground_truth": item["ground_truth"]}),
     }
@@ -1553,7 +1557,9 @@ async def stop_or_adjust(
     opening_trace_gap = next((gap for gap in gaps if gap.get("opening_trace_round") == round_num), None)
     opening_route_gap = next((gap for gap in gaps if gap.get("opening_route_round") == round_num), None)
     opening_gap = opening_route_gap or opening_trace_gap
-    opening_owner = channel_owner_for_tool(roles, opening_gap["tool"]) if opening_gap and team_adjustable else None
+    opening_owner = channel_owner_for_tool(
+        roles if team_adjustable else team, opening_gap["tool"],
+    ) if opening_gap and config.dynamic_team else None
     if gaps:
         available = [{
             "role_id": role.id, "description": role.description,
@@ -2022,6 +2028,18 @@ async def diagnose(
             if previous_workspace else set()
         )
         if not any(output["candidates"] for output in outputs.values()):
+            if set(tool_stats.get("unsubmitted_roles", ())) == current_team_ids:
+                round_record = {
+                    "round": round_num, "phase": "unsubmitted_diagnosis", "team": [role.id for role in team],
+                    "answer": {}, "root_cause_answers": [], "errors": errors, "tool_calls": tool_calls,
+                    "history_ids": [item["id"] for item in history], "workspace": previous_workspace or {},
+                    "decision": {"action": "stop", "reason": "no_valid_proposal", "forced": True},
+                }
+                rounds.append(round_record)
+                if round_callback:
+                    round_callback(copy.deepcopy(round_record))
+                return {"prediction": {}, "root_causes": [], "workspace": previous_workspace or {},
+                        "rounds": rounds, "team_selection": selection, "diagnosis_abstention": "no_valid_proposal"}
             raise ValueError(
                 "No valid expert candidates: " + json.dumps(errors, ensure_ascii=False)
             )
@@ -2044,7 +2062,7 @@ async def diagnose(
                 "method": "disabled",
                 "reason": "no_history" if config.calibration else "calibration_disabled",
             }
-        if opening_ambiguity and not opening_route_checked and config.dynamic_team and not config.freeze_team:
+        if opening_ambiguity and not opening_route_checked and config.dynamic_team:
             opening_route_checked = any(
                 record["ok"] and record["source"]["tool"] == "inspect_config"
                 and record["source"]["parameters"] == {"service": opening_ambiguity, "view": "deployment"}
@@ -2059,7 +2077,7 @@ async def diagnose(
                     "decision_impact": "将真实传播的故障与同时出现但不阻塞入口的失败区分。",
                 })
                 opening_route_checked = True
-        if opening_failure and not opening_trace_requested and config.dynamic_team and not config.freeze_team:
+        if opening_failure and not opening_trace_requested and config.dynamic_team:
             top = ranked(workspace)[0]
             reporter = opening_failure["reporter"]
             opening_trace_seen = opening_trace_seen or any(

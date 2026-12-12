@@ -190,11 +190,11 @@ class RCA60DatasetTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "batch guard passed"):
                     asyncio.run(run_batch(
                         "ours", [row["problem_id"]], episode=episode,
-                        config=config_for("no_memory"), output_root=folder,
+                        config=config_for(use_memory=False), output_root=folder,
                     ))
             with self.assertRaisesRegex(ValueError, "Unknown analysis problems"):
                 asyncio.run(run_batch(
-                    "ours", ["not-a-native-problem"], config=config_for("no_memory"), output_root=folder,
+                    "ours", ["not-a-native-problem"], config=config_for(use_memory=False), output_root=folder,
                 ))
 
 

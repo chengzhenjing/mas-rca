@@ -16,10 +16,11 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from .common import (
-    FAULT_TYPES, SYSTEM_LEVELS, ExperimentConfig, Role, TrackedLLM,
+    FAULT_TYPES, SYSTEM_LEVELS, ExperimentConfig, Role, TrackedLLM, UnsubmittedAgentOutput,
     paired_initial_team, parse_json, probability,
 )
 from .core import FAULT_TYPE_GUIDELINES, SYSTEM_LEVEL_GUIDELINES
+from .memory_evidence import history_observations
 
 
 def _text(value) -> str:
@@ -112,12 +113,35 @@ def _history_view(history: list[dict]) -> list[dict]:
     return [
         {
             "id": item["id"],
-            "observations": [node["value"] for node in item.get("observed_evidence", {}).values()][:5],
+            "observations": history_observations(item),
             **({"unverified_prediction": item["unverified_prediction"]} if "unverified_prediction" in item
                else {"ground_truth": item["ground_truth"]}),
         }
         for item in history
     ]
+
+
+def _abstained_diagnosis(
+    selection: dict, team: list[Role], reason: str, errors: dict, failed: list,
+    *, rounds=(), proposals=(), votes=(), history=(),
+) -> dict:
+    records = {key: record for proposal in proposals for key, record in proposal["tool_records"].items()}
+    for attempt in failed:
+        if isinstance(attempt, UnsubmittedAgentOutput):
+            records.update(attempt.tool_records)
+    round_num = len(rounds) + 1
+    attempted_records = {key: record for key, record in records.items() if f":r{round_num}:" in key}
+    return {
+        "prediction": {}, "root_causes": [], "workspace": {}, "diagnosis_abstention": reason,
+        "team_selection": selection, "inter_round_context": None, "expert_proposals": list(proposals),
+        "votes": list(votes), "aggregation": None, "tool_records": records,
+        "rounds": [*rounds, {
+            "round": round_num, "phase": "unsubmitted_diagnosis", "team": [role.id for role in team],
+            "answer": {}, "root_cause_answers": [], "errors": errors, "tool_calls": len(attempted_records),
+            "history_ids": [item["id"] for item in history], "workspace": {},
+            "decision": {"action": "stop", "reason": reason, "forced": True},
+        }],
+    }
 
 
 async def _run_expert(
@@ -185,7 +209,7 @@ evidence只能引用本人本轮成功工具返回的source_id；observation应�
         )
         if message.tool_calls:
             if final:
-                raise ValueError(f"{role.id} must submit JSON on its final step")
+                raise UnsubmittedAgentOutput(f"{role.id} must submit JSON on its final step", records)
             messages.append(message.model_dump(exclude_none=True))
             for call in message.tool_calls:
                 source_id = f"{role.id}:r{round_num}:q{len(records) + 1}"
@@ -222,10 +246,10 @@ evidence只能引用本人本轮成功工具返回的source_id；observation应�
                 "role_id": role.id, "root_causes": roots,
                 "tool_calls": len(records), "tool_records": records,
             }
-        except Exception as exc:
+        except (KeyError, TypeError, ValueError) as exc:
             error = f"{type(exc).__name__}: {exc}"
             if final:
-                raise ValueError(f"{role.id} exhausted its {config.max_steps}-step budget: {error}") from exc
+                raise UnsubmittedAgentOutput(f"{role.id} exhausted its {config.max_steps}-step budget: {error}", records) from exc
             messages.extend([
                 message.model_dump(exclude_none=True),
                 {"role": "user", "content": (
@@ -233,7 +257,7 @@ evidence只能引用本人本轮成功工具返回的source_id；observation应�
                     "根因数量必须为1到" + str(max_roots) + "，证据引用必须来自本轮已有工具输出。"
                 )},
             ])
-    raise ValueError(f"{role.id} did not submit a diagnosis")
+    raise UnsubmittedAgentOutput(f"{role.id} did not submit a diagnosis", records)
 
 
 def _merge_combinations(proposals: list[dict]) -> list[dict]:
@@ -352,6 +376,8 @@ async def _vote(
             return {"expert": role.id, **data}
         except Exception as exc:
             if attempt == 2:
+                if isinstance(exc, (KeyError, TypeError, ValueError)):
+                    raise UnsubmittedAgentOutput(f"{role.id} did not submit a valid vote: {exc}") from exc
                 raise
             messages.append({"role": "user", "content": (
                 f"投票校验失败：{type(exc).__name__}: {exc}。请只返回一个有效组合的投票JSON。"
@@ -651,6 +677,11 @@ async def diagnose_vanilla(
             else:
                 proposals.append({**result, "round": round_num})
         if not proposals:
+            if all(isinstance(attempt, UnsubmittedAgentOutput) for attempt in proposal_results):
+                return _abstained_diagnosis(
+                    selection, current_team, "no_valid_proposal", errors, proposal_results,
+                    rounds=rounds, proposals=all_proposals, votes=all_votes, history=history,
+                )
             raise ValueError(f"All vanilla experts failed to propose roots in round {round_num}: {errors}")
 
         combinations = _merge_combinations(proposals)
@@ -664,6 +695,11 @@ async def diagnose_vanilla(
             else:
                 votes.append({**result, "round": round_num})
         if not votes:
+            if all(isinstance(attempt, UnsubmittedAgentOutput) for attempt in vote_results):
+                return _abstained_diagnosis(
+                    selection, current_team, "no_valid_vote", errors, [*proposal_results, *vote_results],
+                    rounds=rounds, proposals=[*all_proposals, *proposals], votes=all_votes, history=history,
+                )
             raise ValueError(f"All vanilla experts failed to vote in round {round_num}: {errors}")
         root_causes, aggregation = _aggregate_combination_votes(combinations, votes)
         calibration = None

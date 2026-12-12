@@ -33,6 +33,36 @@ class Message:
         return {"role": "assistant", "content": self.content}
 
 
+def test_no_valid_proposal_after_six_steps_is_a_scored_abstention():
+    class InvalidLLM:
+        def __init__(self):
+            self.stages = []
+
+        async def complete(self, stage, messages, **kwargs):
+            self.stages.append(stage)
+            return Message('{"root_causes": []}')
+
+    llm = InvalidLLM()
+    outcome = asyncio.run(diagnose_vanilla(
+        "task", NAMESPACE, Backend(), roles(), llm,
+        vanilla_config_for("vanilla_dynamic_team", max_rounds=4, max_steps=6),
+    ))
+    assert len(llm.stages) == 18
+    assert outcome["prediction"] == {} and outcome["diagnosis_abstention"] == "no_valid_proposal"
+    assert outcome["rounds"][0]["phase"] == "unsubmitted_diagnosis"
+
+
+def test_provider_error_is_not_a_scored_abstention():
+    class UnavailableLLM:
+        async def complete(self, stage, messages, **kwargs):
+            raise RuntimeError("unavailable provider")
+
+    with pytest.raises(ValueError, match="unavailable provider"):
+        asyncio.run(diagnose_vanilla(
+            "task", NAMESPACE, Backend(), roles(), UnavailableLLM(), vanilla_config_for("vanilla_dynamic_team"),
+        ))
+
+
 class IndependentLLM:
     """Return one proposal per expert, then vote for an existing whole combination."""
 
@@ -215,11 +245,11 @@ def test_unknown_evidence_source_is_still_rejected():
 
 def test_additive_configs_enable_exactly_one_named_mechanism():
     expected = {
-        "vanilla": (1, []),
+        "vanilla": (4, []),
         "vanilla_dynamic_team": (4, ["dynamic_team"]),
         "vanilla_marginal_stop": (4, ["marginal_stop"]),
-        "vanilla_memory": (1, ["memory"]),
-        "vanilla_calibration": (1, ["calibration"]),
+        "vanilla_memory": (4, ["memory"]),
+        "vanilla_calibration": (4, ["calibration"]),
     }
     for arm, (rounds, additions) in expected.items():
         config = vanilla_config_for(arm, max_steps=2)
@@ -234,13 +264,9 @@ def test_additive_configs_enable_exactly_one_named_mechanism():
         assert active == additions
         assert config.share_evidence is False and config.adjudication is False
         assert config.broadcast_scan is False and config.scan_signature_rules is False
-
-    legacy = vanilla_config_for("full", max_steps=2)
-    assert legacy.max_rounds == 3
-    assert not legacy.dynamic_team and not legacy.use_memory and not legacy.calibration
-    assert legacy.stop_rule == "fixed"
     with pytest.raises(ValueError, match="Unknown vanilla_mas"):
-        vanilla_config_for("no_memory")
+        vanilla_config_for("full")
+
 
 
 def test_dynamic_team_addition_adjusts_membership_without_marginal_stop():
@@ -498,7 +524,6 @@ def test_rca60_additive_matrix_has_18_independent_jobs_and_commands():
         arm = job["arm"]
         assert command[command.index("--ablation") + 1] == arm
         assert command[command.index("--method") + 1] == ("ours" if arm == "full" else "vanilla_mas")
-        expected_rounds = 4 if arm in {"full", "vanilla_dynamic_team", "vanilla_marginal_stop"} else 1
-        assert command[command.index("--max-rounds") + 1] == str(expected_rounds)
+        assert command[command.index("--max-rounds") + 1] == "4"
         assert ("--memory-snapshot" in command) == (arm in {"full", "vanilla_memory"})
         assert ("--epsilon" in command) == (arm in {"full", "vanilla_marginal_stop"})

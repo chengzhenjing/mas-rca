@@ -1,16 +1,18 @@
 import asyncio
+from dataclasses import replace
 import json
+import sys
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
-from paper_experiments.baselines import external_prediction
-from paper_experiments.common import ExperimentConfig, Role, config_for
+from paper_experiments.common import ROOT, ExperimentConfig, Role, config_for
 from paper_experiments.core import (
     MemoryStore, assess_workspace, build_workspace, calibrate_workspace, candidate_key, diagnose,
     ranked, select_team, stop_or_adjust,
 )
-from paper_experiments.runner import _cleanup, make_result, run_external_problem, write_summary
+from paper_experiments.runner import _cleanup, make_result, write_summary
 
 
 def candidate(name="user-service", confidence=0.6):
@@ -23,17 +25,10 @@ def candidate(name="user-service", confidence=0.6):
 
 def test_ablations_change_only_the_named_component():
     full = config_for("full", max_rounds=4, max_steps=5)
-    assert config_for("no_memory", max_rounds=4, max_steps=5).use_memory is False
-    no_calibration = config_for("no_calibration", max_rounds=4, max_steps=5)
-    assert not no_calibration.calibration and no_calibration.use_memory
-    assert not config_for("static_team", max_rounds=4, max_steps=5).dynamic_team
-    assert config_for("no_adjust", max_rounds=4, max_steps=5).max_rounds == 1
-    assert not config_for("no_share_evidence", max_rounds=4, max_steps=5).share_evidence
-    assert config_for("threshold_stop", max_rounds=4, max_steps=5).stop_rule == "threshold"
     static_initial = config_for(
         "static_initial", max_rounds=4, max_steps=5, initial_team=("k8s",),
     )
-    assert static_initial.dynamic_team and static_initial.freeze_team
+    assert static_initial == replace(full, freeze_team=True, initial_team=("k8s",))
     assert static_initial.initial_team == ("k8s",)
     assert full.max_rounds == 4 and full.max_steps == 5
     assert full.max_team_size == 3
@@ -45,7 +40,7 @@ def test_ablations_change_only_the_named_component():
 def test_static_team_randomly_samples_three_reproducibly_without_llm():
     roles = [Role(f"role-{index}", f"Expert {index}") for index in range(6)]
     llm = FakeLLM()
-    config = config_for("static_team", max_rounds=1, max_steps=2)
+    config = ExperimentConfig(max_rounds=1, max_steps=2, dynamic_team=False)
 
     first, selection = asyncio.run(select_team(
         roles, "task", [], llm, config, random_seed="0:case-a:1",
@@ -65,7 +60,7 @@ def test_static_team_randomly_samples_three_reproducibly_without_llm():
     assert "team_selection" not in llm.stages
 
 
-def test_static_team_ignores_later_team_adjustment_requests():
+def test_frozen_full_ignores_later_team_adjustment_requests():
     item = candidate()
     item.update(id="c1", confidence=0.7, gaps=[{
         "id": "c1:g1", "missing_observation": "more", "tool": "exec_shell",
@@ -85,7 +80,7 @@ def test_static_team_ignores_later_team_adjustment_requests():
     _, next_team, focus = asyncio.run(stop_or_adjust(
         {"candidates": [item]}, team,
         [team[0], Role("other", "Other")], 1, AdjustLLM(),
-        config_for("static_team", max_rounds=3), None, 0,
+        config_for("static_initial", max_rounds=3), None, 0,
     ))
     assert next_team == team
     assert focus["owner"] == "k8s"
@@ -136,6 +131,65 @@ def test_static_initial_ignores_later_team_adjustment_requests():
     assert decision["team_frozen"] is True
     assert decision["requested_add_roles"] == []
     assert decision["add_roles"] == [] and decision["remove_roles"] == []
+
+
+def test_full_pair_cli_shares_opening_memory_and_dual_sweep(monkeypatch, tmp_path):
+    from paper_experiments import run
+
+    design = ROOT / "experiment_archive/rca60_dual_60/cases.json"
+    case = json.loads(design.read_text(encoding="utf-8"))["episodes"][0]["episode_id"]
+    batch = AsyncMock(return_value=(tmp_path, {"completed": 1, "runs": 1, "success_rate": 1., "errors": 0}))
+    monkeypatch.setattr(run, "run_batch", batch)
+    conditions = []
+    for ablation in ("full", "static_initial"):
+        monkeypatch.setattr(sys, "argv", [
+            "run", "--method", "ours", "--episode-id", case, "--plan", str(design), "--ablation", ablation,
+            "--initial-team", "logs_expert", "config_expert", "traces_topology_expert",
+            "--lean-full", "--memory-snapshot", str(tmp_path), "--online-memory",
+        ])
+        asyncio.run(run.main())
+        conditions.append(batch.await_args.kwargs)
+    full, frozen = conditions
+    assert frozen["config"] == replace(full["config"], freeze_team=True)
+    assert full["config"].lean_full and full["config"].dual_evidence_sweep
+    assert all(condition["online_memory"] and condition["memory_snapshot"] == tmp_path for condition in conditions)
+
+
+@pytest.mark.parametrize("ablation", ["vanilla_calibration", "vanilla_memory"])
+def test_native_additive_cli_supports_online_memory(monkeypatch, tmp_path, ablation):
+    from paper_experiments import run
+
+    batch = AsyncMock(return_value=(tmp_path, {"completed": 1, "runs": 1, "success_rate": 1., "errors": 0}))
+    monkeypatch.setattr(run, "run_batch", batch)
+    monkeypatch.setattr(sys, "argv", [
+        "run", "--method", "vanilla_mas", "--problem", "wrong_bin_usage-analysis-1", "--ablation", ablation,
+        "--max-rounds", "4", "--memory-snapshot", str(tmp_path), "--online-memory",
+    ])
+    asyncio.run(run.main())
+    options = batch.await_args.kwargs
+    assert options["episode"] is None and options["online_memory"] and options["memory_snapshot"] == tmp_path
+    assert options["config"].calibration == (ablation == "vanilla_calibration")
+    assert options["config"].use_memory == (ablation == "vanilla_memory")
+
+
+@pytest.mark.parametrize("variant", ["full", "static_initial"])
+def test_full_budget_exhaustion_is_a_failed_diagnosis(variant):
+    class NoProposal:
+        def __init__(self):
+            self.steps = 0
+
+        async def complete(self, stage, messages, **kwargs):
+            self.steps += 1
+            return Message('{"candidates": []}')
+
+    llm = NoProposal()
+    outcome = asyncio.run(diagnose(
+        "diagnose", "ns", Backend(), [Role("k8s", "Kubernetes")], llm,
+        config_for(variant, initial_team=("k8s",), max_steps=6),
+    ))
+    assert llm.steps == 6
+    assert outcome["prediction"] == {} and outcome["diagnosis_abstention"] == "no_valid_proposal"
+    assert outcome["rounds"][0]["team"] == ["k8s"]
 
 
 def test_prometheus_cleanup_warning_does_not_invalidate_diagnosis(capsys):
@@ -469,20 +523,6 @@ def test_episode_truth_override_scores_stable_fault_deployment():
     assert result["pair_at_1"] is True
 
 
-def test_external_baselines_are_scored_with_the_same_labels(tmp_path):
-    problem_id = "scale_pod_zero_social_net-analysis-1"
-    raw = {
-        "predicted_component": "user-service", "predicted_system_level": "Virtualization",
-        "predicted_fault_type": "Operation Error", "tta_seconds": 12,
-        "total_tokens": {"input": 100, "output": 20},
-    }
-    (tmp_path / f"{problem_id}.json").write_text(json.dumps(raw))
-    result = run_external_problem("stratus", problem_id, tmp_path / "out", tmp_path, 1, "full")
-    assert result["success"] and result["pair_at_1"] and result["component_correct"]
-    assert result["rca_succ_stratus"] == 100
-    assert result["TTA"] == 12 and result["in_tokens"] == 100
-
-
 def test_summary_keeps_failed_runs_visible(tmp_path):
     rows = [
         {"method": "ours", "problem_id": "a", "success": True, "rca_succ_stratus": 100, "error": None},
@@ -510,3 +550,41 @@ def test_memory_reads_original_markdown_snapshot(tmp_path):
     assert memory.latest_services(
         context=record["context"], before="2026-01-02T00:00:00+00:00",
     )["round_id"] == "old-round"
+
+
+def test_memory_stores_bounded_summaries_and_ranks_them_for_prompts(tmp_path):
+    from paper_experiments.memory_evidence import EVIDENCE_FORMAT, EVIDENCE_SUMMARY_CHARS, history_observations
+
+    raw_log = "request completed with HTTP 200\n" * 400 + "api → database: connection refused (HTTP 503)"
+    raw_config = json.dumps({"spec": {"replicas": 0, "note": "unrelated filler " * 170}})
+    source = {"tool": "get_logs", "parameters": {"service": "api"}}
+    seeded = {
+        "id": "existing", "ground_truth": None,
+        "observed_evidence": {
+            "e1": {"value": raw_log, "source": source},
+            "e2": {"value": raw_config, "source": {"tool": "inspect_config"}},
+            "e3": {"value": raw_log, "source": source},
+        },
+    }
+    path = tmp_path / "memory.json"
+    path.write_text(json.dumps([seeded]))
+    memory = MemoryStore(tmp_path)
+    existing = memory.records[0]
+    assert json.loads(path.read_text()) == [seeded]
+    assert existing["evidence_format"] == EVIDENCE_FORMAT
+    assert list(existing["observed_evidence"]) == ["e1", "e2"]
+    assert "connection refused (HTTP 503)" in existing["observed_evidence"]["e1"]["value"]
+    assert "spec.replicas=0" in existing["observed_evidence"]["e2"]["value"]
+    ranked = {**existing, "retrieval": {"observation_ids": ["missing", "e2"]}}
+    assert history_observations(ranked, limit=1) == [existing["observed_evidence"]["e2"]["value"]]
+
+    appended = memory.record(
+        "new", context={}, services={}, started_at="2026-01-01T00:00:00+00:00",
+        workspace={"evidence": [{"observation": raw_log, "source": source}]},
+        ground_truth=None, prediction={},
+    )
+    assert appended["unverified_prediction"] == {}
+    saved = json.loads(path.read_text())
+    assert all(len(node["value"]) <= EVIDENCE_SUMMARY_CHARS
+               for row in saved for node in row["observed_evidence"].values())
+    assert MemoryStore(tmp_path).records == saved

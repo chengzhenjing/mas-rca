@@ -8,7 +8,7 @@ import yaml
 
 from scenario_augmentation.rca60.design import DEFAULT_OUTPUT
 from scenario_augmentation.rca60.observations import CALL_CHAIN, RCA60ObservationBackend, scoped_roles
-from paper_experiments.common import Role
+from paper_experiments.common import Role, load_roles
 
 
 class Native:
@@ -26,6 +26,14 @@ class RCA60ObservationTest(unittest.IsolatedAsyncioTestCase):
 
     def backend(self):
         return RCA60ObservationBackend(Native(), self.row["namespace"], self.row["incident_ticket"], since="2026-12-03T00:00:00Z")
+
+    def test_mabc_roles_use_only_scoped_replacements(self):
+        roles = {role.id: role.tools for role in scoped_roles(load_roles("mabc"))}
+        self.assertIn(CALL_CHAIN, roles["dependency_explorer"])
+        self.assertIn("inspect_usage", roles["probability_oracle"])
+        self.assertEqual(roles["alert_receiver"], ())
+        for names in roles.values():
+            self.assertLessEqual(set(names), self.backend().actions.keys())
 
     async def test_config_exposes_discriminating_fields(self):
         backend = self.backend()

@@ -29,7 +29,7 @@ def result(correct=True):
 
 
 def test_scan_rules_keep_broadcast_scan_without_forcing_channel_experts():
-    config = config_for("no_memory", v2=False, scan_rules=True)
+    config = config_for(use_memory=False, scan_rules=True)
     assert config.channel_experts is False
     assert config.broadcast_scan is True
     assert config.scan_signature_rules is True

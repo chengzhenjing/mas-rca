@@ -42,7 +42,7 @@ def _dual_probes_match(episode, augmentation):
 
 
 def evaluate_run(record, episode, arm, model, background_control=False, fixed4_additive=False,
-                 route_variant=False, observation_scope=None, lean_full=False, dual_evidence_sweep=False):
+                 observation_scope=None, lean_full=False, dual_evidence_sweep=False):
     path = Path(record["result_path"])
     result = read_json(path)
     trace = read_json(path.parent / "trace.json")
@@ -54,7 +54,7 @@ def evaluate_run(record, episode, arm, model, background_control=False, fixed4_a
     marginal = arm in {"full", "vanilla_marginal_stop"}
     memory = arm in {"full", "vanilla_memory"}
     calibration = arm in {"full", "vanilla_calibration"}
-    cap = 4 if fixed4_additive or dynamic or marginal or arm == FIXED_CONTROL else 1
+    cap = 4
     team_size = 4 if arm == FIXED_FOUR_EXPERTS else 3
     truth = episode["ground_truth"]
     dual = episode.get("execution_mode") == DUAL_MODE
@@ -107,10 +107,6 @@ def evaluate_run(record, episode, arm, model, background_control=False, fixed4_a
             row["team"] == trace["team_selection"]["roles"] for row in rounds
         )
         checks["exact_stopping_rule"] = config["stop_rule"] == ("delta" if marginal else "fixed")
-    if route_variant:
-        observed = result.get("required_route_check")
-        checks["required_route_submission"] = (bool(observed) and trace.get("required_route_check") == observed
-                                               and observed["submitted_component"] == result["prediction"]["component"])
     profile = episode.get("case_profile")
     if dual:
         checks["paired_operation_counterfactuals"] = _dual_probes_match(episode, result["augmentation"])
@@ -192,8 +188,7 @@ def summarize(work):
     fixed4_additive = lock.get("baseline_arm") == FIXED_CONTROL
     online_order = lock.get("online_memory_case_order")
     combined = fixed4_additive and "full" in arms
-    route_variant = lock.get("full_variant") == "required_route_v1"
-    full_only = route_variant or lock.get("full_only", False)
+    full_only = lock.get("full_only", False)
     comparison = ("full",) if full_only else (*FIXED4_ARMS, "full") if combined else FIXED4_ARMS
     if fixed4_additive and tuple(arms) != (comparison if online_order is not None else LEGACY_FIXED4_ARMS):
         raise ValueError("The four-round comparison must contain the fixed team and all four additions")
@@ -209,7 +204,7 @@ def summarize(work):
                 try:
                     rows[case, arm] = evaluate_run(record, episode, arm, lock.get("model", MODEL),
                                                    lock.get("background_negative_control", False), fixed4_additive,
-                                                   route_variant, case_scopes.get(case, lock.get("observation_scope")),
+                                                   observation_scope=case_scopes.get(case, lock.get("observation_scope")),
                                                    lean_full=lock.get("lean_full", False),
                                                    dual_evidence_sweep=lock.get("dual_evidence_sweep", False))
                 except (KeyError, OSError, ValueError) as exc:
@@ -290,9 +285,7 @@ def summarize(work):
         "rows": list(rows.values()),
     }
     if fixed4_additive:
-        if route_variant:
-            report["full_variant"] = lock["full_variant"]
-        elif not full_only:
+        if not full_only:
             report.update(baseline_arm=reference, paired_vs_fixed4=paired)
         if online_order is not None:
             report["online_memory_case_order"] = online_order

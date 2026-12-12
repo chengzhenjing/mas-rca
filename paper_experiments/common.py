@@ -42,6 +42,14 @@ def paired_initial_team(roles: list[Role], seed: int | str, team_size: int) -> l
     return random.Random(seed).sample(list(roles), team_size)
 
 
+class UnsubmittedAgentOutput(ValueError):
+    """An agent finished its allotted interaction without a valid submission."""
+
+    def __init__(self, message: str, tool_records: dict | None = None):
+        super().__init__(message)
+        self.tool_records = tool_records or {}
+
+
 @dataclass(frozen=True)
 class ExperimentConfig:
     max_rounds: int = 4
@@ -78,15 +86,15 @@ class ExperimentConfig:
 
 ABLATIONS = {
     "full": {},
-    "no_memory": {"use_memory": False},
-    "no_calibration": {"calibration": False},
-    "static_team": {"dynamic_team": False},
     "static_initial": {"freeze_team": True},
-    "no_adjust": {"max_rounds": 1},
-    "no_share_evidence": {"share_evidence": False},
-    "no_adjudication": {"adjudication": False},
-    "threshold_stop": {"stop_rule": "threshold"},
 }
+
+FULL_VARIANTS = frozenset(ABLATIONS)
+SUPPORTED_METHODS = ("ours", "vanilla_mas", "mabc_style", "flash", "react")
+ONLINE_MEMORY_CONDITIONS = frozenset({
+    ("ours", "full"), ("ours", "static_initial"),
+    ("vanilla_mas", "vanilla_memory"), ("vanilla_mas", "vanilla_calibration"),
+})
 
 
 def config_for(
@@ -94,7 +102,7 @@ def config_for(
     max_team_size: int = 3, tool_optimization: bool = True, force_rounds: bool = False,
     epsilon: float = 0.075, v2: bool = False, scan_rules: bool = False,
     initial_team: tuple[str, ...] | None = None,
-    lean_full: bool = False, dual_evidence_sweep: bool = True,
+    lean_full: bool = False, dual_evidence_sweep: bool = True, use_memory: bool = True,
 ) -> ExperimentConfig:
     if ablation not in ABLATIONS:
         raise ValueError(f"Unknown ablation: {ablation}")
@@ -121,9 +129,6 @@ def config_for(
     return config
 
 
-# Additive ablations start from the independent Vanilla MAS pipeline.  The
-# legacy ``full`` condition remains a three-round Vanilla alias for old scripts;
-# the new RCA60 matrix uses the explicit conditions below.
 VANILLA_ADDITIONS = {
     "vanilla": {},
     "vanilla_dynamic_team": {"dynamic_team": True, "max_rounds": 4},
@@ -138,16 +143,14 @@ def vanilla_config_for(
     max_team_size: int = 3, tool_optimization: bool = True, epsilon: float = 0.075,
 ) -> ExperimentConfig:
     """Build Vanilla or Vanilla+one without inheriting any Ours mechanism."""
-    legacy = ablation == "full"
-    condition = "vanilla" if legacy else ablation
-    if condition not in VANILLA_ADDITIONS:
+    if ablation not in VANILLA_ADDITIONS:
         raise ValueError(f"Unknown vanilla_mas additive condition: {ablation}")
-    overrides = dict(VANILLA_ADDITIONS[condition])
+    overrides = dict(VANILLA_ADDITIONS[ablation])
     if max_rounds is not None:
         overrides["max_rounds"] = max_rounds
     config = replace(
         ExperimentConfig(
-            max_rounds=3 if legacy else 1, max_steps=max_steps, max_team_size=max_team_size,
+            max_rounds=4, max_steps=max_steps, max_team_size=max_team_size,
             dynamic_team=False, use_memory=False, calibration=False,
             share_evidence=False, adjudication=False, dual_evidence_sweep=False, stop_rule="fixed",
             tool_optimization=tool_optimization, force_rounds=False, epsilon=epsilon,
@@ -177,7 +180,6 @@ def load_roles(classification: str = "system_layer") -> list[Role]:
         "fault_type": "fault_type.yaml",
         "observability": "observability.yaml",
         "channels": "channels.yaml",
-        "trioxpert": "trioxpert.yaml",
         "mabc": "mabc.yaml",
     }
     if classification not in filenames:
@@ -228,19 +230,6 @@ def probability(value) -> float:
     if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 1:
         raise ValueError("Confidence must be a finite number from 0 to 1")
     return float(value)
-
-
-def joint_rca_summary(rows, level_key="system_level_correct", fault_key="fault_type_correct"):
-    """Score all scheduled runs, including failed or missing submissions."""
-    valid = [row for row in rows if not row.get("error")]
-    hits = sum(row.get(level_key) is True and row.get(fault_key) is True for row in valid)
-    total = len(rows)
-    return {
-        "joint_hits": hits,
-        "joint_accuracy": hits / total if total else 0,
-        "system_level_accuracy": sum(row.get(level_key) is True for row in valid) / total if total else 0,
-        "fault_type_accuracy": sum(row.get(fault_key) is True for row in valid) / total if total else 0,
-    }
 
 
 def dump(path: Path, value) -> None:

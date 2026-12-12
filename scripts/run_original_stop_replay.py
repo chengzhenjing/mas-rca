@@ -184,6 +184,7 @@ def split_llm_costs(calls: list[dict], round_count: int = TRACE_ROUNDS) -> dict:
     """Assign every recorded call once; team selection is a separate setup cost."""
     setup = empty_cost()
     rounds = [empty_cost() for _ in range(round_count)]
+    stop_adjust = [empty_cost() for _ in range(round_count)]
     current = 0
     assessment_seen = False
     expert_roles_seen = set()
@@ -210,18 +211,19 @@ def split_llm_costs(calls: list[dict], round_count: int = TRACE_ROUNDS) -> dict:
             if assessment_seen:
                 raise ValueError(f"Duplicate workspace assessment before next expert round at call {index}")
             assessment_seen = True
-        elif stage == "stop_adjust":
+        elif stage in {"stop_adjust", "stop_adjust:repair"}:
             # A round can skip workspace assessment; its stop decision still
             # marks the boundary before the next expert round.
             assessment_seen = True
+            add_call(stop_adjust[current - 1], call)
         elif stage not in {"memory_calibration", "memory_calibration:repair", "root_cause_adjudication"}:
             raise ValueError(f"Unknown LLM stage at call {index}: {stage}")
         add_call(rounds[current - 1], call)
     if current != round_count:
         raise ValueError(f"LLM calls cover {current} rounds, expected {round_count}")
-    for cost in [setup, *rounds]:
+    for cost in [setup, *rounds, *stop_adjust]:
         cost["llm_seconds"] = round(cost["llm_seconds"], 6)
-    return {"setup": setup, "rounds": rounds}
+    return {"setup": setup, "rounds": rounds, "stop_adjust": stop_adjust}
 
 
 def normalized(value) -> str:

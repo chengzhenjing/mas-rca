@@ -145,7 +145,7 @@ def configure(args, episodes, openings, design, memory_blocks, four_expert_roste
     original_jobs = runner.jobs
     default_arms = (*runner.ARMS, FIXED_CONTROL)
     comparison = (
-        ("full",) if args.route_full_only or (args.full_only and args.fixed4_additive)
+        ("full",) if args.full_only and args.fixed4_additive
         else (*FIXED4_ARMS, "full") if args.with_full else FIXED4_ARMS
     )
     online_arms = (*ONLINE_ARMS, "full") if args.with_full else ONLINE_ARMS
@@ -174,8 +174,6 @@ def configure(args, episodes, openings, design, memory_blocks, four_expert_roste
             if "--memory-snapshot" not in command:
                 command.extend(("--memory-snapshot", str(runner.SNAPSHOT)))
             command.append("--online-memory")
-        if args.route_full_only and arm == "full":
-            command.append("--required-route-check")
         if arm == "full":
             if args.lean_full or dual:
                 command.append("--lean-full" if args.lean_full else "--no-lean-full")
@@ -232,10 +230,6 @@ def main() -> int:
                         help="Use the lean Full variant (default for the current 60-case set)")
     parser.add_argument("--dual-evidence-sweep", action=argparse.BooleanOptionalAction, default=True,
                         help="Recheck scoped evidence for dual-fault Full (on by default)")
-    parser.add_argument("--route-full-only", action="store_true",
-                        help="Run only the revised Full under the fixed-team study's online memory protocol")
-    parser.add_argument("--seed-route-prefix-from", type=Path,
-                        help="Reuse Full trace prefixes with unchanged memory inputs from a comparable run")
     subset = parser.add_mutually_exclusive_group()
     subset.add_argument("--full-only", action="store_true", help="Run only Full on the selected cohort")
     subset.add_argument("--arms", help="Comma-separated subset of conditions for an isolated development comparison")
@@ -248,10 +242,6 @@ def main() -> int:
         parser.error("--with-full requires --fixed4-additive")
     if args.lean_full and not args.with_full:
         parser.error("--lean-full requires --with-full")
-    if args.route_full_only and not (args.fixed4_additive and args.with_full):
-        parser.error("--route-full-only requires --fixed4-additive and --with-full")
-    if args.seed_route_prefix_from and not args.route_full_only:
-        parser.error("--seed-route-prefix-from requires --route-full-only")
     if Path(args.run_name).name != args.run_name or args.run_name in {"", ".", ".."}:
         parser.error("--run-name must be a single directory name")
     if not args.model or any(char.isspace() for char in args.model):
@@ -269,7 +259,7 @@ def main() -> int:
     design = json.loads(design_path.read_text(encoding="utf-8"))
     dual = design.get("mode") == DUAL_MODE
     if args.lean_full is None:
-        args.lean_full = args.with_full and not args.route_full_only and (design_path == DESIGN or dual)
+        args.lean_full = args.with_full and (design_path == DESIGN or dual)
     case_scopes, manifest_digest = case_manifest_protocols(design_path)
     if design.get("background_negative_control") and any(not r["topology"]["background_chain"] for r in episodes):
         parser.error("Every negative-control case must have a background branch")
@@ -345,10 +335,6 @@ def main() -> int:
             for path in (".parallel/run_rca60_mechanism_study.py", ".parallel/run_rca60_g001_additive.py",
                          ".parallel/summarize_rca60_mechanism_study.py", "paper_experiments/run.py"):
                 payload["code_sha256"][path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
-        if args.route_full_only:
-            payload["full_variant"] = "required_route_v1"
-            path = "scenario_augmentation/rca60/required_route.py"
-            payload["code_sha256"][path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
         if args.lean_full:
             payload["lean_full"] = True
         if dual and "full" in runner.ARMS and args.dual_evidence_sweep:
@@ -357,10 +343,6 @@ def main() -> int:
             payload["code_sha256"][path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
         if args.full_only:
             payload["full_only"] = True
-        if args.seed_route_prefix_from:
-            payload["prefix_source"] = str(args.seed_route_prefix_from.resolve())
-            path = ".parallel/seed_rca60_route_prefix.py"
-            payload["code_sha256"][path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
         runner.WORK.mkdir(parents=True, exist_ok=True)
         if lock.exists():
             if json.loads(lock.read_text(encoding="utf-8")) != payload:
@@ -369,12 +351,6 @@ def main() -> int:
             with lock.open("x", encoding="utf-8") as handle:
                 json.dump(payload, handle, indent=2)
                 handle.write("\n")
-        if args.seed_route_prefix_from and not runner.STATUS.exists():
-            from seed_rca60_route_prefix import seed, write_json
-
-            runner.SEEDED_RUNS, cuts = seed(args.seed_route_prefix_from, payload, args.memory_snapshot,
-                                           runner.OUTPUT, episodes)
-            write_json(runner.WORK / "prefix_reuse.json", {"reused_runs": len(runner.SEEDED_RUNS), "batches": cuts})
     sys.argv = [sys.argv[0], *(["--dry-run"] if args.dry_run else [])]
     return runner.main()
 

@@ -24,6 +24,9 @@ def tool_outputs(trace):
     for record in trace.get("official_observations", []):
         source = record["source"]
         yield source["tool"], source["parameters"].get("service"), record
+    for record in trace.get("mabc_style", {}).get("tool_records", {}).values():
+        source = record["source"]
+        yield source["tool"], source["parameters"].get("service"), record
     seen = set()
     for call in trace["llm_calls"]:
         for message in call["messages"]:
