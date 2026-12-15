@@ -15,6 +15,10 @@ from .design import PROTOCOL
 CALL_CHAIN = "inspect_call_chain"
 REMOVED_NATIVE_TOOLS = {"get_traces", "read_traces", "get_metrics", "read_metrics"}
 TELEMETRY_GAP_BRIEF = "遥测缺失：业务日志和调用链不可用，部署配置中的调用路由和监听端口变量及 Service 选择器不可见。"
+ROUTES_VISIBLE_GAP = "routes_visible"
+ROUTES_VISIBLE_GAP_BRIEF = (
+    "业务日志和调用链不可用。部署配置保留声明的调用路由，隐藏监听端口变量和 Service 选择器。"
+)
 TELEMETRY_GAP_ENV_FIELDS = {"MAIN_NEXT", "INDEPENDENT_NEXTS", "BACKGROUND_NEXT", "PORT"}
 MABC_SCOPED_TOOLS = {
     "data_detective": ("inspect_logs", "inspect_usage", "inspect_runtime", CALL_CHAIN),
@@ -56,7 +60,9 @@ class RCA60ObservationBackend(ObservationBackend):
         self.opening_dependency_ambiguity = None
         self.reporting_service = ticket["reporting_service"]
         self.matched_branch = active_profile() == MATCHED_BRANCH
-        self.telemetry_gap = os.environ.get("RCA60_TELEMETRY_GAP") == "1"
+        gap = os.environ.get("RCA60_TELEMETRY_GAP")
+        self.telemetry_gap = gap in {"1", ROUTES_VISIBLE_GAP}
+        self.keep_routes_in_gap = gap == ROUTES_VISIBLE_GAP
         self.visible_logs = (
             (self.reporting_service,)
             if os.environ.get("RCA60_REPORTER_LOGS_ONLY") == "1" else tuple(self.services)
@@ -82,7 +88,7 @@ class RCA60ObservationBackend(ObservationBackend):
     def brief(self, intake):
         brief = super().brief(intake)
         if self.telemetry_gap:
-            brief += "\n" + TELEMETRY_GAP_BRIEF
+            brief += "\n" + (ROUTES_VISIBLE_GAP_BRIEF if self.keep_routes_in_gap else TELEMETRY_GAP_BRIEF)
         elif len(self.visible_logs) < len(self.services):
             brief += "\n业务日志及由日志聚合的调用观测仅覆盖报障服务。其余服务的运行状态和部署配置仍可查询。"
         if self.matched_branch:
@@ -247,7 +253,7 @@ class RCA60ObservationBackend(ObservationBackend):
                 "RCA_FORCE_NOT_READY", "RCA_BUSINESS_ERROR", "RCA_ACCEPT_VERSION",
             }
             if self.telemetry_gap:
-                visible_env_fields -= TELEMETRY_GAP_ENV_FIELDS
+                visible_env_fields -= {"PORT"} if self.keep_routes_in_gap else TELEMETRY_GAP_ENV_FIELDS
             return json.dumps({
                 "kind": "Deployment", "name": service,
                 "desired_replicas": spec.get("replicas"),

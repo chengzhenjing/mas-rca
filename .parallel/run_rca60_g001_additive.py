@@ -44,6 +44,7 @@ SUPPORTED_ARMS = (
 ARMS = SUPPORTED_ARMS
 PREDECESSORS: dict[str, str] = {}
 RETRY_ON_FAILURE_ARMS: set[str] = set()
+CHECK_PROVIDER_FAILURES = False
 CLUSTERS = (
     ("aiops-g", ROOT / ".parallel/aiops-g.kubeconfig"),
     ("aiops-d", ROOT / ".parallel/aiops-d.kubeconfig"),
@@ -141,7 +142,14 @@ def execute(job: dict, cluster: str, kubeconfig: Path, earliest_start: float = 0
             score=result.get("rca_succ_stratus"), rounds=result.get("rounds"),
             recovery_passed=((result.get("augmentation") or {}).get("recovery") or {}).get("passed"),
         )
-        if (process.returncode == 0 and not result.get("error")
+        if CHECK_PROVIDER_FAILURES and result.get("failed_llm_calls"):
+            from paper_experiments.common import retryable_provider_failures
+
+            failures = retryable_provider_failures(json.loads(Path(record["trace_path"]).read_text(encoding="utf-8")))
+            if failures:
+                record.update(provider_failures=failures,
+                              error=f"Provider request failed after retries: {'; '.join(failures)}")
+        if (process.returncode == 0 and not record["error"]
                 and (record["recovery_passed"] is True or "--problem" in command)):
             record["status"] = "completed"
             if "--online-memory" in command:

@@ -109,7 +109,12 @@ def _parse_proposal(data: dict, namespace: str, records: dict[str, dict], max_ro
     return roots
 
 
-def _history_view(history: list[dict]) -> list[dict]:
+def _history_view(history: list[dict], *, evidence_only: bool = False) -> list[dict]:
+    if evidence_only:
+        return [
+            {"id": f"prior-{index}", "observations": [text[:240] for text in history_observations(item, limit=2)]}
+            for index, item in enumerate(history[:2], 1)
+        ]
     return [
         {
             "id": item["id"],
@@ -149,6 +154,7 @@ async def _run_expert(
     config: ExperimentConfig, max_roots: int, round_num: int,
     previous_vote: dict | None, *, stage_prefix: str = "vanilla_expert",
     collaboration_mode: str = "independent", history: list[dict] | None = None,
+    native_guarded: bool = False,
 ) -> dict:
     if collaboration_mode not in {"independent", "sequential"}:
         raise ValueError(f"Unknown expert collaboration mode: {collaboration_mode}")
@@ -183,13 +189,13 @@ evidence只能引用本人本轮成功工具返回的source_id；observation应�
     if history:
         prediction_note = (
             "unverified_prediction 是未经确认的历史模型判断。"
-            if any("unverified_prediction" in item for item in history) else ""
+            if not native_guarded and any("unverified_prediction" in item for item in history) else ""
         )
         user_task += (
             "\n\n以下是以往事故的检索记忆，只能作为调查先验。历史根因不是本轮事实，"
             "不得作为本轮证据或直接复制为答案；仍须通过本轮工具取证独立确认。"
             + prediction_note + "\n"
-            + json.dumps(_history_view(history), ensure_ascii=False)
+            + json.dumps(_history_view(history, evidence_only=native_guarded), ensure_ascii=False)
         )
     if previous_vote is not None:
         user_task += (
@@ -404,7 +410,7 @@ def _aggregate_combination_votes(combinations: list[dict], votes: list[dict]) ->
 
 async def _calibrate_combinations(
     task: str, combinations: list[dict], llm: TrackedLLM, round_num: int,
-    *, history: list[dict] | None = None,
+    *, history: list[dict] | None = None, native_guarded: bool = False,
 ) -> dict:
     """Calibrate complete combinations from current evidence and optional prior cases."""
     guidance = (
@@ -420,7 +426,7 @@ async def _calibrate_combinations(
         )},
         {"role": "user", "content": json.dumps({
             "task": task, "combinations": _voting_view(combinations),
-            **({"prior_cases": _history_view(history)} if history else {}),
+            **({"prior_cases": _history_view(history, evidence_only=native_guarded)} if history else {}),
         }, ensure_ascii=False)},
     ]
     expected_ids = {combo["id"] for combo in combinations}
@@ -476,17 +482,20 @@ async def _calibrate_combinations(
 
 
 def _aggregate_calibrated_combinations(
-    combinations: list[dict], aggregation: dict, calibration: dict,
+    combinations: list[dict], aggregation: dict, calibration: dict, *, native_guarded: bool = False,
 ) -> tuple[list[dict], dict]:
     """Let calibrated confidence choose the answer; votes break confidence ties."""
     aggregation = copy.deepcopy(aggregation)
     aggregation["vote_winner_combination_id"] = aggregation["winner_combination_id"]
+    candidates = combinations
+    if native_guarded:
+        candidates = [combo for combo in combinations if combo["vote_count"] == aggregation["winner_vote_count"]]
     winner = min(
-        combinations,
+        candidates,
         key=lambda combo: (-combo["calibrated_confidence"], -combo["vote_count"], combo["id"]),
     )
     aggregation.update(
-        method="calibrated_confidence_then_vote_tie_break",
+        method="vote_plurality_then_calibrated_tie_break" if native_guarded else "calibrated_confidence_then_vote_tie_break",
         winner_combination_id=winner["id"],
         winner_vote_count=winner["vote_count"],
         tie_break="vote_count_then_combination_id",
@@ -497,13 +506,16 @@ def _aggregate_calibrated_combinations(
 
 async def _adjust_vanilla_team(
     task: str, combinations: list[dict], team: list[Role], roles: list[Role],
-    llm: TrackedLLM, config: ExperimentConfig, round_num: int,
+    llm: TrackedLLM, config: ExperimentConfig, round_num: int, *, protected_role: str | None = None,
+    native_guarded: bool = False,
 ) -> tuple[list[Role], dict]:
     """Only adjust membership; stopping remains the fixed round budget."""
     data = await llm.json(f"vanilla_adjust_team:round{round_num}", [
         {"role": "system", "content": (
             "你是动态团队调整器。根据当前竞争组合和证据，增删最能补充关键证据信道的专家。"
             "存在配置类竞争解释时，应保留或引入能取得对应配置证据的角色。"
+            + ("至多更换一名专家，保持团队人数，保留已取得关键证据的专家。"
+               if native_guarded else "") +
             "不得创建角色，不决定是否停止。只返回JSON："
             '{"add_roles":[],"remove_roles":[],"reason":"..."}。'
         )},
@@ -519,6 +531,7 @@ async def _adjust_vanilla_team(
                 for role in roles
             ],
             "max_team_size": config.max_team_size,
+            **({"protected_role": protected_role} if native_guarded else {}),
         }, ensure_ascii=False)},
     ], max_tokens=1536, temperature=0.0)
     if not isinstance(data, dict) or set(data) != {"add_roles", "remove_roles", "reason"}:
@@ -534,6 +547,13 @@ async def _adjust_vanilla_team(
     if any(role_id not in by_id for role_id in add + remove):
         raise ValueError("Team adjustment selected an unknown role")
     current_ids = [role.id for role in team]
+    if native_guarded:
+        outgoing = next((role_id for role_id in remove if role_id in current_ids and role_id != protected_role), None)
+        incoming = next((role_id for role_id in add if role_id not in current_ids), None)
+        if outgoing and incoming:
+            remove, add = [outgoing], [incoming]
+        else:
+            remove, add = [], []
     next_ids = [role_id for role_id in current_ids if role_id not in remove]
     fallback = None
     if not next_ids:
@@ -567,6 +587,7 @@ def _mean_confidence(root_causes: list[dict]) -> float:
 async def _vanilla_marginal_stop(
     task: str, combinations: list[dict], root_causes: list[dict], aggregation: dict,
     previous_top: list[dict] | None, llm: TrackedLLM, config: ExperimentConfig, round_num: int,
+    *, native_guarded: bool = False,
 ) -> dict:
     """Single-round delta_hat stopping; top-1 stability is not required."""
     data = await llm.json(f"vanilla_marginal_stop:round{round_num}", [
@@ -601,6 +622,11 @@ async def _vanilla_marginal_stop(
         else "low-gain stop deferred: confidence < tau and expected_gain > 0" if defer_low_gain
         else data["reason"]
     )
+    if native_guarded:
+        supported = any(fact.get("quote_verified") for root in root_causes for fact in root["evidence"])
+        majority = aggregation["winner_vote_count"] * 2 > config.max_team_size
+        if stop and not (same_top and majority and supported):
+            stop, reason = False, "low gain without a stable, evidence-backed majority"
     return {
         "action": "stop" if stop else "continue", "forced": False,
         "reason": reason, "confidence": confidence,
@@ -615,7 +641,7 @@ async def diagnose_vanilla(
     task: str, namespace: str, backend, roles: list[Role], llm: TrackedLLM,
     config: ExperimentConfig, memory=None, *, context: dict | None = None,
     services: dict | None = None, root_cause_count: int = 1, seed: int | str = 0,
-    round_callback=None, calibration_history: bool = False,
+    round_callback=None, calibration_history: bool = False, native_guarded: bool = False,
 ) -> dict:
     """Run Vanilla or exactly one additive mechanism inside the Vanilla pipeline."""
     if root_cause_count not in {1, 2}:
@@ -644,6 +670,8 @@ async def diagnose_vanilla(
             context=context or {"namespace": namespace, "symptom": task},
             services=services or {}, before=datetime.now(timezone.utc).isoformat(),
         )
+        if native_guarded:
+            history = [item for item in history if item.get("context", {}).get("namespace") == namespace][:2]
     if config.initial_team is None:
         team = paired_initial_team(roles, seed, team_size)
     else:
@@ -666,7 +694,7 @@ async def diagnose_vanilla(
         proposal_results = await asyncio.gather(*(
             _run_expert(
                 role, task, namespace, backend, llm, config, max_roots, round_num, previous_vote,
-                history=history if config.use_memory else None,
+                history=history if config.use_memory else None, native_guarded=native_guarded,
             )
             for role in current_team
         ), return_exceptions=True)
@@ -704,12 +732,18 @@ async def diagnose_vanilla(
         root_causes, aggregation = _aggregate_combination_votes(combinations, votes)
         calibration = None
         if config.calibration:
-            calibration = await _calibrate_combinations(
-                task, combinations, llm, round_num, history=history,
-            )
-            root_causes, aggregation = _aggregate_calibrated_combinations(
-                combinations, aggregation, calibration,
-            )
+            try:
+                calibration = await _calibrate_combinations(
+                    task, combinations, llm, round_num, history=history, native_guarded=native_guarded,
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                if not native_guarded:
+                    raise
+                calibration = {"error": f"{type(exc).__name__}: {exc}", "fallback": "votes"}
+            else:
+                root_causes, aggregation = _aggregate_calibrated_combinations(
+                    combinations, aggregation, calibration, native_guarded=native_guarded,
+                )
 
         workspace = {"combinations": combinations, "vote_aggregation": aggregation}
         if calibration is not None:
@@ -719,13 +753,26 @@ async def diagnose_vanilla(
         if final:
             decision = {"action": "stop", "reason": "round budget exhausted", "forced": True}
         elif config.stop_rule == "delta":
-            decision = await _vanilla_marginal_stop(
-                task, combinations, root_causes, aggregation, previous_top, llm, config, round_num,
-            )
+            if native_guarded and previous_top is None:
+                decision = {"action": "continue", "reason": "minimum two rounds", "forced": True}
+            else:
+                decision = await _vanilla_marginal_stop(
+                    task, combinations, root_causes, aggregation, previous_top, llm, config, round_num,
+                    native_guarded=native_guarded,
+                )
         elif config.dynamic_team:
-            next_team, decision = await _adjust_vanilla_team(
-                task, combinations, current_team, roles, llm, config, round_num,
-            )
+            grounded_roles = {
+                fact["source_id"].partition(":")[0] for root in root_causes for fact in root["evidence"]
+                if fact.get("quote_verified")
+            } if native_guarded else set()
+            if grounded_roles and aggregation["winner_vote_count"] == len(current_team):
+                decision = {"action": "continue", "reason": "unanimous evidence-backed vote", "changed": False}
+            else:
+                protected = next((role.id for role in current_team if role.id in grounded_roles), None)
+                next_team, decision = await _adjust_vanilla_team(
+                    task, combinations, current_team, roles, llm, config, round_num,
+                    native_guarded=native_guarded, protected_role=protected,
+                )
         else:
             decision = {
                 "action": "continue", "reason": "fixed random team and fixed round budget",

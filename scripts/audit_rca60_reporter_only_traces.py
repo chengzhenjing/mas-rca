@@ -12,7 +12,9 @@ import re
 
 MASK_REJECTION = "application logs are unavailable under the observation scope"
 NATIVE_OBSERVATIONS = {"exec_shell", "get_logs", "get_traces", "read_traces", "get_metrics", "read_metrics"}
-TRACE_ORIGIN = re.compile(r'"_log_service"\s*:\s*"([^"\\]+)"')
+# JSON strings cannot contain raw control characters. A trimmed response can
+# split a service name across the multiline truncation marker.
+TRACE_ORIGIN = re.compile(r'"_log_service"\s*:\s*"([^"\\\x00-\x1f]+)"')
 NONEMPTY_TRACE = re.compile(r'"trace_count"\s*:\s*[1-9]')
 
 

@@ -50,11 +50,17 @@ def valid_probes(case, report, panel):
             == [[code] for code in case["non_blocking_statuses_expected"]]
         )
     a, b = [fault_http(fault["mechanism"]) for fault in case["faults"]]
+    background = case.get("background_fault")
+    bg = fault_http(background["mechanism"]) if background else 200
     phases = [initial, injection["primary_only"], injection["injected"],
               recovery["secondary_only"], recovery["verification"]]
+    expected = [(200, 200, 200), (a, 200, bg), (a, b, bg), (200, b, bg), (200, 200, 200)]
+    if background:
+        phases.append(injection["background_only"])
+        expected.append((200, 200, bg))
     return all(
-        phase["passed"] and phase["operation_statuses"] == {"primary": left, "secondary": right, "background": 200}
-        for phase, (left, right) in zip(phases, [(200, 200), (a, 200), (a, b), (200, b), (200, 200)], strict=True)
+        phase["passed"] and phase["operation_statuses"] == {"primary": left, "secondary": right, "background": side}
+        for phase, (left, right, side) in zip(phases, expected, strict=True)
     )
 
 

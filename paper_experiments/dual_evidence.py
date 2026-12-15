@@ -92,7 +92,7 @@ async def verify_failed_operations(task, namespace, backend, workspace, llm):
         {"role": "user", "content": json.dumps({
             "incident": task, "prior_candidates": candidates, "current_observations": observations,
         }, ensure_ascii=False)},
-    ], max_tokens=3072, temperature=0.0)
+    ], max_tokens=3072, temperature=0.0, request_timeout=420)
 
     if not isinstance(data, dict) or set(data) != {"root_causes"}:
         raise ValueError("Expected a root_causes object")

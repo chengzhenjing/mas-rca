@@ -86,6 +86,8 @@ async def main() -> None:
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--memory-snapshot", type=Path, help="Initial memory copied independently into each repeat")
     parser.add_argument("--online-memory", action="store_true", help="Append the episode's evidence and unverified diagnosis to its private memory copy")
+    parser.add_argument("--native-guarded-ablations", action="store_true",
+                        help="Enable guarded Vanilla mechanisms for a single native case")
     parser.add_argument("--output-root", type=Path, help="Output base; a timestamped batch directory is added")
     args = parser.parse_args()
     if args.ablation is None:
@@ -201,9 +203,12 @@ async def main() -> None:
         args.lean_full = rca60_full and episode.root_cause_count == 2
     if args.lean_full and not rca60_full:
         parser.error("--lean-full requires a Full RCA60 episode")
+    if args.native_guarded_ablations and (args.method != "vanilla_mas" or episode or not args.problem):
+        parser.error("--native-guarded-ablations requires vanilla_mas and one native --problem")
     if args.initial_team and not (args.method == "ours" and args.ablation in FULL_VARIANTS
-                                  or (args.method, args.ablation) == ("vanilla_mas", "vanilla")):
-        parser.error("--initial-team requires a Full variant or a fixed-team baseline")
+                                  or (args.method, args.ablation) == ("vanilla_mas", "vanilla")
+                                  or args.native_guarded_ablations):
+        parser.error("--initial-team requires Full, a fixed-team baseline, or a guarded native ablation")
     if args.method == "ours":
         config = config_for(
             "full" if full_without_memory else args.ablation,
@@ -235,6 +240,7 @@ async def main() -> None:
         output_root=args.output_root, episode=episode, reasoning_effort=args.reasoning_effort,
         vanilla_seed=args.vanilla_seed,
         **({"online_memory": True} if args.online_memory else {}),
+        **({"native_guarded_ablations": True} if args.native_guarded_ablations else {}),
     )
     print(
         f"\nDone: {summary['completed']}/{summary['runs']} completed; "

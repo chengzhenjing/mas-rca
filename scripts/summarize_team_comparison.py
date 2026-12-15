@@ -26,7 +26,10 @@ from summarize_official_baseline_study import MANIFESTS, evaluate, same, valid_p
 def verify_memory(result, status, protocol, case, arm, panel):
     lineage = result["online_memory"]
     if panel != "native":
-        expected = protocol["full_inputs"][case]["sha256"]
+        if prior := protocol.get("memory_predecessors", {}).get(f"{case}:{arm}"):
+            expected = status[prior]["online_memory"]["output_sha256"]
+        else:
+            expected = protocol["full_inputs"][case]["sha256"]
     elif arm in NATIVE_ONLINE and (index := protocol["native_order"].index(case)):
         prior = protocol["native_order"][index - 1]
         expected = status[f"{prior}:{arm}"]["online_memory"]["output_sha256"]
@@ -58,7 +61,7 @@ def checked_row(job, run, status, protocol, manifests):
     rounds, calls, config = (trace["rounds"], trace["llm_calls"], result["config"])
     abstention = result.get("diagnosis_abstention")
     if (result["method"] != method or result["condition"] != condition or result["error"]
-            or result["model"] != MODEL or result["temperature"] != 0 or trace["model"] != MODEL
+            or result["model"] != protocol["model"] or result["temperature"] != 0 or trace["model"] != protocol["model"]
             or not calls or any(call["temperature"] != 0 for call in calls)
             or not 1 <= result["rounds"] == len(rounds) <= config["max_rounds"] or config["max_steps"] != 6):
         raise ValueError("Method, model, or round and step budget differs")
@@ -82,7 +85,9 @@ def checked_row(job, run, status, protocol, manifests):
     elif arm in PAIRED:
         expected_opening = ([role.id for role in paired_initial_team(load_roles("observability"), f"0:{case}:1", 3)]
                             if panel == "native" else protocol["full_inputs"][case]["roster"])
-        expected_config = config_for(condition, lean_full=panel != "native", dual_evidence_sweep=panel == "dual").to_dict()
+        expected_config = config_for(condition, epsilon=protocol.get("epsilon", 0.075),
+                                     max_rounds=protocol.get("full_max_rounds", 4),
+                                     lean_full=panel != "native", dual_evidence_sweep=panel == "dual").to_dict()
         expected_config["initial_team"] = expected_opening
         if opening != expected_opening or config != expected_config or (config["freeze_team"] and any(
             row["team"] != opening for row in rounds
@@ -124,6 +129,8 @@ def checked_row(job, run, status, protocol, manifests):
     if not math.isfinite(result["TTA"]) or result["TTA"] <= 0 or tokens <= 0:
         raise ValueError("Missing positive diagnosis time or token usage")
     summary = read(result_path.parents[2] / "summary.json")
+    if arm in PAIRED and (classification := protocol.get("classification")) and summary.get("classification") != classification:
+        raise ValueError("The diagnosis used a different expert taxonomy")
     retrieval = summary["memory_retrieval"]
     embedding_tokens = retrieval["embedding_tokens"] if retrieval else 0
     if summary["runs"] != 1 or type(embedding_tokens) is not int or embedding_tokens < 0:

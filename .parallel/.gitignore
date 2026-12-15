@@ -4,8 +4,10 @@
 !collect_rca60_g001_additive_remote.py
 !review_rca60_progress.py
 !run_rca60_g001_additive.py
+!run_rca60_background_stress.py
 !run_rca60_mechanism_study.py
 !run_official_baseline_study.py
 !run_team_comparison.py
+!run_native_ablation_retest.py
 !summarize_rca60_g001_additive.py
 !summarize_rca60_mechanism_study.py

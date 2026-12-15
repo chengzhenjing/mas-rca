@@ -31,8 +31,17 @@ def test_frozen_dual_cohort_balances_independent_fault_pairs():
             assert env[variable] == f"http://{row['operation_paths'][branch][1]}:8080/work"
 
 
-def test_runtime_verifies_both_single_effects_and_restores_each_resource(monkeypatch):
+@pytest.mark.parametrize("matched_background", [False, True])
+def test_runtime_verifies_both_single_effects_and_restores_each_resource(monkeypatch, matched_background):
     row = json.loads(DEFAULT_DUAL_PLAN.read_text())["episodes"][0]
+    if matched_background:
+        fault = row["faults"][0]
+        row["background_fault"] = {
+            k: fault[k] for k in ("mechanism", "fault_type", "system_level")
+        }
+        row["background_fault"]["component"] = {
+            **fault["component"], "name": row["operation_paths"]["background"][-1]
+        }
     runtime = RCA60DualRuntime(row, poll_seconds=0, timeout_seconds=0)
     operations = row["operation_paths"]
     observed = []
@@ -44,22 +53,31 @@ def test_runtime_verifies_both_single_effects_and_restores_each_resource(monkeyp
         monkeypatch.setattr(member, "_run", lambda _op, _kind, target, *_args: observed.append(("restore", target)))
 
     def probe():
-        a, b = [fault_http(member.mechanism) if i in runtime._active else 200
-                for i, member in enumerate(runtime.members)]
+        statuses = [fault_http(member.mechanism) if i in runtime._active else 200
+                    for i, member in enumerate(runtime.members)]
+        a, b = statuses[:2]
         return {"status": a, "body": {"side": [
             {"kind": "independent", "peer": f"http://{operations['secondary'][1]}:8080/work", "status": b},
-            {"kind": "background", "peer": f"http://{operations['background'][1]}:8080/work", "status": 200},
+            {"kind": "background", "peer": f"http://{operations['background'][1]}:8080/work",
+             "status": statuses[2] if matched_background else 200},
         ]}}
 
     monkeypatch.setattr(runtime.primary, "probe", probe)
     injected = runtime.inject()
+    if matched_background:
+        assert injected["background_only"]["operation_statuses"] == {
+            "primary": 200, "secondary": 200, "background": fault_http(fault["mechanism"]),
+        }
     assert injected["primary_only"]["operation_statuses"]["secondary"] == 200
     assert all(injected["injected"]["operation_statuses"][path] != 200 for path in ("primary", "secondary"))
     recovered = runtime.recover()
     assert recovered["secondary_only"]["operation_statuses"]["primary"] == 200
     assert recovered["secondary_only"]["operation_statuses"]["secondary"] != 200
     assert recovered["verification"]["operation_statuses"] == dict.fromkeys(operations, 200)
-    assert [(action, member.target) for action in ("inject", "restore") for member in runtime.members] == observed
+    injected_order = (2, 0, 1) if matched_background else (0, 1)
+    recovered_order = (0, 2, 1) if matched_background else (0, 1)
+    assert observed == ([('inject', runtime.members[i].target) for i in injected_order]
+                        + [('restore', runtime.members[i].target) for i in recovered_order])
 
 
 @pytest.mark.parametrize("sweep_enabled", [True, False])

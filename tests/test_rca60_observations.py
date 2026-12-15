@@ -4,11 +4,39 @@ import json
 import unittest
 from unittest.mock import patch
 
+import pytest
 import yaml
 
 from scenario_augmentation.rca60.design import DEFAULT_OUTPUT
-from scenario_augmentation.rca60.observations import CALL_CHAIN, RCA60ObservationBackend, scoped_roles
+from scenario_augmentation.rca60.observations import CALL_CHAIN, ROUTES_VISIBLE_GAP, RCA60ObservationBackend, scoped_roles
 from paper_experiments.common import Role, load_roles
+from scripts.audit_rca60_reporter_only_traces import audit
+
+
+@pytest.mark.parametrize("retained_origin", ["frontend", "hidden-service"])
+def test_trace_audit_checks_complete_origins_in_trimmed_output(tmp_path, retained_origin):
+    case = {"episode_id": "example", "visible_application_logs": ["frontend"]}
+    manifest = tmp_path / "cases.json"
+    manifest.write_text(json.dumps({"cases": [case]}))
+    (tmp_path / "cohort.json").write_text(json.dumps({
+        "cases": ["example"], "observation_scope": "reporter_only",
+    }))
+    trace = tmp_path / "trace.json"
+    output = ('{"trace_count": 1, "traces": [{"_log_service":"svc-\n'
+              '...[OUTPUT TRIMMED]...\nrequest_received"}, '
+              f'{{"_log_service":{json.dumps(retained_origin)}}}]}}')
+    response = {"tool": CALL_CHAIN, "parameters": {"service": "frontend"}, "output": output}
+    trace.write_text(json.dumps({"llm_calls": [{"messages": [
+        {"role": "tool", "content": json.dumps(response)},
+    ]}]}))
+    (tmp_path / "status.json").write_text(json.dumps({"runs": {"run": {
+        "status": "completed", "case": "example", "trace_path": str(trace),
+    }}}))
+
+    result = audit(tmp_path, manifest)
+    assert result["counts"]["trace_log_origins"] == 1
+    expected = [("run", CALL_CHAIN, "out-of-scope trace evidence")] if retained_origin != "frontend" else []
+    assert result["violations"] == expected
 
 
 class Native:
@@ -114,36 +142,41 @@ class RCA60ObservationTest(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_telemetry_gap_preserves_live_state_and_selected_config(self):
-        with patch.dict("os.environ", {"RCA60_TELEMETRY_GAP": "1"}):
-            backend = self.backend()
-
+        routing_env = [
+            {"name": "MAIN_NEXT", "value": "http://payment"},
+            {"name": "INDEPENDENT_NEXTS", "value": "http://shipping"},
+            {"name": "BACKGROUND_NEXT", "value": "http://reporting"},
+        ]
+        version_env = {"name": "RCA_ACCEPT_VERSION", "value": "v2"}
         async def kubectl(*args):
             if args[1] == "deployment":
                 return json.dumps({"spec": {"template": {"spec": {"containers": [{
                     "name": "chain",
                     "ports": [{"containerPort": 18080}],
-                    "env": [{"name": "MAIN_NEXT", "value": "http://payment"},
-                            {"name": "PORT", "value": "18081"},
-                            {"name": "RCA_ACCEPT_VERSION", "value": "v2"}],
+                    "env": [*routing_env, {"name": "PORT", "value": "18081"}, version_env],
                 }]}}}})
             if args[1] == "service":
                 return json.dumps({"spec": {"selector": {"app": "payment"}, "ports": [{"port": 8080}]}})
             self.assertEqual(args[1], "endpoints")
             return json.dumps({"subsets": []})
-        backend._kubectl = kubectl
 
-        self.assertIn("unavailable", (await backend.opening_observation("frontend"))["excerpt"])
-        self.assertIn("unavailable", await backend.execute(CALL_CHAIN, {"service": "frontend"}))
-        for target in backend.services:
-            self.assertIn("unavailable", await backend.execute("inspect_logs", {"service": target}))
-        deployment = json.loads(await backend.execute("inspect_config", {"service": "frontend", "view": "deployment"}))
-        self.assertEqual(deployment["containers"][0]["env"], [{"name": "RCA_ACCEPT_VERSION", "value": "v2"}])
-        self.assertEqual(deployment["containers"][0]["ports"], [{"containerPort": 18080}])
-        service = json.loads(await backend.execute("inspect_config", {"service": "frontend", "view": "service"}))
-        self.assertNotIn("selector", service)
-        self.assertEqual(service["ports"], [{"port": 8080}])
-        endpoints = json.loads(await backend.execute("inspect_runtime", {"service": "frontend", "view": "endpoints"}))
-        self.assertEqual(endpoints["subsets"], [])
+        for mode, expected_env in (("1", [version_env]), (ROUTES_VISIBLE_GAP, [*routing_env, version_env])):
+            with self.subTest(mode=mode):
+                with patch.dict("os.environ", {"RCA60_TELEMETRY_GAP": mode}):
+                    backend = self.backend()
+                backend._kubectl = kubectl
+                self.assertIn("unavailable", (await backend.opening_observation("frontend"))["excerpt"])
+                self.assertIn("unavailable", await backend.execute(CALL_CHAIN, {"service": "frontend"}))
+                for target in backend.services:
+                    self.assertIn("unavailable", await backend.execute("inspect_logs", {"service": target}))
+                deployment = json.loads(await backend.execute("inspect_config", {"service": "frontend", "view": "deployment"}))
+                self.assertEqual(deployment["containers"][0]["env"], expected_env)
+                self.assertEqual(deployment["containers"][0]["ports"], [{"containerPort": 18080}])
+                service = json.loads(await backend.execute("inspect_config", {"service": "frontend", "view": "service"}))
+                self.assertNotIn("selector", service)
+                self.assertEqual(service["ports"], [{"port": 8080}])
+                endpoints = json.loads(await backend.execute("inspect_runtime", {"service": "frontend", "view": "endpoints"}))
+                self.assertEqual(endpoints["subsets"], [])
 
 
 if __name__ == "__main__":

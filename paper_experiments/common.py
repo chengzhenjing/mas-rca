@@ -237,6 +237,18 @@ def dump(path: Path, value) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
 
+RETRYABLE_PROVIDER_ERRORS = {"APIConnectionError", "APITimeoutError", "InternalServerError", "RateLimitError"}
+
+
+def retryable_provider_failures(trace):
+    failures = set()
+    for call in trace.get("llm_calls", []):
+        error = (call.get("error") or "").partition(":")[0]
+        if error in RETRYABLE_PROVIDER_ERRORS:
+            failures.add(f"{call['stage']}: {error}")
+    return sorted(failures)
+
+
 class TrackedLLM:
     """One AsyncOpenAI wrapper shared by every method; all calls are recorded."""
 
@@ -298,6 +310,7 @@ class TrackedLLM:
         max_tokens: int = 4096,
         temperature: float = 0.2,
         reasoning_effort: str | None = None,
+        request_timeout: float = 180,
     ):
         if self.temperature is not None:
             temperature = self.temperature
@@ -310,7 +323,7 @@ class TrackedLLM:
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
-            "timeout": 180,
+            "timeout": request_timeout,
         }
         effective_reasoning_effort = reasoning_effort or self.reasoning_effort
         if effective_reasoning_effort:

@@ -738,14 +738,24 @@ def _expert_prompt_messages(messages: list[dict], records: dict[str, dict]) -> l
     return prompt_messages
 
 
-def _expert_workspace_prompt(workspace: dict, role_id: str, focus_gap: dict | None) -> dict:
+def _expert_workspace_prompt(workspace: dict, role_id: str, focus_gap: dict | None, *, compact: bool = False) -> dict:
     visible = {candidate["id"] for candidate in ranked(workspace)[:3]}
     visible.update(
         candidate["id"] for candidate in workspace["candidates"] if role_id in candidate.get("agents", [])
     )
     if focus_gap and focus_gap.get("candidate_id"):
         visible.add(focus_gap["candidate_id"])
-    return _workspace_prompt(workspace, candidate_ids=visible)
+    payload = _workspace_prompt(workspace, candidate_ids=visible, compact=compact)
+    if compact:
+        payload["evidence"] = [[row["id"], row["tool"], row["observation"]] for row in payload["evidence"]]
+        for candidate in payload["candidates"]:
+            candidate["evidence"] = [
+                [ref["id"], ref["relation"], ref.get("agents", [])] for ref in candidate["evidence"]
+            ]
+            candidate["gaps"] = [[
+                gap["id"], gap["tool"], gap["args"], gap["missing_observation"], gap["decision_impact"], gap.get("agents", []),
+            ] for gap in candidate["gaps"]]
+    return payload
 
 
 async def run_expert(
@@ -758,11 +768,16 @@ async def run_expert(
 ) -> dict:
     shared = ""
     if previous_workspace:
-        scoped = _expert_workspace_prompt(previous_workspace, role.id, focus_gap)
+        scoped = _expert_workspace_prompt(previous_workspace, role.id, focus_gap, compact=config.lean_full)
         shared = (
             "\n上一轮精简工作区（仅含Top候选、本角色负责候选及其引用证据和决定性缺口）：\n"
-            + json.dumps(scoped, ensure_ascii=False)
+            + _prompt_json(scoped, compact=config.lean_full)
         )
+        if config.lean_full:
+            shared += (
+                "\n工作区字段顺序：evidence目录为[证据ID,工具,原文]；候选evidence为[证据ID,支持或反驳,专家]；"
+                "gaps为[缺口ID,工具,参数,待观察事实,决策影响,专家]。"
+            )
     seed_text = ""
     seed_records = seed_records or {}
     if seed_records:
@@ -1006,14 +1021,21 @@ gaps只列尚未取得且可能改变top-1的信息；tool填已注册工具名�
                 "time_range": {"start": started.isoformat(), "end": datetime.now(timezone.utc).isoformat()},
             }
             records[source_id] = record
-            prompt_record = {
-                key: copy.deepcopy(value) for key, value in record.items()
-                if key not in {"output", "prompt_output"}
-            }
-            prompt_record["output"] = prompt_output
+            if config.lean_full:
+                prompt_record = {"source": record["source"], "ok": ok, "output": prompt_output}
+                if structured_summary is not None:
+                    prompt_record["structured_summary"] = structured_summary
+                if record["trimmed"]:
+                    prompt_record["trimmed"] = True
+            else:
+                prompt_record = {
+                    key: copy.deepcopy(value) for key, value in record.items()
+                    if key not in {"output", "prompt_output"}
+                }
+                prompt_record["output"] = prompt_output
             messages.append({
                 "role": "tool", "tool_call_id": call.id,
-                "content": json.dumps({"source_id": source_id, **prompt_record}, ensure_ascii=False),
+                "content": _prompt_json({"source_id": source_id, **prompt_record}, compact=config.lean_full),
             })
     raise UnsubmittedAgentOutput(f"{role.id} did not submit a diagnosis", records)
 
@@ -1176,9 +1198,13 @@ def _merge_registry(result: dict, current: dict) -> None:
     result["evidence"] = list(registry.values())
 
 
+def _prompt_json(payload: dict, *, compact: bool) -> str:
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":") if compact else None)
+
+
 def _workspace_prompt(
     workspace: dict, *, candidate_ids: set[str] | None = None,
-    detail_ids: set[str] | None = None,
+    detail_ids: set[str] | None = None, compact: bool = False, include_gaps: bool = True,
 ) -> dict:
     """Scope candidates and synchronously filter the evidence registry for each decision."""
     candidates = [
@@ -1191,7 +1217,7 @@ def _workspace_prompt(
         ref["id"] for candidate in candidates if candidate["id"] in detailed_ids
         for ref in candidate["evidence"]
     }
-    return {
+    payload = {
         "evidence": [
             {"id": item["id"], "observation": item["observation"],
              "tool": item.get("source", {}).get("tool")}
@@ -1201,16 +1227,18 @@ def _workspace_prompt(
             {"id": c["id"], "component": c["component"], "system_level": c["system_level"],
              "fault_type": c["fault_type"], "confidence": c.get("confidence"),
              "agents": c.get("agents", []),
-             "raw_scores": c.get("raw_scores", []),
-             "evidence": c["evidence"], "gaps": c["gaps"]}
+             **({} if compact else {"raw_scores": c.get("raw_scores", [])}),
+             "evidence": c["evidence"], **({"gaps": c["gaps"]} if include_gaps else {})}
             for c in candidates
         ],
-        "evidence_stats": workspace.get("evidence_stats", {}),
-        "prompt_scope": {
+    }
+    if not compact:
+        payload["evidence_stats"] = workspace.get("evidence_stats", {})
+        payload["prompt_scope"] = {
             "candidate_count": len(candidates), "detailed_candidate_ids": sorted(detailed_ids),
             "evidence_count": len(used_evidence_ids),
-        },
-    }
+        }
+    return payload
 
 
 def merge_workspace(previous: dict | None, current: dict) -> dict:
@@ -1322,7 +1350,7 @@ def _assessment_fingerprint(workspace: dict, candidate: dict) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
-async def assess_workspace(workspace: dict, llm: TrackedLLM) -> None:
+async def assess_workspace(workspace: dict, llm: TrackedLLM, *, compact: bool = False) -> None:
     if not workspace["candidates"]:
         raise ValueError("No valid expert candidates")
     cache = workspace.setdefault("assessment_cache", {})
@@ -1349,7 +1377,7 @@ async def assess_workspace(workspace: dict, llm: TrackedLLM) -> None:
         return
 
     changed_ids = {candidate["id"] for candidate in changed}
-    payload = _workspace_prompt(workspace, candidate_ids=changed_ids)
+    payload = _workspace_prompt(workspace, candidate_ids=changed_ids, compact=compact)
     data = await llm.json("workspace_assessment", [
         {"role": "system", "content": (
             "你是共享证据工作区评估器。仅根据当前事故的实际观测评估输入中发生变化的候选，不按投票数计分，不新增候选。"
@@ -1360,7 +1388,7 @@ async def assess_workspace(workspace: dict, llm: TrackedLLM) -> None:
             "逐候选给confidence（0到1）和一句话reason，理由与分数必须一致。只返回JSON："
             '{"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
         )},
-        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        {"role": "user", "content": _prompt_json(payload, compact=compact)},
     ], max_tokens=4096, temperature=0.0, reasoning_effort="low")
     pending = {"candidates": changed}
     _apply_scores(pending, data.get("scores"), "assessment")
@@ -1395,7 +1423,7 @@ def _calibration_history_fingerprint(payload: dict) -> str:
 
 
 async def calibrate_workspace(
-    workspace: dict, history: list[dict], llm: TrackedLLM,
+    workspace: dict, history: list[dict], llm: TrackedLLM, *, compact: bool = False,
 ) -> None:
     """Reuse negative history reviews while their current evidence remains unchanged."""
     snapshot = copy.deepcopy(workspace)
@@ -1421,7 +1449,7 @@ async def calibrate_workspace(
             pending_history.append(item)
     pending_ids = {item["id"] for item in pending_history}
     payload = {
-        "workspace": _workspace_prompt(workspace),
+        "workspace": _workspace_prompt(workspace, compact=compact),
         "history": [payload for payload in history_payloads if payload["id"] in pending_ids],
     }
     messages = [
@@ -1441,7 +1469,7 @@ async def calibrate_workspace(
             '{"history":[{"id":"历史id","applicable":false,"reason":"..."}],'
             '"scores":[{"candidate_id":"c1","confidence":0.0,"reason":"..."}]}。'
         )},
-        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        {"role": "user", "content": _prompt_json(payload, compact=compact)},
     ]
     initial_error = None
     for attempt in range(2):
@@ -1589,6 +1617,12 @@ async def stop_or_adjust(
                 '{"p_close":0.0,"delta_p":0.0,"add_roles":[],"remove_roles":[],'
                 '"focus_gap_id":"c1:g1","focus_owner":"role_id","reason":"..."}。'
             )
+        workspace_view = _workspace_prompt(
+            workspace, detail_ids={top["id"]}, compact=config.lean_full, include_gaps=not config.lean_full,
+        )
+        gap_view = gaps
+        if config.lean_full:
+            gap_view = [{key: value for key, value in gap.items() if key != "candidate"} for gap in gaps]
         messages = [
             {"role": "system", "content": (
                 "你是缺口驱动的Stop/Adjust决策器。估计下一轮补齐最高价值缺口的p_close和delta_p（均0到1）。"
@@ -1598,11 +1632,11 @@ async def stop_or_adjust(
                 "在队所有专家下一轮都会用最新工作区重新取证评估，focus_owner只是焦点提示的投递对象。"
                 + decision_contract
             )},
-            {"role": "user", "content": json.dumps({
-                "workspace": _workspace_prompt(workspace, detail_ids={top["id"]}), "gaps": gaps,
+            {"role": "user", "content": _prompt_json({
+                "workspace": workspace_view, "gaps": gap_view,
                 "current_team": [role.id for role in team], "available_roles": available,
                 "max_team_size": config.max_team_size,
-            }, ensure_ascii=False)},
+            }, compact=config.lean_full)},
         ]
         data = await llm.json("stop_adjust", messages, max_tokens=2048)
         estimate.update(data)
@@ -2045,7 +2079,7 @@ async def diagnose(
             )
         current = build_workspace(outputs)
         workspace = merge_workspace(previous_workspace, current)
-        await assess_workspace(workspace, llm)
+        await assess_workspace(workspace, llm, compact=config.lean_full)
         new_unique_evidence = sum(
             1 for item in workspace.get("evidence", []) if item["id"] not in previous_evidence_ids
         )
@@ -2056,7 +2090,7 @@ async def diagnose(
             context=context, services=services, before=now, observations=observations(workspace),
         ) if memory else []
         if config.calibration and history:
-            await calibrate_workspace(workspace, history, llm)
+            await calibrate_workspace(workspace, history, llm, compact=config.lean_full)
         else:
             workspace["memory_calibration"] = {
                 "method": "disabled",

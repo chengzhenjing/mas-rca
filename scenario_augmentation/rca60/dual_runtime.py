@@ -13,9 +13,12 @@ class RCA60DualRuntime:
     def __init__(self, row: dict, *, executor=None, timeout_seconds: float = 120, poll_seconds: float = 2):
         self.row = row
         self.episode_id = row["episode_id"]
+        background = row.get("background_fault")
+        self._background = {2} if background else set()
+        faults = [*row["faults"], background] if background else row["faults"]
         self.members = [
             RCA60Runtime({**row, "faults": [fault], "ground_truth": fault}, executor=executor)
-            for fault in row["faults"]
+            for fault in faults
         ]
         self.primary = self.members[0]
         self.primary.healthy_background = True
@@ -49,7 +52,7 @@ class RCA60DualRuntime:
         expected = {
             **{path: fault_http(self.members[index].mechanism) if index in active else 200
                for index, path in enumerate(("primary", "secondary"))},
-            "background": 200,
+            "background": fault_http(self.members[2].mechanism) if 2 in active else 200,
         }
         return {
             "phase": phase, "passed": statuses == expected and all(all(item.values()) for item in checks),
@@ -98,23 +101,28 @@ class RCA60DualRuntime:
             member._assert_inactive()
         baseline = self._wait("baseline", set())
         self._baseline_specs = [member._resource()["spec"] for member in self.members]
+        background_check = {}
         try:
+            if self._background:
+                self._inject(2)
+                background_check["background_only"] = self._wait("background_only", self._background)
             self._inject(0)
-            first_only = self._wait("primary_only", {0})
+            first_only = self._wait("primary_only", {0} | self._background)
             self._inject(1)
-            both = self._wait("both", {0, 1})
+            both = self._wait("both", {0, 1} | self._background)
         except Exception:
             for index in sorted(self._active, reverse=True):
                 self._restore(index)
             raise
-        return {"episode_id": self.episode_id, "baseline": baseline, "primary_only": first_only, "injected": both}
+        return {"episode_id": self.episode_id, "baseline": baseline, **background_check,
+                "primary_only": first_only, "injected": both}
 
     def recover(self) -> dict:
         secondary_only = None
         try:
-            if self._active == {0, 1}:
+            if self._active == {0, 1} | self._background:
                 self._restore(0)
-                secondary_only = self._wait("secondary_only", {1})
+                secondary_only = self._wait("secondary_only", {1} | self._background)
         finally:
             for index in sorted(self._active, reverse=True):
                 self._restore(index)

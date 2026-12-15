@@ -180,6 +180,7 @@ async def run_ours_problem(
     problem_id: str, folder: Path, llm: TrackedLLM, config: ExperimentConfig,
     memory: MemoryStore | None, classification: str, repeat: int, condition: str,
     method: str = "ours", episode=None, vanilla_seed: int | str = 0, online_memory: bool = False,
+    native_guarded_ablations: bool = False,
 ) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     call_offset = len(llm.calls)
@@ -265,6 +266,7 @@ async def run_ours_problem(
                 seed=f"{vanilla_seed}:{problem_id}:{repeat}",
                 round_callback=save_round,
                 **({"calibration_history": True} if online_memory and config.calibration else {}),
+                **({"native_guarded": True} if native_guarded_ablations else {}),
             )
         elif method == "mabc_style":
             outcome = await diagnose_mabc(
@@ -342,6 +344,8 @@ async def run_ours_problem(
                 truth_override=episode.ground_truth if episode else None,
             )
         result["scan_followup_triggers"] = outcome.get("scan_followup_triggers", [])
+        if native_guarded_ablations:
+            result["native_guarded_ablations"] = True
         if abstention := outcome.get("diagnosis_abstention"):
             result["diagnosis_abstention"] = abstention
             if not round_answers["rounds"] or round_answers["rounds"][-1]["round"] != outcome["rounds"][-1]["round"]:
@@ -628,9 +632,12 @@ async def run_batch(
     classification: str = "system_layer", memory_snapshot: str | Path | None = None,
     output_root: str | Path | None = None, episode=None,
     reasoning_effort: str | None = None, vanilla_seed: int | str = 0, online_memory: bool = False,
+    native_guarded_ablations: bool = False,
 ) -> tuple[Path, dict]:
     if method not in SUPPORTED_METHODS:
         raise ValueError(f"Unknown method: {method}")
+    if native_guarded_ablations and (method != "vanilla_mas" or episode is not None or len(problem_ids) != 1):
+        raise ValueError("Guarded ablations require one native Vanilla case")
     if ablation is None:
         ablation = "vanilla" if method == "vanilla_mas" else "full"
     multi_agent_methods = {"ours", "vanilla_mas", "mabc_style"}
@@ -700,6 +707,7 @@ async def run_batch(
                             problem_id, folder, llm, config, memory, classification, repeat, ablation,
                             method=method, episode=episode, vanilla_seed=vanilla_seed,
                             **({"online_memory": True} if online_memory else {}),
+                            **({"native_guarded_ablations": True} if native_guarded_ablations else {}),
                         )
                         if online_memory:
                             row["online_memory"] = {

@@ -7,6 +7,7 @@ __pycache__/
 *.so
 
 *.md
+!/experiment_archive/rca60_calibrated_120/README.md
 
 # Distribution / packaging
 .Python

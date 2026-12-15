@@ -143,6 +143,15 @@ def validate_plan(plan: dict) -> None:
             raise ValueError(f"Invalid independent branch design for {row['episode_id']}")
         for fault in faults:
             fault_http(fault["mechanism"])
+        if (background := row.get("background_fault")) is not None:
+            mechanism = background.get("mechanism")
+            target = background.get("component", {}).get("name")
+            if mechanism not in {f["mechanism"] for f in faults} or target not in names[2]:
+                raise ValueError(f"Invalid unscored background fault for {row['episode_id']}")
+            expected = ground_truth_for(mechanism, row["namespace"])
+            expected["component"]["name"] = target
+            if background != {"mechanism": mechanism, **expected}:
+                raise ValueError(f"Invalid unscored background fault for {row['episode_id']}")
 
 
 def load_dual_episode(plan_path: Path, episode_id: str) -> dict:

@@ -9,7 +9,7 @@ import pytest
 
 from paper_experiments.common import ROOT, ExperimentConfig, Role, config_for
 from paper_experiments.core import (
-    MemoryStore, assess_workspace, build_workspace, calibrate_workspace, candidate_key, diagnose,
+    MemoryStore, _expert_workspace_prompt, assess_workspace, build_workspace, calibrate_workspace, candidate_key, diagnose,
     ranked, select_team, stop_or_adjust,
 )
 from paper_experiments.runner import _cleanup, make_result, write_summary
@@ -212,6 +212,27 @@ def test_workspace_merges_same_root_cause_without_vote_scoring():
     assert merged["confidence"] is None
     assert merged["agents"] == ["a", "b"]
     assert [score["confidence"] for score in merged["raw_scores"]] == [0.6, 0.9]
+
+
+def test_lean_expert_prompt_preserves_citable_evidence_and_gap_details():
+    item = candidate()
+    item.update(id="c1", agents=["k8s"], raw_scores=[{"confidence": 0.6}], evidence=[{
+        "id": "ev_1", "relation": "SUPPORTS", "agents": ["k8s"],
+    }], gaps=[{
+        "id": "c1:g1", "tool": "inspect_runtime", "args": ["user-service", "endpoints"],
+        "missing_observation": "ready endpoints", "decision_impact": "distinguish pod and service failure",
+        "agents": ["k8s"],
+    }])
+    workspace = {"candidates": [item], "evidence": [{
+        "id": "ev_1", "observation": "readyReplicas: 0", "source": {"tool": "inspect_config"},
+    }]}
+    compact = _expert_workspace_prompt(workspace, "k8s", None, compact=True)
+    assert compact["evidence"] == [["ev_1", "inspect_config", "readyReplicas: 0"]]
+    carried = compact["candidates"][0]
+    assert carried["evidence"] == [["ev_1", "SUPPORTS", ["k8s"]]]
+    assert carried["gaps"] == [["c1:g1", "inspect_runtime", ["user-service", "endpoints"],
+                                 "ready endpoints", "distinguish pod and service failure", ["k8s"]]]
+    assert "raw_scores" not in carried and workspace["candidates"][0]["raw_scores"] == [{"confidence": 0.6}]
 
 
 class FakeRetriever:
